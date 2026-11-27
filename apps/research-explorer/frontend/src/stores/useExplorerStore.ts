@@ -111,8 +111,38 @@ function canKeepBothDesktopRails(): boolean {
   return window.innerWidth >= 1264;
 }
 
+const V4_LABELS: NodeLabel[] = ["Researcher", "Paper", "Organization", "Topic", "Venue"];
+const ENRICHED_ONLY_LABELS = new Set<NodeLabel>(["Method", "Task", "Dataset"]);
+const V4_RELATIONS: RelationType[] = [
+  "AUTHORED",
+  "AFFILIATED_WITH",
+  "PUBLISHED_IN",
+  "CITES",
+  "HAS_TOPIC",
+  "SUBTOPIC_OF",
+  "COAUTHORED_WITH",
+  "COLLABORATED_WITH",
+  "RESEARCHES_TOPIC",
+  "CONTRIBUTES_TO_TOPIC",
+];
+const ENRICHED_ONLY_RELATIONS = new Set<RelationType>([
+  "USES_METHOD",
+  "ADDRESSES_TASK",
+  "USES_DATASET",
+  "APPLIED_TO",
+  "EVALUATED_ON",
+  "PART_OF",
+  "MEMBER_OF",
+  "RELATED_TO",
+]);
+const ENRICHED_ONLY_PRESETS = new Set([
+  "methods_tasks_datasets",
+  "organizations_and_methods",
+  "paper_methods_evaluation",
+]);
+
 const DEFAULT_FILTERS: ExplorerFilters = {
-  limit: 100,
+  limit: 120,
   communityId: "",
   sector: "",
   crossSectorOnly: false,
@@ -125,19 +155,18 @@ const DEFAULT_FILTERS: ExplorerFilters = {
   minWeight: 0,
   includeIsolates: false,
   includeTopics: false,
-  preset: "topic_taxonomy_ecosystem",
-  nodeLabels: ["Researcher", "Paper", "Organization", "Topic", "Venue"],
+  preset: "methods_tasks_datasets",
+  nodeLabels: [...V4_LABELS, "Method", "Task", "Dataset"],
   relations: [
-    "AUTHORED",
-    "AFFILIATED_WITH",
-    "PUBLISHED_IN",
-    "CITES",
-    "HAS_TOPIC",
-    "SUBTOPIC_OF",
-    "COAUTHORED_WITH",
-    "COLLABORATED_WITH",
-    "RESEARCHES_TOPIC",
-    "CONTRIBUTES_TO_TOPIC",
+    ...V4_RELATIONS,
+    "USES_METHOD",
+    "ADDRESSES_TASK",
+    "USES_DATASET",
+    "APPLIED_TO",
+    "EVALUATED_ON",
+    "PART_OF",
+    "MEMBER_OF",
+    "RELATED_TO",
   ],
 };
 
@@ -160,6 +189,8 @@ interface ExplorerState {
   edgeFilterMode: EdgeFilterMode;
 
   // Exploration mode & filters
+  graphVersionMode: "enriched" | "v4";
+  supportsEnriched: boolean;
   viewMode: ViewMode;
   filters: ExplorerFilters;
 
@@ -212,6 +243,8 @@ interface ExplorerState {
   setExpansionError: (
     err: { message: string; nodeId: string; replace: boolean } | null,
   ) => void;
+  setGraphVersionMode: (mode: "enriched" | "v4") => void;
+  syncCapabilities: (supportsEnriched: boolean) => void;
   setViewMode: (mode: ViewMode) => void;
   updateFilters: (partial: Partial<ExplorerFilters>) => void;
   resetFilters: () => void;
@@ -273,6 +306,8 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   layoutMode: "seeded",
   edgeFilterMode: "all",
 
+  graphVersionMode: "enriched",
+  supportsEnriched: true,
   viewMode: "heterogeneous",
   filters: { ...DEFAULT_FILTERS, limit: 120 },
 
@@ -327,7 +362,9 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
     {
       id: "preset-ten-predicates",
       name: "10-Predicate Knowledge Ecosystem",
-      viewMode: "heterogeneous",
+      graphVersionMode: "enriched",
+  supportsEnriched: true,
+  viewMode: "heterogeneous",
       filters: {
         ...DEFAULT_FILTERS,
         limit: 120,
@@ -415,6 +452,68 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   setEdgeFilterMode: (edgeFilterMode) => set({ edgeFilterMode }),
   setGraphViewScope: (graphViewScope) => set({ graphViewScope }),
   setCameraState: (cameraState) => set({ cameraState }),
+  setGraphVersionMode: (mode) =>
+    set((state) => {
+      const effective: "enriched" | "v4" = state.supportsEnriched ? mode : "v4";
+      if (effective === "v4") {
+        const nextLabels = state.filters.nodeLabels.filter((l) => !ENRICHED_ONLY_LABELS.has(l));
+        const nextRels = state.filters.relations.filter((r) => !ENRICHED_ONLY_RELATIONS.has(r));
+        const nextPreset = ENRICHED_ONLY_PRESETS.has(state.filters.preset)
+          ? "topic_taxonomy_ecosystem"
+          : state.filters.preset;
+        const dropSelected =
+          state.selectedNodeId &&
+          /^(method|task|dataset):/.test(state.selectedNodeId);
+        return {
+          graphVersionMode: "v4",
+          filters: {
+            ...state.filters,
+            preset: nextPreset,
+            nodeLabels: nextLabels.length ? nextLabels : [...V4_LABELS],
+            relations: nextRels.length ? nextRels : [...V4_RELATIONS],
+          },
+          tableWorkspace: {
+            ...state.tableWorkspace,
+            nodeLabel: ENRICHED_ONLY_LABELS.has(state.tableWorkspace.nodeLabel as NodeLabel)
+              ? ""
+              : state.tableWorkspace.nodeLabel,
+            edgeRelation: ENRICHED_ONLY_RELATIONS.has(state.tableWorkspace.edgeRelation as RelationType)
+              ? ""
+              : state.tableWorkspace.edgeRelation,
+          },
+          selectedNodeId: dropSelected ? null : state.selectedNodeId,
+          rightSidebarOpen: dropSelected ? false : state.rightSidebarOpen,
+          extraNodes: [],
+          extraEdges: [],
+        };
+      }
+      return {
+        graphVersionMode: "enriched",
+        extraNodes: [],
+        extraEdges: [],
+      };
+    }),
+  syncCapabilities: (supportsEnriched) =>
+    set((state) => {
+      if (!supportsEnriched) {
+        const nextLabels = state.filters.nodeLabels.filter((l) => !ENRICHED_ONLY_LABELS.has(l));
+        const nextRels = state.filters.relations.filter((r) => !ENRICHED_ONLY_RELATIONS.has(r));
+        const nextPreset = ENRICHED_ONLY_PRESETS.has(state.filters.preset)
+          ? "topic_taxonomy_ecosystem"
+          : state.filters.preset;
+        return {
+          supportsEnriched: false,
+          graphVersionMode: "v4",
+          filters: {
+            ...state.filters,
+            preset: nextPreset,
+            nodeLabels: nextLabels.length ? nextLabels : [...V4_LABELS],
+            relations: nextRels.length ? nextRels : [...V4_RELATIONS],
+          },
+        };
+      }
+      return { supportsEnriched: true };
+    }),
   setExpansionError: (expansionError) => set({ expansionError }),
 
   setViewMode: (viewMode) => {

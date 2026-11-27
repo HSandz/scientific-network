@@ -3,13 +3,16 @@
 from collections import Counter
 import json
 import math
-from typing import Any
+from typing import Any, Literal
 
 import networkx as nx
 
 from ..config import (
     REPO_ROOT,
     EXPECTED_EDGES_BY_RELATION,
+    EXPECTED_ENRICHED_GRAPH_VERSION,
+    EXPECTED_ENRICHED_TOTAL_EDGES,
+    EXPECTED_ENRICHED_TOTAL_NODES,
     EXPECTED_FACTUAL_EDGES,
     EXPECTED_GRAPH_SHA256,
     EXPECTED_GRAPH_VERSION,
@@ -41,10 +44,48 @@ from ..models.schemas import (
     TableNodesResponse,
 )
 from ..repositories.artifact_store import ArtifactStore
-from ..repositories.neo4j_repo import Neo4jRepository, SYMMETRIC_RELATIONS
+from ..repositories.neo4j_repo import (
+    Neo4jRepository,
+    SYMMETRIC_RELATIONS,
+    validate_labels,
+    validate_relations,
+)
 
 
 LAYOUT_SEED = 42
+
+ENRICHED_PRESET_IDS: frozenset[str] = frozenset({
+    "methods_tasks_datasets",
+    "organizations_and_methods",
+    "paper_methods_evaluation",
+})
+
+ENRICHED_HETEROGENEOUS_PRESETS: list[dict[str, Any]] = [
+    {
+        "id": "methods_tasks_datasets",
+        "title": "Methods, Tasks & Datasets Ecosystem",
+        "description": "Methods linked to tasks (APPLIED_TO) and datasets (EVALUATED_ON) alongside extracted paper mentions.",
+        "node_labels": ["Method", "Task", "Dataset", "Paper"],
+        "relations": ["APPLIED_TO", "EVALUATED_ON", "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET"],
+        "graph_mode": "enriched",
+    },
+    {
+        "id": "organizations_and_methods",
+        "title": "Organizations & Research Methods",
+        "description": "Organizations, parent groups (PART_OF), affiliated researchers, core papers, and extracted methods.",
+        "node_labels": ["Organization", "Researcher", "Paper", "Method"],
+        "relations": ["AFFILIATED_WITH", "AUTHORED", "USES_METHOD", "PART_OF"],
+        "graph_mode": "enriched",
+    },
+    {
+        "id": "paper_methods_evaluation",
+        "title": "Papers, Methods, Tasks & Datasets",
+        "description": "Core papers connected to extracted methods, tasks, datasets, and conference venues.",
+        "node_labels": ["Paper", "Method", "Task", "Dataset", "Venue"],
+        "relations": ["USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "PUBLISHED_IN"],
+        "graph_mode": "enriched",
+    },
+]
 
 HETEROGENEOUS_PRESETS: list[dict[str, Any]] = [
     {
@@ -126,9 +167,11 @@ class ExplorerService:
     def get_health(self) -> HealthResponse:
         inv = self.repo.verify_inventory(use_cache=False)
         status = "ok" if inv["connected"] and inv["database_verified"] else ("degraded" if inv["connected"] else "error")
+        supports_enriched = inv.get("graph_mode") == "enriched"
         return HealthResponse(
             status=status,
             graph_mode=inv.get("graph_mode", "v4"),
+            supports_enriched=supports_enriched,
             neo4j_connected=inv["connected"],
             neo4j_endpoint=inv["endpoint"],
             expected_graph_version=inv.get("expected_graph_version", EXPECTED_GRAPH_VERSION),
@@ -410,21 +453,63 @@ class ExplorerService:
             "numeric_gate_scope": gate_scope_str,
         }
 
-    def get_summary(self) -> GraphSummaryResponse:
+    def _resolve_graph_mode(self, graph: str | None) -> tuple[Literal["v4", "enriched"], bool]:
         inv = self.repo.verify_inventory(use_cache=True)
+        supports_enriched = inv.get("graph_mode") == "enriched"
+        if not supports_enriched:
+            return "v4", False
+        if graph == "v4":
+            return "v4", True
+        return "enriched", True
+
+    def get_summary(self, *, graph: str | None = None) -> GraphSummaryResponse:
+        inv = self.repo.verify_inventory(use_cache=True)
+        effective, supports_enriched = self._resolve_graph_mode(graph)
         summary = self.store.summary_data
         counts = summary.get("counts", {})
 
         if not summary or not counts or not summary.get("graph_sha256") or not summary.get("graph_version"):
             from fastapi import HTTPException
             raise HTTPException(status_code=503, detail="Release summary artifact unavailable")
-        nodes_by_label = inv["nodes_by_label"] or counts["nodes_by_label"]
-        edges_by_relation = inv["edges_by_relation"] or counts["edges_by_relation"]
-        edges_by_kind = counts["edges_by_evidence_kind"]
+
+        if effective == "v4":
+            v4_counts = (
+                self.repo.get_v4_layer_counts(use_cache=True)
+                if supports_enriched and hasattr(self.repo, "get_v4_layer_counts")
+                else None
+            )
+            nodes_by_label = (v4_counts or {}).get("nodes_by_label") or (
+                inv["nodes_by_label"] if not supports_enriched else None
+            ) or counts["nodes_by_label"]
+            edges_by_relation = (v4_counts or {}).get("edges_by_relation") or (
+                inv["edges_by_relation"] if not supports_enriched else None
+            ) or counts["edges_by_relation"]
+            edges_by_kind = dict(counts["edges_by_evidence_kind"])
+            gv = summary["graph_version"]
+        else:
+            nodes_by_label = inv["nodes_by_label"] or counts["nodes_by_label"]
+            edges_by_relation = inv["edges_by_relation"] or counts["edges_by_relation"]
+            edges_by_kind = dict(counts["edges_by_evidence_kind"])
+            extracted_cnt = sum(
+                edges_by_relation.get(r, 0)
+                for r in ("USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "APPLIED_TO", "EVALUATED_ON")
+            )
+            wikidata_cnt = sum(edges_by_relation.get(r, 0) for r in ("PART_OF", "MEMBER_OF"))
+            aggregated_cnt = edges_by_relation.get("RELATED_TO", 0)
+            if extracted_cnt:
+                edges_by_kind["extracted"] = extracted_cnt
+            if wikidata_cnt:
+                edges_by_kind["wikidata"] = wikidata_cnt
+            if aggregated_cnt:
+                edges_by_kind["aggregated"] = aggregated_cnt
+            gv = EXPECTED_ENRICHED_GRAPH_VERSION if supports_enriched else summary["graph_version"]
+
         quality_summary = self._build_quality_contract()
 
         return GraphSummaryResponse(
-            graph_version=summary["graph_version"],
+            graph_version=gv,
+            graph_mode=effective,
+            supports_enriched=supports_enriched,
             graph_sha256=summary["graph_sha256"],
             database_verified=inv["database_verified"],
             warnings=inv["warnings"],
@@ -441,10 +526,16 @@ class ExplorerService:
             scientific_caveats=SCIENTIFIC_CAVEATS + ([f"Frozen topic model: {summary['model']['name']}; revision {summary['model'].get('revision', 'unavailable')}; tau {summary.get('thresholds', {}).get('tau', 'unavailable')}. See frozen summary for calibration provenance."] if summary.get("model", {}).get("name") else []),
         )
 
-    def get_schema(self) -> GraphSchemaResponse:
+    def get_schema(self, *, graph: str | None = None) -> GraphSchemaResponse:
         inv = self.repo.verify_inventory(use_cache=True)
-        n_counts = inv["nodes_by_label"] or self.store.summary_data.get("counts", {}).get("nodes_by_label")
-        e_counts = inv["edges_by_relation"] or self.store.summary_data.get("counts", {}).get("edges_by_relation")
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        if effective == "v4" and supports_enriched and hasattr(self.repo, "get_v4_layer_counts"):
+            v4_counts = self.repo.get_v4_layer_counts(use_cache=True)
+            n_counts = v4_counts["nodes_by_label"] or self.store.summary_data.get("counts", {}).get("nodes_by_label")
+            e_counts = v4_counts["edges_by_relation"] or self.store.summary_data.get("counts", {}).get("edges_by_relation")
+        else:
+            n_counts = inv["nodes_by_label"] or self.store.summary_data.get("counts", {}).get("nodes_by_label")
+            e_counts = inv["edges_by_relation"] or self.store.summary_data.get("counts", {}).get("edges_by_relation")
         if not n_counts or not e_counts:
             from fastapi import HTTPException
             raise HTTPException(status_code=503, detail="Graph schema inventory unavailable")
@@ -610,17 +701,153 @@ class ExplorerService:
             ),
         ]
 
+        if effective == "enriched":
+            labels.extend([
+                LabelSpecItem(
+                    label="Method",
+                    description="Extracted research method mentioned in AAAI/IJCAI 2021–2025 paper abstracts or full text.",
+                    id_prefix="method:{hash}",
+                    key_properties=["name", "paper_count", "linked", "surfaces"],
+                    count=n_counts.get("Method", 0),
+                ),
+                LabelSpecItem(
+                    label="Task",
+                    description="Extracted AI research task normalized across the enriched layer.",
+                    id_prefix="task:{hash}",
+                    key_properties=["name", "paper_count", "linked", "surfaces"],
+                    count=n_counts.get("Task", 0),
+                ),
+                LabelSpecItem(
+                    label="Dataset",
+                    description="Extracted benchmark or empirical dataset linked to papers and methods.",
+                    id_prefix="dataset:{hash}",
+                    key_properties=["name", "paper_count", "linked", "surfaces"],
+                    count=n_counts.get("Dataset", 0),
+                ),
+            ])
+            predicates.extend([
+                PredicateSpecItem(
+                    id="E1",
+                    predicate="USES_METHOD",
+                    source_label="Paper",
+                    target_label="Method",
+                    evidence_kind="extracted",
+                    symmetric=False,
+                    directed=True,
+                    description="Text-extracted method usage with supporting sentence evidence.",
+                    weight_rule="Extracted mention with confidence score.",
+                    count=e_counts.get("USES_METHOD", 0),
+                ),
+                PredicateSpecItem(
+                    id="E2",
+                    predicate="ADDRESSES_TASK",
+                    source_label="Paper",
+                    target_label="Task",
+                    evidence_kind="extracted",
+                    symmetric=False,
+                    directed=True,
+                    description="Text-extracted task addressed by a paper.",
+                    weight_rule="Extracted mention with confidence score.",
+                    count=e_counts.get("ADDRESSES_TASK", 0),
+                ),
+                PredicateSpecItem(
+                    id="E3",
+                    predicate="USES_DATASET",
+                    source_label="Paper",
+                    target_label="Dataset",
+                    evidence_kind="extracted",
+                    symmetric=False,
+                    directed=True,
+                    description="Text-extracted dataset used or evaluated by a paper.",
+                    weight_rule="Extracted mention with confidence score.",
+                    count=e_counts.get("USES_DATASET", 0),
+                ),
+                PredicateSpecItem(
+                    id="E4",
+                    predicate="APPLIED_TO",
+                    source_label="Method",
+                    target_label="Task",
+                    evidence_kind="extracted",
+                    symmetric=False,
+                    directed=True,
+                    description="Method applied to a task across extracted paper evidence.",
+                    weight_rule="Aggregated extraction support.",
+                    count=e_counts.get("APPLIED_TO", 0),
+                ),
+                PredicateSpecItem(
+                    id="E5",
+                    predicate="EVALUATED_ON",
+                    source_label="Method",
+                    target_label="Dataset",
+                    evidence_kind="extracted",
+                    symmetric=False,
+                    directed=True,
+                    description="Method evaluated on a dataset across extracted paper evidence.",
+                    weight_rule="Aggregated extraction support.",
+                    count=e_counts.get("EVALUATED_ON", 0),
+                ),
+                PredicateSpecItem(
+                    id="E6",
+                    predicate="PART_OF",
+                    source_label="Organization",
+                    target_label="Organization",
+                    evidence_kind="wikidata",
+                    symmetric=False,
+                    directed=True,
+                    description="Wikidata parent-organization hierarchy linking subdivisions to parent institutions.",
+                    weight_rule="External Wikidata hierarchy.",
+                    count=e_counts.get("PART_OF", 0),
+                ),
+                PredicateSpecItem(
+                    id="E7",
+                    predicate="MEMBER_OF",
+                    source_label="Organization",
+                    target_label="Organization",
+                    evidence_kind="wikidata",
+                    symmetric=False,
+                    directed=True,
+                    description="Wikidata institutional consortium or affiliation membership.",
+                    weight_rule="External Wikidata membership.",
+                    count=e_counts.get("MEMBER_OF", 0),
+                ),
+                PredicateSpecItem(
+                    id="E8",
+                    predicate="RELATED_TO",
+                    source_label="Method",
+                    target_label="Method",
+                    evidence_kind="aggregated",
+                    symmetric=True,
+                    directed=False,
+                    description="Co-occurring or closely related enriched concepts.",
+                    weight_rule="Aggregated support count.",
+                    count=e_counts.get("RELATED_TO", 0),
+                ),
+            ])
+
+        presets = (
+            [*ENRICHED_HETEROGENEOUS_PRESETS, *HETEROGENEOUS_PRESETS]
+            if effective == "enriched"
+            else HETEROGENEOUS_PRESETS
+        )
+        evidence_classes = {
+            "observed": "Factual claims (R1–R4) directly backed by matched official roster and OpenAlex authorship/reference records; inventory reported separately.",
+            "inferred_topic": "Text-inferred topic assignments (R5) from title/abstract embeddings with sentence excerpts; inventory reported separately.",
+            "curated_taxonomy": "Frozen 16-leaf → 4-parent topic hierarchy (R6, 16 edges).",
+            "derived": "Materialized social and topic-profile edges (R7–R10) deterministically derived from accepted core-paper support; inventory reported separately.",
+        }
+        if effective == "enriched":
+            evidence_classes.update({
+                "extracted": "Text-extracted methods, tasks, and datasets (D042 enrichment layer) with sentence provenance.",
+                "wikidata": "Wikidata parent and consortium links across organizations.",
+                "aggregated": "Aggregated co-occurrence links across enriched concepts.",
+            })
+
         return GraphSchemaResponse(
-            graph_version=EXPECTED_GRAPH_VERSION,
+            graph_version=EXPECTED_ENRICHED_GRAPH_VERSION if effective == "enriched" else EXPECTED_GRAPH_VERSION,
             labels=labels,
             predicates=predicates,
-            heterogeneous_presets=HETEROGENEOUS_PRESETS,
-            evidence_classes={
-                "observed": "Factual claims (R1–R4) directly backed by matched official roster and OpenAlex authorship/reference records; inventory reported separately.",
-                "inferred_topic": "Text-inferred topic assignments (R5) from title/abstract embeddings with sentence excerpts; inventory reported separately.",
-                "curated_taxonomy": "Frozen 16-leaf → 4-parent topic hierarchy (R6, 16 edges).",
-                "derived": "Materialized social and topic-profile edges (R7–R10) deterministically derived from accepted core-paper support; inventory reported separately.",
-            },
+            heterogeneous_presets=presets,
+            evidence_classes=evidence_classes,
         )
 
     def _build_graph_node(
@@ -660,11 +887,18 @@ class ExplorerService:
         elif label == "Topic":
             group = str(clean_props.get("level") or "topic")
             url = None
+        elif label in ("Method", "Task", "Dataset"):
+            group = label.lower()
+            url = None
         else:
             group = nid
             url = None
 
-        score = float(full_metrics.degree_strength) if full_metrics and full_metrics.degree_strength is not None else float(deg)
+        score = (
+            float(full_metrics.degree_strength)
+            if full_metrics and full_metrics.degree_strength is not None
+            else float(clean_props.get("paper_count") or deg)
+        )
 
         return GraphNode(
             id=nid,
@@ -945,16 +1179,26 @@ class ExplorerService:
         venue: str | None = None,
         sector: str | None = None,
         limit: int = 30,
+        graph: str | None = None,
     ) -> SearchResponse:
-        grouped_counts, raw_items = self.repo.search_nodes(
-            query,
-            labels=labels,
-            year_min=year_min,
-            year_max=year_max,
-            venue=venue,
-            sector=sector,
-            limit=limit,
-        )
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        try:
+            validate_labels(labels, v4_only=v4_only)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        kwargs: dict[str, Any] = {
+            "labels": labels,
+            "year_min": year_min,
+            "year_max": year_max,
+            "venue": venue,
+            "sector": sector,
+            "limit": limit,
+        }
+        if v4_only and supports_enriched:
+            kwargs["v4_only"] = True
+        grouped_counts, raw_items = self.repo.search_nodes(query, **kwargs)
         paper_ids = [r["id"] for r in raw_items if r.get("_label") == "Paper"]
         venue_map = self.repo.get_paper_venues(paper_ids) if paper_ids else {}
 
@@ -1096,9 +1340,15 @@ class ExplorerService:
         preset: str = "topic_taxonomy_ecosystem",
         relations: list[str] | None = None,
         node_labels: list[str] | None = None,
+        graph: str | None = None,
     ) -> GraphViewResponse:
         """Load one of the four primary exploration modes with server-side filters."""
         from fastapi import HTTPException
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        if v4_only and preset in ENRICHED_PRESET_IDS:
+            preset = "topic_taxonomy_ecosystem"
+
         unsupported = []
         if view != "organizations" and (country_code or cross_sector_only or include_topics):
             unsupported.append("country/cross-sector/topic-context")
@@ -1112,8 +1362,8 @@ class ExplorerService:
             unsupported.append("collaboration isolate control")
         if view == "citations" and (min_support > 1 or min_weight > 0 or include_isolates):
             unsupported.append("collaboration evidence/isolate controls")
-        if view == "heterogeneous" and sector and preset != "researcher_organization":
-            unsupported.append("sector (requires the Researcher → Affiliation → Organization preset)")
+        if view == "heterogeneous" and sector and preset not in ("researcher_organization", "organizations_and_methods"):
+            unsupported.append("sector (requires the Researcher → Affiliation → Organization or Organizations & Methods preset)")
         if unsupported:
             raise HTTPException(status_code=422, detail="Unsupported filters for this projection: " + ", ".join(unsupported) + ". Reset these filters.")
         applied_filters = {
@@ -1131,6 +1381,7 @@ class ExplorerService:
             "include_isolates": include_isolates,
             "include_topics": include_topics,
             "preset": preset if view == "heterogeneous" else None,
+            "graph": effective,
         }
 
         if view == "researchers":
@@ -1187,6 +1438,8 @@ class ExplorerService:
             )
             return GraphViewResponse(
                 view="researchers",
+                graph_mode=effective,
+                supports_enriched=supports_enriched,
                 title="Mode A — Researcher Collaboration Network",
                 description="Derived COAUTHORED_WITH projection over resolved researchers sharing accepted core papers.",
                 relation="COAUTHORED_WITH",
@@ -1245,15 +1498,18 @@ class ExplorerService:
                     limit=1500,
                 )
             else:
-                raw_nodes, edges_raw = self.repo.get_organization_collaboration_subgraph(
-                    sector=sector,
-                    cross_sector_only=cross_sector_only,
-                    country_code=country_code,
-                    min_support=min_support,
-                    min_weight=min_weight,
-                    include_topics=include_topics,
-                    limit=node_limit,
-                )
+                org_kwargs: dict[str, Any] = {
+                    "sector": sector,
+                    "cross_sector_only": cross_sector_only,
+                    "country_code": country_code,
+                    "min_support": min_support,
+                    "min_weight": min_weight,
+                    "include_topics": include_topics,
+                    "limit": node_limit,
+                }
+                if v4_only and supports_enriched:
+                    org_kwargs["v4_only"] = True
+                raw_nodes, edges_raw = self.repo.get_organization_collaboration_subgraph(**org_kwargs)
 
             raw_nodes, edges_raw = self._filter_collaboration_slice(
                 raw_nodes, edges_raw, view=view, community_id=community_id,
@@ -1266,6 +1522,8 @@ class ExplorerService:
             )
             return GraphViewResponse(
                 view="organizations",
+                graph_mode=effective,
+                supports_enriched=supports_enriched,
                 title="Mode B — Organization Collaboration Network",
                 description="Derived COLLABORATED_WITH co-publications supported by distinct coauthors affiliated with distinct institutions.",
                 relation="COLLABORATED_WITH",
@@ -1321,6 +1579,8 @@ class ExplorerService:
             )
             return GraphViewResponse(
                 view="citations",
+                graph_mode=effective,
+                supports_enriched=supports_enriched,
                 title="Mode C — Within-Corpus Citation Network",
                 description="Directed CITES relationships (citing paper → cited paper) inside the AAAI/IJCAI 2021–2025 release corpus.",
                 relation="CITES",
@@ -1342,42 +1602,65 @@ class ExplorerService:
 
         # Curated full-period context presets must never silently ignore paper filters.
         narrowed_papers = bool(venue or topic_id or (year_min is not None and year_min > 2021) or (year_max is not None and year_max < 2025))
-        if narrowed_papers and preset != "researcher_paper_topic":
+        paper_filter_presets = ("researcher_paper_topic", "methods_tasks_datasets", "paper_methods_evaluation")
+        if narrowed_papers and preset not in paper_filter_presets:
             from fastapi import HTTPException
-            raise HTTPException(status_code=422, detail="Paper-specific year/venue/topic filters require the Researcher → Paper → Topic preset. Other curated presets show full-period context; select that preset or reset these filters.")
+            raise HTTPException(status_code=422, detail="Paper-specific year/venue/topic filters require a paper-focused preset. Select one or reset these filters.")
         # Mode D: Heterogeneous knowledge graph
+        try:
+            if relations:
+                validate_relations(relations, v4_only=v4_only)
+            if node_labels:
+                validate_labels(node_labels, v4_only=v4_only)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         node_limit = min(max(20, limit or 120), 250)
-        raw_nodes, edges_raw = self.repo.get_heterogeneous_subgraph(
-            preset=preset,
-            relations=relations,
-            node_labels=node_labels,
-            year_min=year_min,
-            year_max=year_max,
-            venue=venue,
-            sector=sector,
-            topic_id=topic_id,
-            limit=node_limit,
-        )
+        het_kwargs: dict[str, Any] = {
+            "preset": preset,
+            "relations": relations,
+            "node_labels": node_labels,
+            "year_min": year_min,
+            "year_max": year_max,
+            "venue": venue,
+            "sector": sector,
+            "topic_id": topic_id,
+            "limit": node_limit,
+        }
+        if v4_only and supports_enriched:
+            het_kwargs["v4_only"] = True
+        raw_nodes, edges_raw = self.repo.get_heterogeneous_subgraph(**het_kwargs)
         edges_raw = [e for e in edges_raw if e["relation"] not in ("COAUTHORED_WITH", "COLLABORATED_WITH")
                      or (e.get("support_count", 1) >= min_support and (e.get("fractional_weight") or 0) >= min_weight)]
         if min_support > 1 or min_weight > 0:
             incident = {i for e in edges_raw for i in (e["source"], e["target"])}
             raw_nodes = [n for n in raw_nodes if n["id"] in incident]
         nodes, edges = self._compute_layout_and_finalize(raw_nodes, edges_raw)
+        is_enriched = effective == "enriched"
         return GraphViewResponse(
             view="heterogeneous",
-            title="Mode D — Heterogeneous Knowledge Graph",
-            description="Multi-entity exploration across Researchers, Papers, Organizations, Topics, and Venues.",
+            graph_mode=effective,
+            supports_enriched=supports_enriched,
+            title="Knowledge Graph" if is_enriched else "Mode D — Heterogeneous Knowledge Graph",
+            description=(
+                "Multi-entity exploration across core v4 entities plus Method, Task, Dataset and parent Organization links."
+                if is_enriched
+                else "Multi-entity exploration across Researchers, Papers, Organizations, Topics, and Venues."
+            ),
             relation="MULTI_RELATION",
             directed=True,
-            full_node_count=EXPECTED_TOTAL_NODES,
-            full_edge_count=EXPECTED_TOTAL_EDGES,
+            full_node_count=EXPECTED_ENRICHED_TOTAL_NODES if is_enriched else EXPECTED_TOTAL_NODES,
+            full_edge_count=EXPECTED_ENRICHED_TOTAL_EDGES if is_enriched else EXPECTED_TOTAL_EDGES,
             displayed_node_count=len(nodes),
             displayed_edge_count=len(edges),
-            score_name="Entity projection strength / degree",
-            color_meaning="Entity label (Researcher, Paper, Organization, Topic, Venue)",
+            score_name="Entity projection strength / paper count",
+            color_meaning=(
+                "Entity label (Researcher, Paper, Organization, Topic, Venue, Method, Task, Dataset)"
+                if is_enriched
+                else "Entity label (Researcher, Paper, Organization, Topic, Venue)"
+            ),
             metric_scope_note="Combines observed (R1–R4), inferred-topic (R5), curated-taxonomy (R6), and derived (R7–R10) relationships in a bounded subgraph.",
-            scientific_caveat="Keep observed facts, inferred embedding topics, curated taxonomy, and derived social/profile edges distinct when interpreting multi-hop paths.",
+            scientific_caveat="Keep observed facts, inferred embedding topics, curated taxonomy, derived edges, and text-extracted entities distinct when interpreting multi-hop paths.",
             layout_seed=LAYOUT_SEED,
             applied_filters=applied_filters,
             available_communities=[],
@@ -1385,18 +1668,30 @@ class ExplorerService:
             edges=edges,
         )
 
-    def get_node_detail(self, node_id: str) -> NodeDetailResponse | None:
-        raw_node = self.repo.get_node_by_id(node_id)
+    def get_node_detail(self, node_id: str, *, graph: str | None = None) -> NodeDetailResponse | None:
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        if v4_only and supports_enriched:
+            raw_node = self.repo.get_node_by_id(node_id, v4_only=True)
+        else:
+            raw_node = self.repo.get_node_by_id(node_id)
         if raw_node is None:
             return None
 
         label = raw_node.get("_label") or "Researcher"
         venue_map = self.repo.get_paper_venues([node_id]) if label == "Paper" else {}
-        rel_counts = self.repo.get_node_relation_counts(node_id)
+        if v4_only and supports_enriched:
+            rel_counts = self.repo.get_node_relation_counts(node_id, v4_only=True)
+        else:
+            rel_counts = self.repo.get_node_relation_counts(node_id)
         total_deg = sum(rel_counts.values())
 
         gnode = self._build_graph_node(raw_node, venue_map=venue_map, deg=total_deg)
-        raw_groups = self.repo.get_node_connected_groups(node_id, per_group_limit=15)
+        raw_groups = (
+            self.repo.get_node_connected_groups(node_id, per_group_limit=15, v4_only=True)
+            if (v4_only and supports_enriched)
+            else self.repo.get_node_connected_groups(node_id, per_group_limit=15)
+        )
         connected_groups = [
             ConnectedEntityGroup(
                 relation=g["relation"],
@@ -1501,8 +1796,22 @@ class ExplorerService:
         min_weight: float = 0.0,
         limit: int = 60,
         include_induced_edges: bool = True,
+        graph: str | None = None,
     ) -> NeighborhoodResponse | None:
-        raw_center = self.repo.get_node_by_id(node_id)
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        try:
+            if relations:
+                validate_relations(relations, v4_only=v4_only)
+            if node_labels:
+                validate_labels(node_labels, v4_only=v4_only)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if v4_only and supports_enriched:
+            raw_center = self.repo.get_node_by_id(node_id, v4_only=True)
+        else:
+            raw_center = self.repo.get_node_by_id(node_id)
         if raw_center is None:
             return None
 
@@ -1518,19 +1827,24 @@ class ExplorerService:
                 from fastapi import HTTPException
                 raise HTTPException(status_code=422, detail="Selected paper does not satisfy the active year/venue/topic filters")
 
+        nb_kwargs: dict[str, Any] = {
+            "relations": relations,
+            "node_labels": node_labels,
+            "direction": direction,
+            "year_min": year_min,
+            "year_max": year_max,
+            "venue": venue,
+            "sector": sector,
+            "min_support": min_support,
+            "min_weight": min_weight,
+            "limit": limit,
+            "include_induced_edges": include_induced_edges,
+        }
+        if v4_only and supports_enriched:
+            nb_kwargs["v4_only"] = True
         total_incident, neighbor_nodes_raw, edges_raw = self.repo.get_neighborhood(
             node_id,
-            relations=relations,
-            node_labels=node_labels,
-            direction=direction,
-            year_min=year_min,
-            year_max=year_max,
-            venue=venue,
-            sector=sector,
-            min_support=min_support,
-            min_weight=min_weight,
-            limit=limit,
-            include_induced_edges=include_induced_edges,
+            **nb_kwargs,
         )
 
         if community_id or country_code or cross_sector_only:
@@ -2033,7 +2347,16 @@ class ExplorerService:
         sort_order: str = "desc",
         page: int = 1,
         page_size: int = 25,
+        graph: str | None = None,
     ) -> TableNodesResponse:
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        try:
+            if label:
+                validate_labels([label], v4_only=v4_only)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         safe_size = min(max(1, int(page_size)), 100)
         safe_page = max(1, int(page))
 
@@ -2086,18 +2409,21 @@ class ExplorerService:
                     items=items,
                 )
 
-        total, raw_items = self.repo.query_table_nodes(
-            label=label,
-            query=query,
-            year_min=year_min,
-            year_max=year_max,
-            sector=sector,
-            venue=venue,
-            sort_by=sort_by,
-            sort_order=sort_order,
-            page=safe_page,
-            page_size=safe_size,
-        )
+        tbl_kwargs: dict[str, Any] = {
+            "label": label,
+            "query": query,
+            "year_min": year_min,
+            "year_max": year_max,
+            "sector": sector,
+            "venue": venue,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "page": safe_page,
+            "page_size": safe_size,
+        }
+        if v4_only and supports_enriched:
+            tbl_kwargs["v4_only"] = True
+        total, raw_items = self.repo.query_table_nodes(**tbl_kwargs)
         paper_ids = [r["id"] for r in raw_items if r.get("_label") == "Paper"]
         venue_map = self.repo.get_paper_venues(paper_ids) if paper_ids else {}
         row_ids = [r["id"] for r in raw_items if "id" in r]
@@ -2136,20 +2462,32 @@ class ExplorerService:
         sort_order: str = "desc",
         page: int = 1,
         page_size: int = 25,
+        graph: str | None = None,
     ) -> TableEdgesResponse:
+        effective, supports_enriched = self._resolve_graph_mode(graph)
+        v4_only = effective == "v4"
+        try:
+            if relation:
+                validate_relations([relation], v4_only=v4_only)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         safe_size = min(max(1, int(page_size)), 100)
         safe_page = max(1, int(page))
-        total, raw_edges = self.repo.query_table_edges(
-            relation=relation,
-            evidence_kind=evidence_kind,
-            query=query,
-            min_support=min_support,
-            min_weight=min_weight,
-            sort_by=sort_by,
-            sort_order=sort_order,
-            page=safe_page,
-            page_size=safe_size,
-        )
+        edge_kwargs: dict[str, Any] = {
+            "relation": relation,
+            "evidence_kind": evidence_kind,
+            "query": query,
+            "min_support": min_support,
+            "min_weight": min_weight,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "page": safe_page,
+            "page_size": safe_size,
+        }
+        if v4_only and supports_enriched:
+            edge_kwargs["v4_only"] = True
+        total, raw_edges = self.repo.query_table_edges(**edge_kwargs)
         _, edges = self._compute_layout_and_finalize([], raw_edges)
         total_pages = max(1, math.ceil(total / safe_size))
         return TableEdgesResponse(

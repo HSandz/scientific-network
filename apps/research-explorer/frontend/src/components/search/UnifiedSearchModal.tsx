@@ -50,6 +50,13 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
   const open = useExplorerStore((s) => s.searchModalOpen);
   const setOpen = useExplorerStore((s) => s.setSearchModalOpen);
   const selectNode = useExplorerStore((s) => s.selectNode);
+  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
+  const supportsEnriched = useExplorerStore((s) => s.supportsEnriched);
+  const effectiveMode = supportsEnriched ? graphVersionMode : "v4";
+  const visibleLabels =
+    effectiveMode === "enriched"
+      ? ALL_LABELS
+      : (["Researcher", "Organization", "Topic", "Paper", "Venue"] as const);
 
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -77,12 +84,13 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
   }, [query]);
 
   const coreQuery = useQuery({
-    queryKey: ["unified-search-core", debounced, selectedLabel],
+    queryKey: ["unified-search-core", effectiveMode, debounced, selectedLabel],
     queryFn: ({ signal }) =>
       explorerApi.search(
         {
+          graph: effectiveMode,
           q: debounced,
-          label: selectedLabel && V4_LABELS.has(selectedLabel) ? [selectedLabel as any] : undefined,
+          label: selectedLabel && (effectiveMode === "enriched" || V4_LABELS.has(selectedLabel)) ? [selectedLabel] : undefined,
           limit: 25,
         },
         signal,
@@ -90,11 +98,11 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
     enabled:
       open &&
       debounced.length >= 1 &&
-      (!selectedLabel || V4_LABELS.has(selectedLabel)),
+      (!selectedLabel || effectiveMode === "enriched" || V4_LABELS.has(selectedLabel)),
   });
 
   const enrichedQuery = useQuery({
-    queryKey: ["unified-search-enriched", debounced, selectedLabel],
+    queryKey: ["unified-search-enriched", effectiveMode, debounced, selectedLabel],
     queryFn: () =>
       navigatorApi.searchEnriched({
         q: debounced,
@@ -103,6 +111,7 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
       }),
     enabled:
       open &&
+      effectiveMode === "enriched" &&
       debounced.length >= 2 &&
       (!selectedLabel || !V4_LABELS.has(selectedLabel) || selectedLabel === "Organization" || selectedLabel === "Topic"),
   });
@@ -234,7 +243,7 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
           >
             All types
           </button>
-          {ALL_LABELS.map((lbl) => {
+          {visibleLabels.map((lbl) => {
             const active = selectedLabel === lbl;
             return (
               <button

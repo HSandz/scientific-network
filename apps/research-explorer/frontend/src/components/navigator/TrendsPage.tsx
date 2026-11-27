@@ -30,7 +30,10 @@ function joinNames(names: string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-export const TrendsPage: React.FC<{ onOpenSubject?: (id: string) => void }> = () => {
+export const TrendsPage: React.FC<{
+  onOpenSubject?: (id: string) => void;
+  onShowInGraph?: (id: string, name?: string) => void;
+}> = ({ onShowInGraph }) => {
   const [kind, setKind] = useState<Kind>("Method");
   const [venue, setVenue] = useState("all");
   const [period, setPeriod] = useState<(typeof PERIODS)[number]>("2021-2025");
@@ -105,6 +108,17 @@ export const TrendsPage: React.FC<{ onOpenSubject?: (id: string) => void }> = ()
                 >
                   {on ? "On chart" : "Chart"}
                 </button>
+                {onShowInGraph && (
+                  <button
+                    type="button"
+                    className="plot-toggle"
+                    onClick={() => onShowInGraph(r.id, name(r))}
+                    title={`Show ${name(r)} in graph`}
+                    data-testid={`show-in-graph-${r.id}`}
+                  >
+                    Graph
+                  </button>
+                )}
               </li>
             );
           })}

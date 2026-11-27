@@ -3,23 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { effectiveSlice } from "../../lib/effectiveGraph";
 import { LeftSidebar } from "../filters/LeftSidebar";
 import { RightInspector } from "../inspector/RightInspector";
-import { EnrichedExplorerBar } from "../navigator/EnrichedExplorerBar";
 import { ExploreToolbar } from "./ExploreToolbar";
 import { explorerApi } from "../../lib/api";
 import { registerExploreFocusHandler, takeExploreFocus } from "../../lib/exploreBridge";
-import { navigate, pathFor } from "../../lib/router";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import { GraphEdge, GraphNode } from "../../types/explorer";
 
 const SigmaGraphCanvas = React.lazy(() => import("../graph/SigmaGraphCanvas").then((m) => ({ default: m.SigmaGraphCanvas })));
 const TableView = React.lazy(() => import("../table/TableView").then((m) => ({ default: m.TableView })));
-
-/** Shortcuts from the graph to sections of the v4 analysis. */
-const FINDINGS = [
-  ["robustness", "Fragile bridges"],
-  ["sectors", "Academia–industry"],
-  ["topics", "Inferred topic trends"],
-] as const;
 
 /** No left app rail remains in the unified graph-first shell. */
 const railWidth = (_viewport: number) => 0;
@@ -32,6 +23,8 @@ export const ExplorePage: React.FC = () => {
   const {
     workspaceTab,
     setWorkspaceTab,
+    graphVersionMode,
+    syncCapabilities,
     viewMode,
     filters,
     extraNodes,
@@ -50,7 +43,6 @@ export const ExplorePage: React.FC = () => {
     mergeSubgraph,
     enterEgoView,
     setExpansionError,
-    openNode360,
   } = useExplorerStore();
 
   const [isExpanding, setIsExpanding] = useState(false);
@@ -114,13 +106,20 @@ export const ExplorePage: React.FC = () => {
   }, [anyModalOpen, leftSidebarOpen, rightSidebarOpen, setLeftSidebarOpen, setRightSidebarOpen]);
 
   const summaryQuery = useQuery({
-    queryKey: ["graph-summary"],
-    queryFn: () => explorerApi.getSummary(),
+    queryKey: ["graph-summary", graphVersionMode],
+    queryFn: () => explorerApi.getSummary(graphVersionMode),
     staleTime: 300_000,
   });
 
+  useEffect(() => {
+    if (typeof summaryQuery.data?.supports_enriched === "boolean") {
+      syncCapabilities(summaryQuery.data.supports_enriched);
+    }
+  }, [summaryQuery.data?.supports_enriched, syncCapabilities]);
+
   const viewQueryParams = useMemo(() => {
     return {
+      graph: graphVersionMode,
       limit: filters.limit,
       community_id: filters.communityId || undefined,
       sector: filters.sector || undefined,
@@ -144,10 +143,10 @@ export const ExplorePage: React.FC = () => {
           ? filters.relations
           : undefined,
     };
-  }, [viewMode, filters]);
+  }, [graphVersionMode, viewMode, filters]);
 
   const viewQuery = useQuery({
-    queryKey: ["view-subgraph", viewMode, viewQueryParams],
+    queryKey: ["view-subgraph", graphVersionMode, viewMode, viewQueryParams],
     enabled: workspaceTab === "graph",
     queryFn: ({ signal }) =>
       explorerApi.getViewSubgraph(viewMode, viewQueryParams, signal),
@@ -258,6 +257,7 @@ export const ExplorePage: React.FC = () => {
           return;
         }
         const params: Record<string, unknown> = {
+          graph: current.graphVersionMode,
           limit: 60,
           year_min: current.filters.yearMin,
           year_max: current.filters.yearMax,
@@ -374,21 +374,36 @@ export const ExplorePage: React.FC = () => {
     setExpansionError,
   ]);
 
-  // Focus an entity in the Graph tab (from Search, Table, or Analytics)
+  // Focus an entity in the Graph tab (from Search, Table, Trends, Topics, Organizations, or Analytics)
   const handleFocusNodeInGraph = useCallback(
     (nodeId: string, name?: string) => {
       setWorkspaceTab("graph");
       const current = useExplorerStore.getState();
-      if (
+      const isEnrichedEntity =
+        nodeId.startsWith("method:") ||
+        nodeId.startsWith("task:") ||
+        nodeId.startsWith("dataset:");
+      if (isEnrichedEntity && current.supportsEnriched && current.graphVersionMode === "v4") {
+        current.setGraphVersionMode("enriched");
+      }
+      if (isEnrichedEntity) {
+        current.setViewMode("heterogeneous");
+      } else if (
         nodeId.startsWith("researcher:") &&
         current.viewMode !== "researchers"
-      )
+      ) {
         current.setViewMode("researchers");
-      if (
+      } else if (
         nodeId.startsWith("organization:") &&
         current.viewMode !== "organizations"
-      )
+      ) {
         current.setViewMode("organizations");
+      } else if (
+        nodeId.startsWith("paper:") &&
+        current.viewMode !== "citations"
+      ) {
+        current.setViewMode("citations");
+      }
       selectNode(nodeId, name);
       const alreadyOnCanvas = effectiveGraph.nodes.some((n) => n.id === nodeId);
       if (!alreadyOnCanvas) {
@@ -434,30 +449,6 @@ export const ExplorePage: React.FC = () => {
             <p role="status" className="p-2 text-xs">
               {useExplorerStore.getState().shareNotice}
             </p>
-          )}
-          {workspaceTab === "graph" && (
-            <div className="explore-findings px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm border-b border-border">
-              {useExplorerStore.getState().insightReturn && (
-                <button className="textlink" onClick={() => navigate(pathFor("network", "release"))}>
-                  Back to the finding
-                </button>
-              )}
-              <span className="text-muted">Explore findings</span>
-              {FINDINGS.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="textlink"
-                  onClick={() => {
-                    useExplorerStore.setState({ analyticsSection: id });
-                    setWorkspaceTab("analytics");
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-              <EnrichedExplorerBar onOpenNode360={openNode360} />
-            </div>
           )}
           {workspaceTab === "graph" && (
             <React.Suspense fallback={<p role="status" className="p-5">Loading graph renderer…</p>}>

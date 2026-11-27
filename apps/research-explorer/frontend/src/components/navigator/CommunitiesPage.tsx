@@ -18,6 +18,7 @@ interface CommunitiesPageProps {
   selectedCommunityId: string | null;
   onSelectCommunity: (cid: string) => void;
   onOpenNode360: (id: string) => void;
+  onShowInGraph?: (id: string, name?: string) => void;
 }
 
 type Source = "research_L1" | "research_L0" | "N1" | "N2";
@@ -55,7 +56,7 @@ const MapMethodNote: React.FC<{ n2Note?: string }> = ({ n2Note }) => (
   </>
 );
 
-const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: string) => void }> = ({ cid, onClose, onOpenNode360 }) => {
+const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: string) => void; onShowInGraph?: (id: string, name?: string) => void }> = ({ cid, onClose, onOpenNode360, onShowInGraph }) => {
   const [showMembers, setShowMembers] = useState(false);
   const q = useQuery({ queryKey: ["nav-community-detail", cid], queryFn: ({ signal }) => navigatorApi.getCommunityDetail(cid, signal) });
   const members = useQuery({ queryKey: ["nav-community-members", cid], queryFn: () => navigatorApi.getCommunityMembers(cid, { limit: 60 }), enabled: showMembers });
@@ -163,6 +164,11 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
                       {orgName(o.name)}
                     </button>
                     {o.papers != null && <span className="muted">{plural(o.papers, "paper")}</span>}
+                    {onShowInGraph && (
+                      <button type="button" className="textlink" style={{ fontSize: "0.75rem", marginLeft: 8 }} onClick={() => onShowInGraph(o.id, orgName(o.name))}>
+                        Show in graph
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -186,6 +192,11 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
                         {r.name}
                       </button>
                       <span className="muted">{plural(r.papers, "paper")}</span>
+                      {onShowInGraph && (
+                        <button type="button" className="textlink" style={{ fontSize: "0.75rem", marginLeft: 8 }} onClick={() => onShowInGraph(r.id, r.name)}>
+                          Show in graph
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -268,7 +279,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
   );
 };
 
-export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommunityId, onSelectCommunity, onOpenNode360 }) => {
+export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommunityId, onSelectCommunity, onOpenNode360, onShowInGraph }) => {
   const [source, setSource] = useState<Source>(sourceOf(selectedCommunityId) || "research_L1");
   const [search, setSearch] = useState("");
 
@@ -385,7 +396,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
             </>
           )}
         </div>
-        {selectedCommunityId && <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("communities"))} onOpenNode360={onOpenNode360} />}
+        {selectedCommunityId && <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("communities"))} onOpenNode360={onOpenNode360} onShowInGraph={onShowInGraph} />}
       </div>
 
       {source === "N1" && rising.length > 0 && (

@@ -12,6 +12,9 @@ class NodeLabelEnum(StrEnum):
     ORGANIZATION = "Organization"
     TOPIC = "Topic"
     VENUE = "Venue"
+    METHOD = "Method"
+    TASK = "Task"
+    DATASET = "Dataset"
 
 
 class RelationEnum(StrEnum):
@@ -25,6 +28,14 @@ class RelationEnum(StrEnum):
     COLLABORATED_WITH = "COLLABORATED_WITH"
     RESEARCHES_TOPIC = "RESEARCHES_TOPIC"
     CONTRIBUTES_TO_TOPIC = "CONTRIBUTES_TO_TOPIC"
+    USES_METHOD = "USES_METHOD"
+    ADDRESSES_TASK = "ADDRESSES_TASK"
+    USES_DATASET = "USES_DATASET"
+    APPLIED_TO = "APPLIED_TO"
+    EVALUATED_ON = "EVALUATED_ON"
+    PART_OF = "PART_OF"
+    MEMBER_OF = "MEMBER_OF"
+    RELATED_TO = "RELATED_TO"
 
 
 class EvidenceKindEnum(StrEnum):
@@ -32,6 +43,9 @@ class EvidenceKindEnum(StrEnum):
     INFERRED_TOPIC = "inferred_topic"
     CURATED_TAXONOMY = "curated_taxonomy"
     DERIVED = "derived"
+    EXTRACTED = "extracted"
+    WIKIDATA = "wikidata"
+    AGGREGATED = "aggregated"
 
 
 class ViewModeEnum(StrEnum):
@@ -102,6 +116,7 @@ class GraphEdge(BaseModel):
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded", "error"]
     graph_mode: Literal["v4", "enriched"] = "v4"
+    supports_enriched: bool = False
     neo4j_connected: bool
     neo4j_endpoint: str
     expected_graph_version: str
@@ -117,6 +132,8 @@ class HealthResponse(BaseModel):
 
 class GraphSummaryResponse(BaseModel):
     graph_version: str
+    graph_mode: Literal["v4", "enriched"] = "v4"
+    supports_enriched: bool = False
     graph_sha256: str
     database_verified: bool
     warnings: list[str] = Field(default_factory=list)
@@ -186,6 +203,8 @@ class SearchResponse(BaseModel):
 
 class GraphViewResponse(BaseModel):
     view: str
+    graph_mode: Literal["v4", "enriched"] = "v4"
+    supports_enriched: bool = False
     title: str
     description: str
     relation: str

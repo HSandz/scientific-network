@@ -19,7 +19,7 @@ interface Node360PageProps {
 }
 
 const SUBJECTS = ["Topic", "Method", "Task", "Dataset"];
-const EXPLORABLE = ["Researcher", "Organization", "Paper"];
+const EXPLORABLE = ["Researcher", "Organization", "Paper", "Topic", "Method", "Task", "Dataset", "Venue"];
 
 /** Plain headings for each relation, read from this node's side: [outgoing, incoming]. */
 const RELATIONS: Record<string, [string, string]> = {
@@ -124,8 +124,8 @@ const Profile: React.FC<{ d: NodeProfileResponse; onSelectNode: (id: string) => 
             </a>
           )}
           {EXPLORABLE.includes(d.label) && (
-            <button type="button" className="chip-btn" onClick={() => onShowInExplore(d.id, d.name)}>
-              Show in Explore
+            <button type="button" className="chip-btn" onClick={() => onShowInExplore(d.id, d.name)} data-testid="show-in-graph-btn">
+              Show in graph
             </button>
           )}
         </div>

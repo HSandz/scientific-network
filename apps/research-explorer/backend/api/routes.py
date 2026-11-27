@@ -23,7 +23,11 @@ from ..models.schemas import (
     TableNodesResponse,
     ViewModeEnum,
 )
-from ..services.explorer_service import ExplorerService, HETEROGENEOUS_PRESETS
+from ..services.explorer_service import (
+    ENRICHED_HETEROGENEOUS_PRESETS,
+    ExplorerService,
+    HETEROGENEOUS_PRESETS,
+)
 
 
 router = APIRouter(prefix="/api", tags=["explorer"])
@@ -40,15 +44,21 @@ def health_check(service: Annotated[ExplorerService, Depends(get_service)]) -> H
 
 
 @router.get("/graph/summary", response_model=GraphSummaryResponse)
-def graph_summary(service: Annotated[ExplorerService, Depends(get_service)]) -> GraphSummaryResponse:
-    """Return release v4 graph inventory, quality metrics, and scientific caveats."""
-    return service.get_summary()
+def graph_summary(
+    service: Annotated[ExplorerService, Depends(get_service)],
+    graph: Annotated[Literal["v4", "enriched"] | None, Query(description="Graph layer: enriched (default when supported) or frozen v4")] = None,
+) -> GraphSummaryResponse:
+    """Return graph inventory (v4 or enriched), quality metrics, and scientific caveats."""
+    return service.get_summary(graph=graph)
 
 
 @router.get("/graph/schema", response_model=GraphSchemaResponse)
-def graph_schema(service: Annotated[ExplorerService, Depends(get_service)]) -> GraphSchemaResponse:
-    """Return the 5 entity labels, 10 predicates, evidence classes, and presets."""
-    return service.get_schema()
+def graph_schema(
+    service: Annotated[ExplorerService, Depends(get_service)],
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
+) -> GraphSchemaResponse:
+    """Return entity labels, predicates, evidence classes, and presets."""
+    return service.get_schema(graph=graph)
 
 
 @router.get("/search", response_model=SearchResponse)
@@ -61,8 +71,9 @@ def search_entities(
     venue: Annotated[str | None, Query(max_length=40)] = None,
     sector: Annotated[str | None, Query(max_length=40)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> SearchResponse:
-    """Global search across all 47,875 entities in the release database."""
+    """Global search across entities in the active database layer."""
     labels_str = [item.value for item in label] if label else None
     return service.search(
         q,
@@ -72,13 +83,25 @@ def search_entities(
         venue=venue,
         sector=sector,
         limit=limit,
+        graph=graph,
     )
 
 
 @router.get("/views")
-def list_views(service: Annotated[ExplorerService, Depends(get_service)]) -> dict:
+def list_views(
+    service: Annotated[ExplorerService, Depends(get_service)],
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
+) -> dict:
     """List available exploration modes, presets, and top communities."""
+    effective, supports_enriched = service._resolve_graph_mode(graph)
+    presets = (
+        [*ENRICHED_HETEROGENEOUS_PRESETS, *HETEROGENEOUS_PRESETS]
+        if effective == "enriched"
+        else HETEROGENEOUS_PRESETS
+    )
     return {
+        "graph_mode": effective,
+        "supports_enriched": supports_enriched,
         "modes": [
             {
                 "id": "researchers",
@@ -106,14 +129,18 @@ def list_views(service: Annotated[ExplorerService, Depends(get_service)]) -> dic
             },
             {
                 "id": "heterogeneous",
-                "title": "Mode D — Heterogeneous Knowledge Graph",
+                "title": "Knowledge Graph" if effective == "enriched" else "Mode D — Heterogeneous Knowledge Graph",
                 "relation": "MULTI_RELATION",
                 "directed": True,
                 "default_limit": 120,
-                "description": "Explore all 5 entity labels and 10 relationship predicates using curated presets or custom predicate filters.",
+                "description": (
+                    "Explore core entities together with Method, Task, Dataset and organization hierarchy links."
+                    if effective == "enriched"
+                    else "Explore all 5 entity labels and 10 relationship predicates using curated presets or custom predicate filters."
+                ),
             },
         ],
-        "heterogeneous_presets": HETEROGENEOUS_PRESETS,
+        "heterogeneous_presets": presets,
         "researcher_communities": service.store.get_available_communities("researchers", limit=25),
         "organization_communities": service.store.get_available_communities("organizations", limit=20),
     }
@@ -139,6 +166,7 @@ def get_view_subgraph(
     preset: Annotated[str, Query(max_length=64)] = "topic_taxonomy_ecosystem",
     relations: Annotated[list[RelationEnum] | None, Query()] = None,
     node_labels: Annotated[list[NodeLabelEnum] | None, Query()] = None,
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> GraphViewResponse:
     """Load a bounded, filterable projection or heterogeneous view."""
     rels_str = [r.value for r in relations] if relations else None
@@ -161,6 +189,7 @@ def get_view_subgraph(
         preset=preset,
         relations=rels_str,
         node_labels=labels_str,
+        graph=graph,
     )
 
 
@@ -183,6 +212,7 @@ def get_node_neighbors(
     min_weight: Annotated[float, Query(ge=0.0, le=50.0)] = 0.0,
     limit: Annotated[int, Query(ge=1, le=250)] = 60,
     include_induced_edges: Annotated[bool, Query()] = True,
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> NeighborhoodResponse:
     """Retrieve a bounded ego-network neighborhood around `node_id`."""
     rels_str = [r.value for r in relations] if relations else None
@@ -204,9 +234,10 @@ def get_node_neighbors(
         min_weight=min_weight,
         limit=limit,
         include_induced_edges=include_induced_edges,
+        graph=graph,
     )
     if result is None:
-        raise HTTPException(status_code=404, detail=f"Entity {node_id!r} not found in release graph.")
+        raise HTTPException(status_code=404, detail=f"Entity {node_id!r} not found in graph.")
     return result
 
 
@@ -214,11 +245,12 @@ def get_node_neighbors(
 def get_node_detail(
     node_id: str,
     service: Annotated[ExplorerService, Depends(get_service)],
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> NodeDetailResponse:
     """Retrieve full entity metadata, full-projection metrics, and grouped connections."""
-    result = service.get_node_detail(node_id)
+    result = service.get_node_detail(node_id, graph=graph)
     if result is None:
-        raise HTTPException(status_code=404, detail=f"Entity {node_id!r} not found in release graph.")
+        raise HTTPException(status_code=404, detail=f"Entity {node_id!r} not found in graph.")
     return result
 
 
@@ -289,6 +321,7 @@ def get_table_nodes(
     sort_order: Annotated[Literal["asc", "desc"], Query()] = "desc",
     page: Annotated[int, Query(ge=1, le=5000)] = 1,
     page_size: Annotated[int, Query(ge=5, le=100)] = 25,
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> TableNodesResponse:
     """Paginated, sortable table of graph nodes."""
     return service.get_table_nodes(
@@ -302,6 +335,7 @@ def get_table_nodes(
         sort_order=sort_order,
         page=page,
         page_size=page_size,
+        graph=graph,
     )
 
 
@@ -317,6 +351,7 @@ def get_table_edges(
     sort_order: Annotated[Literal["asc", "desc"], Query()] = "desc",
     page: Annotated[int, Query(ge=1, le=5000)] = 1,
     page_size: Annotated[int, Query(ge=5, le=100)] = 25,
+    graph: Annotated[Literal["v4", "enriched"] | None, Query()] = None,
 ) -> TableEdgesResponse:
     """Paginated, sortable table of accepted graph relationships."""
     return service.get_table_edges(
@@ -329,4 +364,5 @@ def get_table_edges(
         sort_order=sort_order,
         page=page,
         page_size=page_size,
+        graph=graph,
     )

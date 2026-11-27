@@ -12,6 +12,9 @@ export const LABEL_COLORS: Record<NodeLabel, string> = {
   Organization: "#2a8c6a", // Mineral teal
   Topic: "#b55867",        // Terracotta rose
   Venue: "#7c8894",        // Graphite slate
+  Method: "#0e7490",       // Deep cyan teal (AA contrast)
+  Task: "#6d4c9f",         // Deep indigo plum (AA contrast)
+  Dataset: "#657d1e",      // Mineral olive (AA contrast)
 };
 
 export interface ThemeTokens {
@@ -170,6 +173,14 @@ export const PREDICATE_R_CODE: Record<RelationType, string> = {
   COLLABORATED_WITH: "R8",
   RESEARCHES_TOPIC: "R9",
   CONTRIBUTES_TO_TOPIC: "R10",
+  USES_METHOD: "E1",
+  ADDRESSES_TASK: "E2",
+  USES_DATASET: "E3",
+  APPLIED_TO: "E4",
+  EVALUATED_ON: "E5",
+  PART_OF: "E6",
+  MEMBER_OF: "E7",
+  RELATED_TO: "E8",
 };
 
 export function hashString(str: string): number {

@@ -25,7 +25,7 @@ from ..config import (
 )
 
 
-ALLOWED_LABELS: frozenset[str] = frozenset({
+V4_LABELS: frozenset[str] = frozenset({
     "Researcher",
     "Paper",
     "Organization",
@@ -33,7 +33,15 @@ ALLOWED_LABELS: frozenset[str] = frozenset({
     "Venue",
 })
 
-ALLOWED_RELATIONS: frozenset[str] = frozenset({
+ENRICHED_LABELS: frozenset[str] = frozenset({
+    "Method",
+    "Task",
+    "Dataset",
+})
+
+ALLOWED_LABELS: frozenset[str] = V4_LABELS | ENRICHED_LABELS
+
+V4_RELATIONS: frozenset[str] = frozenset({
     "AUTHORED",
     "AFFILIATED_WITH",
     "PUBLISHED_IN",
@@ -46,9 +54,23 @@ ALLOWED_RELATIONS: frozenset[str] = frozenset({
     "CONTRIBUTES_TO_TOPIC",
 })
 
+ENRICHED_RELATIONS: frozenset[str] = frozenset({
+    "USES_METHOD",
+    "ADDRESSES_TASK",
+    "USES_DATASET",
+    "APPLIED_TO",
+    "EVALUATED_ON",
+    "PART_OF",
+    "MEMBER_OF",
+    "RELATED_TO",
+})
+
+ALLOWED_RELATIONS: frozenset[str] = V4_RELATIONS | ENRICHED_RELATIONS
+
 SYMMETRIC_RELATIONS: frozenset[str] = frozenset({
     "COAUTHORED_WITH",
     "COLLABORATED_WITH",
+    "RELATED_TO",
 })
 
 PREFIX_TO_LABEL: dict[str, str] = {
@@ -57,27 +79,32 @@ PREFIX_TO_LABEL: dict[str, str] = {
     "organization:": "Organization",
     "topic:": "Topic",
     "venue:": "Venue",
+    "method:": "Method",
+    "task:": "Task",
+    "dataset:": "Dataset",
 }
 
 
-def validate_labels(labels: list[str] | None) -> list[str]:
+def validate_labels(labels: list[str] | None, *, v4_only: bool = False) -> list[str]:
+    allowed = V4_LABELS if v4_only else ALLOWED_LABELS
     if not labels:
-        return sorted(ALLOWED_LABELS)
+        return sorted(allowed)
     cleaned = []
     for label in labels:
-        if label not in ALLOWED_LABELS:
+        if label not in allowed:
             raise ValueError(f"Unsupported node label: {label!r}")
         if label not in cleaned:
             cleaned.append(label)
     return cleaned
 
 
-def validate_relations(relations: list[str] | None) -> list[str]:
+def validate_relations(relations: list[str] | None, *, v4_only: bool = False) -> list[str]:
+    allowed = V4_RELATIONS if v4_only else ALLOWED_RELATIONS
     if not relations:
-        return sorted(ALLOWED_RELATIONS)
+        return sorted(allowed)
     cleaned = []
     for rel in relations:
-        if rel not in ALLOWED_RELATIONS:
+        if rel not in allowed:
             raise ValueError(f"Unsupported relationship predicate: {rel!r}")
         if rel not in cleaned:
             cleaned.append(rel)
@@ -134,6 +161,7 @@ class Neo4jRepository:
         self.timeout = settings.query_timeout_seconds
         self._driver: neo4j.Driver | None = None
         self._inventory_cache: dict[str, Any] | None = None
+        self._v4_counts_cache: dict[str, Any] | None = None
 
     @property
     def sanitized_endpoint(self) -> str:
@@ -289,18 +317,58 @@ class Neo4jRepository:
             self._inventory_cache = payload
         return payload
 
-    def get_node_by_id(self, node_id: str) -> dict[str, Any] | None:
+    def get_v4_layer_counts(self, *, use_cache: bool = True) -> dict[str, Any]:
+        """Compute exact core v4 layer node and edge counts (excluding enrichment nodes and edges)."""
+        if use_cache and self._v4_counts_cache is not None:
+            return self._v4_counts_cache
+
+        v4_rels = sorted(V4_RELATIONS)
+        node_rows = self.run_read(
+            "MATCH (n) "
+            "WHERE (n:Researcher OR n:Paper OR n:Organization OR n:Topic OR n:Venue) "
+            "AND coalesce(n.layer, '') <> 'enrichment' "
+            "RETURN labels(n)[0] AS label, count(n) AS count"
+        )
+        edge_rows = self.run_read(
+            "MATCH (s)-[r]->(t) "
+            "WHERE type(r) IN $v4_rels "
+            "AND coalesce(s.layer, '') <> 'enrichment' "
+            "AND coalesce(t.layer, '') <> 'enrichment' "
+            "RETURN type(r) AS relation, count(r) AS count",
+            {"v4_rels": v4_rels},
+        )
+        nodes_by_label = {row["label"]: int(row["count"]) for row in node_rows if row.get("label")}
+        edges_by_relation = {row["relation"]: int(row["count"]) for row in edge_rows if row.get("relation")}
+        payload = {
+            "nodes_by_label": nodes_by_label,
+            "edges_by_relation": edges_by_relation,
+            "total_nodes": sum(nodes_by_label.values()),
+            "total_edges": sum(edges_by_relation.values()),
+        }
+        self._v4_counts_cache = payload
+        return payload
+
+    def get_node_by_id(self, node_id: str, *, v4_only: bool = False) -> dict[str, Any] | None:
         """Fetch a single node by its stable ID using its label index when known."""
         inferred_label = label_for_id(node_id)
+        if v4_only and inferred_label in ENRICHED_LABELS:
+            return None
+        v4_clause = " WHERE coalesce(n.layer, '') <> 'enrichment'" if v4_only else ""
         if inferred_label in ALLOWED_LABELS:
-            cypher = f"MATCH (n:{inferred_label} {{id: $id}}) RETURN n, labels(n)[0] AS label LIMIT 1"
+            if v4_only:
+                cypher = f"MATCH (n:{inferred_label} {{id: $id}}) WHERE coalesce(n.layer, '') <> 'enrichment' RETURN n, labels(n)[0] AS label LIMIT 1"
+            else:
+                cypher = f"MATCH (n:{inferred_label} {{id: $id}}) RETURN n, labels(n)[0] AS label LIMIT 1"
         else:
-            cypher = "MATCH (n {id: $id}) RETURN n, labels(n)[0] AS label LIMIT 1"
+            cypher = f"MATCH (n {{id: $id}}){v4_clause} RETURN n, labels(n)[0] AS label LIMIT 1"
         rows = self.run_read(cypher, {"id": node_id})
         if not rows:
             return None
+        lbl = rows[0]["label"]
+        if v4_only and lbl not in V4_LABELS:
+            return None
         raw_node = dict(rows[0]["n"])
-        raw_node["_label"] = rows[0]["label"]
+        raw_node["_label"] = lbl
         return raw_node
 
     def get_nodes_by_ids(self, node_ids: list[str]) -> dict[str, dict[str, Any]]:
@@ -359,15 +427,22 @@ class Neo4jRepository:
         min_support: int = 1,
         min_weight: float = 0.0,
         limit: int = 1500,
+        v4_only: bool = False,
     ) -> list[dict[str, Any]]:
         """Fetch accepted edges whose both endpoints lie in `node_ids`."""
         if not node_ids:
             return []
-        valid_rels = validate_relations(relations)
+        valid_rels = validate_relations(relations, v4_only=v4_only)
         rel_pattern = "|".join(valid_rels)
+        layer_clause = (
+            "AND coalesce(s.layer, '') <> 'enrichment' AND coalesce(t.layer, '') <> 'enrichment' "
+            if v4_only
+            else ""
+        )
         cypher = (
             f"MATCH (s)-[r:{rel_pattern}]->(t) "
             "WHERE s.id IN $ids AND t.id IN $ids "
+            f"{layer_clause}"
             "AND (NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.support_count, r.support_paper_count, 1) >= $min_support) "
             "AND (NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.fractional_weight, 1.0) >= $min_weight) "
             "RETURN r, type(r) AS relation, s.id AS source_id, s.name AS source_name, "
@@ -444,9 +519,10 @@ class Neo4jRepository:
         venue: str | None = None,
         sector: str | None = None,
         limit: int = 30,
+        v4_only: bool = False,
     ) -> tuple[dict[str, int], list[dict[str, Any]]]:
-        """Full-database search across all 5 labels with grouped counts and relevance sorting."""
-        valid_labels = validate_labels(labels)
+        """Full-database search across v4 or enriched labels with grouped counts and relevance sorting."""
+        valid_labels = validate_labels(labels, v4_only=v4_only)
         q_clean = query.strip()
         q_lower = q_clean.lower()
         q_folded = fold_diacritics(q_clean)
@@ -462,6 +538,8 @@ class Neo4jRepository:
 
         label_filter = " OR ".join(f"n:{lbl}" for lbl in valid_labels)
         where_clauses = [f"({label_filter})"]
+        if v4_only:
+            where_clauses.append("coalesce(n.layer, '') <> 'enrichment'")
         folded_name_expr = _cypher_fold_expr("n.name")
 
         if q_clean:
@@ -510,12 +588,23 @@ class Neo4jRepository:
             items.append(props)
         return grouped_counts, items
 
-    def get_node_relation_counts(self, node_id: str) -> dict[str, int]:
+    def get_node_relation_counts(self, node_id: str, *, v4_only: bool = False) -> dict[str, int]:
         """Count incident edges by relationship type for a node."""
         lbl = label_for_id(node_id)
-        match_clause = f"MATCH (n:{lbl} {{id: $id}})-[r]-()" if lbl in ALLOWED_LABELS else "MATCH (n {id: $id})-[r]-()"
-        cypher = f"{match_clause} RETURN type(r) AS relation, count(DISTINCT r) AS count"
-        rows = self.run_read(cypher, {"id": node_id})
+        if v4_only:
+            rel_pattern = "|".join(sorted(V4_RELATIONS))
+            match_clause = (
+                f"MATCH (n:{lbl} {{id: $id}})-[r:{rel_pattern}]-(m)"
+                if lbl in V4_LABELS
+                else f"MATCH (n {{id: $id}})-[r:{rel_pattern}]-(m)"
+            )
+            where_clause = " WHERE coalesce(m.layer, '') <> 'enrichment' AND labels(m)[0] IN $v4_labels"
+            cypher = f"{match_clause}{where_clause} RETURN type(r) AS relation, count(DISTINCT r) AS count"
+            rows = self.run_read(cypher, {"id": node_id, "v4_labels": sorted(V4_LABELS)})
+        else:
+            match_clause = f"MATCH (n:{lbl} {{id: $id}})-[r]-()" if lbl in ALLOWED_LABELS else "MATCH (n {id: $id})-[r]-()"
+            cypher = f"{match_clause} RETURN type(r) AS relation, count(DISTINCT r) AS count"
+            rows = self.run_read(cypher, {"id": node_id})
         return {row["relation"]: int(row["count"]) for row in rows}
 
     def get_nodes_degree_counts(self, node_ids: list[str]) -> dict[str, int]:
@@ -542,15 +631,26 @@ class Neo4jRepository:
                 counts[str(row["id"])] = int(row["deg"])
         return counts
 
-    def get_node_connected_groups(self, node_id: str, per_group_limit: int = 15) -> list[dict[str, Any]]:
+    def get_node_connected_groups(
+        self, node_id: str, per_group_limit: int = 15, *, v4_only: bool = False
+    ) -> list[dict[str, Any]]:
         """Retrieve grouped incident relationships and neighbor summaries for the Node Inspector."""
         lbl = label_for_id(node_id)
         node_match = f"(n:{lbl} {{id: $id}})" if lbl in ALLOWED_LABELS else "(n {id: $id})"
+        if v4_only:
+            rel_pattern = "|".join(sorted(V4_RELATIONS))
+            pattern = f"{node_match}-[r:{rel_pattern}]-(m)"
+            where_str = "WHERE coalesce(m.layer, '') <> 'enrichment' AND labels(m)[0] IN $v4_labels "
+            params: dict[str, Any] = {"id": node_id, "limit": per_group_limit, "v4_labels": sorted(V4_LABELS)}
+        else:
+            pattern = f"{node_match}-[r]-(m)"
+            where_str = ""
+            params = {"id": node_id, "limit": per_group_limit}
         cypher = (
-            f"MATCH {node_match}-[r]-(m) "
+            f"MATCH {pattern} {where_str}"
             "WITH type(r) AS relation, "
             "CASE "
-            "  WHEN type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] THEN 'undirected' "
+            "  WHEN type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH', 'RELATED_TO'] THEN 'undirected' "
             "  WHEN startNode(r) = n THEN 'outgoing' "
             "  ELSE 'incoming' "
             "END AS direction, "
@@ -573,7 +673,7 @@ class Neo4jRepository:
             "RETURN relation, direction, evidence_kind, total_count, items "
             "ORDER BY total_count DESC, relation ASC"
         )
-        return self.run_read(cypher, {"id": node_id, "limit": per_group_limit})
+        return self.run_read(cypher, params)
 
     def get_neighborhood(
         self,
@@ -590,10 +690,11 @@ class Neo4jRepository:
         min_weight: float = 0.0,
         limit: int = 60,
         include_induced_edges: bool = True,
+        v4_only: bool = False,
     ) -> tuple[int, list[dict[str, Any]], list[dict[str, Any]]]:
         """Fetch bounded 1-hop neighborhood of `node_id` plus optional induced edges among neighbors."""
-        valid_rels = validate_relations(relations)
-        valid_labels = validate_labels(node_labels)
+        valid_rels = validate_relations(relations, v4_only=v4_only)
+        valid_labels = validate_labels(node_labels, v4_only=v4_only)
         rel_pattern = "|".join(valid_rels)
         lbl = label_for_id(node_id)
         center_match = f"(c:{lbl} {{id: $id}})" if lbl in ALLOWED_LABELS else "(c {id: $id})"
@@ -611,6 +712,9 @@ class Neo4jRepository:
             "(NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.support_count, r.support_paper_count, 1) >= $min_support)",
             "(NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.fractional_weight, 1.0) >= $min_weight)",
         ]
+        if v4_only:
+            where_clauses.append("coalesce(c.layer, '') <> 'enrichment'")
+            where_clauses.append("coalesce(m.layer, '') <> 'enrichment'")
         if year_min is not None:
             where_clauses.append("(NOT m:Paper OR m.year >= $year_min)")
         if year_max is not None:
@@ -663,6 +767,7 @@ class Neo4jRepository:
                 min_support=min_support,
                 min_weight=min_weight,
                 limit=800,
+                v4_only=v4_only,
             )
             seen_eids = {e["edge_id"] for e in edges}
             for ie in induced:
@@ -849,12 +954,15 @@ class Neo4jRepository:
         min_weight: float = 0.0,
         include_topics: bool = False,
         limit: int = 80,
+        v4_only: bool = False,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Query COLLABORATED_WITH subgraph with sector, cross-sector, and support filters."""
         where_clauses = [
             "coalesce(r.support_count, 1) >= $min_support",
             "(NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.fractional_weight, 1.0) >= $min_weight)",
         ]
+        if v4_only:
+            where_clauses.append("coalesce(a.layer, '') <> 'enrichment' AND coalesce(b.layer, '') <> 'enrichment'")
         if sector:
             where_clauses.append("(a.sector = $sector OR b.sector = $sector)")
         if cross_sector_only:
@@ -991,8 +1099,9 @@ class Neo4jRepository:
         sector: str | None = None,
         topic_id: str | None = None,
         limit: int = 120,
+        v4_only: bool = False,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """Build a bounded heterogeneous knowledge graph across up to 5 labels and 10 predicates."""
+        """Build a bounded heterogeneous knowledge graph across v4 or enriched labels and predicates."""
         nodes_map: dict[str, dict[str, Any]] = {}
         edge_rows: list[dict[str, Any]] = []
 
@@ -1184,15 +1293,135 @@ class Neo4jRepository:
                 "item.relation AS relation, item.t AS t, item.target_label AS target_label",
                 {"res_ids": [nid for nid in nodes_map if nid.startswith("researcher:")]},
             )
+        elif preset == "methods_tasks_datasets" and not v4_only:
+            p_where = ["p.is_core = true", "p.year >= $year_min", "p.year <= $year_max"]
+            if venue:
+                p_where.append("EXISTS { MATCH (p)-[:PUBLISHED_IN]->(:Venue {id: $venue}) }")
+            if topic_id:
+                p_where.append("EXISTS { MATCH (p)-[:HAS_TOPIC]->(:Topic {id: $topic_id}) }")
+            p_where_str = " AND ".join(p_where)
+
+            add_query_rows(
+                "MATCH (m:Method)-[r:APPLIED_TO]->(t:Task) "
+                "RETURN m AS s, 'Method' AS source_label, r, 'APPLIED_TO' AS relation, "
+                "t AS t, 'Task' AS target_label "
+                "ORDER BY coalesce(r.support_count, 1) DESC, r.edge_id ASC LIMIT 35",
+                {},
+            )
+            add_query_rows(
+                "MATCH (m:Method)-[r:EVALUATED_ON]->(d:Dataset) "
+                "RETURN m AS s, 'Method' AS source_label, r, 'EVALUATED_ON' AS relation, "
+                "d AS t, 'Dataset' AS target_label "
+                "ORDER BY coalesce(r.support_count, 1) DESC, r.edge_id ASC LIMIT 25",
+                {},
+            )
+            seed_mids = [nid for nid in nodes_map if nid.startswith("method:")][:25]
+            if seed_mids:
+                add_query_rows(
+                    "MATCH (p:Paper)-[r:USES_METHOD]->(m:Method) "
+                    f"WHERE m.id IN $mids AND {p_where_str} "
+                    "RETURN p AS s, 'Paper' AS source_label, r, 'USES_METHOD' AS relation, "
+                    "m AS t, 'Method' AS target_label "
+                    "ORDER BY p.year DESC, coalesce(r.confidence, 0.0) DESC, r.edge_id ASC LIMIT 35",
+                    {**params, "mids": seed_mids},
+                )
+            else:
+                add_query_rows(
+                    "MATCH (p:Paper)-[r:USES_METHOD]->(m:Method) "
+                    f"WHERE {p_where_str} "
+                    "RETURN p AS s, 'Paper' AS source_label, r, 'USES_METHOD' AS relation, "
+                    "m AS t, 'Method' AS target_label "
+                    "ORDER BY coalesce(m.paper_count, 0) DESC, p.year DESC, r.edge_id ASC LIMIT 35",
+                    params,
+                )
+            seed_pids = [nid for nid in nodes_map if nid.startswith("paper:")]
+            if seed_pids:
+                add_query_rows(
+                    "MATCH (p:Paper)-[r:ADDRESSES_TASK]->(t:Task) "
+                    "WHERE p.id IN $pids "
+                    "RETURN p AS s, 'Paper' AS source_label, r, 'ADDRESSES_TASK' AS relation, "
+                    "t AS t, 'Task' AS target_label ORDER BY r.edge_id ASC LIMIT 30",
+                    {"pids": seed_pids},
+                )
+                add_query_rows(
+                    "MATCH (p:Paper)-[r:USES_DATASET]->(d:Dataset) "
+                    "WHERE p.id IN $pids "
+                    "RETURN p AS s, 'Paper' AS source_label, r, 'USES_DATASET' AS relation, "
+                    "d AS t, 'Dataset' AS target_label ORDER BY r.edge_id ASC LIMIT 30",
+                    {"pids": seed_pids},
+                )
+
+        elif preset == "organizations_and_methods" and not v4_only:
+            o_where = ["p.is_core = true", "p.year >= $year_min", "p.year <= $year_max"]
+            if sector:
+                o_where.append("o.sector = $sector")
+            w_str = " AND ".join(o_where)
+            cypher1 = (
+                "MATCH (o:Organization)<-[r1:AFFILIATED_WITH]-(res:Researcher)-[r2:AUTHORED]->(p:Paper)-[r3:USES_METHOD]->(m:Method) "
+                f"WHERE {w_str} AND r1.support_paper_count >= 2 "
+                "WITH o, r1, res, r2, p, r3, m "
+                "ORDER BY coalesce(m.paper_count, 0) DESC, r1.support_paper_count DESC, p.year DESC, o.id ASC LIMIT 24 "
+                "UNWIND [ "
+                "  {s: res, source_label: 'Researcher', r: r1, relation: 'AFFILIATED_WITH', t: o, target_label: 'Organization'}, "
+                "  {s: res, source_label: 'Researcher', r: r2, relation: 'AUTHORED', t: p, target_label: 'Paper'}, "
+                "  {s: p, source_label: 'Paper', r: r3, relation: 'USES_METHOD', t: m, target_label: 'Method'} "
+                "] AS item "
+                "RETURN item.s AS s, item.source_label AS source_label, item.r AS r, "
+                "item.relation AS relation, item.t AS t, item.target_label AS target_label"
+            )
+            add_query_rows(cypher1, params)
+            org_ids = [nid for nid in nodes_map if nid.startswith("organization:")]
+            if org_ids:
+                add_query_rows(
+                    "MATCH (s:Organization)-[r:PART_OF]->(t:Organization) "
+                    "WHERE s.id IN $org_ids "
+                    "RETURN s, 'Organization' AS source_label, r, 'PART_OF' AS relation, "
+                    "t, 'Organization' AS target_label ORDER BY r.edge_id ASC LIMIT 25",
+                    {"org_ids": org_ids},
+                )
+
+        elif preset == "paper_methods_evaluation" and not v4_only:
+            p_where = ["p.is_core = true", "p.year >= $year_min", "p.year <= $year_max"]
+            if venue:
+                p_where.append("v.id = $venue")
+            if topic_id:
+                p_where.append("EXISTS { MATCH (p)-[:HAS_TOPIC]->(:Topic {id: $topic_id}) }")
+            w_str = " AND ".join(p_where)
+            cypher1 = (
+                "MATCH (p:Paper)-[rm:USES_METHOD]->(m:Method) "
+                "MATCH (p)-[rp:PUBLISHED_IN]->(v:Venue) "
+                "OPTIONAL MATCH (p)-[rt:ADDRESSES_TASK]->(t:Task) "
+                "OPTIONAL MATCH (p)-[rd:USES_DATASET]->(d:Dataset) "
+                f"WHERE {w_str} "
+                "WITH p, rm, m, rp, v, rt, t, rd, d "
+                "ORDER BY p.year DESC, coalesce(m.paper_count, 0) DESC, p.id ASC LIMIT 28 "
+                "UNWIND ( "
+                "  [ "
+                "    {s: p, source_label: 'Paper', r: rm, relation: 'USES_METHOD', t: m, target_label: 'Method'}, "
+                "    {s: p, source_label: 'Paper', r: rp, relation: 'PUBLISHED_IN', t: v, target_label: 'Venue'} "
+                "  ] "
+                "  + CASE WHEN rt IS NOT NULL THEN [{s: p, source_label: 'Paper', r: rt, relation: 'ADDRESSES_TASK', t: t, target_label: 'Task'}] ELSE [] END "
+                "  + CASE WHEN rd IS NOT NULL THEN [{s: p, source_label: 'Paper', r: rd, relation: 'USES_DATASET', t: d, target_label: 'Dataset'}] ELSE [] END "
+                ") AS item "
+                "RETURN item.s AS s, item.source_label AS source_label, item.r AS r, "
+                "item.relation AS relation, item.t AS t, item.target_label AS target_label"
+            )
+            add_query_rows(cypher1, params)
+
         else:
             # Custom selection of relations and node labels
-            valid_rels = validate_relations(relations)
-            valid_labels = set(validate_labels(node_labels))
+            valid_rels = validate_relations(relations, v4_only=v4_only)
+            valid_labels = set(validate_labels(node_labels, v4_only=v4_only))
             per_rel_limit = max(8, min(40, int(limit) // max(1, len(valid_rels))))
+            layer_clause = (
+                " AND coalesce(s.layer, '') <> 'enrichment' AND coalesce(t.layer, '') <> 'enrichment'"
+                if v4_only
+                else ""
+            )
             for rel in valid_rels:
                 add_query_rows(
                     f"MATCH (s)-[r:{rel}]->(t) "
-                    "WHERE labels(s)[0] IN $labels AND labels(t)[0] IN $labels "
+                    f"WHERE labels(s)[0] IN $labels AND labels(t)[0] IN $labels{layer_clause} "
                     "RETURN s, labels(s)[0] AS source_label, r, type(r) AS relation, "
                     "t, labels(t)[0] AS target_label "
                     "ORDER BY coalesce(r.support_count, r.support_paper_count, 1) DESC, r.edge_id ASC "
@@ -1261,11 +1490,14 @@ class Neo4jRepository:
         sort_order: str = "asc",
         page: int = 1,
         page_size: int = 25,
+        v4_only: bool = False,
     ) -> tuple[int, list[dict[str, Any]]]:
         """Server-side paginated node table query."""
-        valid_labels = validate_labels([label] if label else None)
+        valid_labels = validate_labels([label] if label else None, v4_only=v4_only)
         label_clause = " OR ".join(f"n:{lbl}" for lbl in valid_labels)
         where_clauses = [f"({label_clause})"]
+        if v4_only:
+            where_clauses.append("coalesce(n.layer, '') <> 'enrichment'")
         q_clean = query.strip().lower()
         q_folded = fold_diacritics(query)
         folded_name_expr = _cypher_fold_expr("n.name")
@@ -1331,14 +1563,17 @@ class Neo4jRepository:
         sort_order: str = "desc",
         page: int = 1,
         page_size: int = 25,
+        v4_only: bool = False,
     ) -> tuple[int, list[dict[str, Any]]]:
         """Server-side paginated edge table query."""
-        valid_rels = validate_relations([relation] if relation else None)
+        valid_rels = validate_relations([relation] if relation else None, v4_only=v4_only)
         rel_pattern = "|".join(valid_rels)
         where_clauses = [
             "(NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.support_count, r.support_paper_count, 1) >= $min_support)",
             "(NOT type(r) IN ['COAUTHORED_WITH', 'COLLABORATED_WITH'] OR coalesce(r.fractional_weight, 1.0) >= $min_weight)",
         ]
+        if v4_only:
+            where_clauses.append("coalesce(s.layer, '') <> 'enrichment' AND coalesce(t.layer, '') <> 'enrichment'")
         if evidence_kind:
             where_clauses.append("r.evidence_kind = $evidence_kind")
         q_clean = query.strip().lower()

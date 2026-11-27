@@ -82,6 +82,8 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
     setLayoutMode,
     edgeFilterMode,
     setEdgeFilterMode,
+    graphVersionMode,
+    insightReturn,
     graphViewScope,
     restorePriorGraphScope,
     expansionError,
@@ -645,60 +647,76 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
       }));
   }, [viewMode, nodes]);
 
-  const modeButtons: Array<{ id: ViewMode; label: string }> = [
-    { id: "researchers", label: "Researchers" },
-    { id: "organizations", label: "Orgs" },
-    { id: "citations", label: "Citations" },
-    { id: "heterogeneous", label: "Full KG" },
-  ];
+  const visibleLabels: NodeLabel[] =
+    graphVersionMode === "enriched"
+      ? [
+          "Researcher",
+          "Paper",
+          "Organization",
+          "Topic",
+          "Venue",
+          "Method",
+          "Task",
+          "Dataset",
+        ]
+      : ["Researcher", "Paper", "Organization", "Topic", "Venue"];
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden bg-ground select-none">
-      {/* Band 1: Stable Workspace Header Bar above the plotting canvas */}
-      <div className="shrink-0 bg-surface border-b border-border px-4 sm:px-5 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-          {/* When left sidebar is closed, keep projection switcher accessible right here */}
-          {!leftSidebarOpen && (
+      {/* Unobstructed Plotting Canvas with compact floating status and zoom controls */}
+      <div className="flex-1 relative min-h-0 w-full overflow-hidden">
+        <div
+          ref={containerRef}
+          data-testid="sigma-canvas-container"
+          className="w-full h-full cursor-grab active:cursor-grabbing"
+        />
+
+        {/* Floating top-left status & scope pill */}
+        <div className="pointer-events-none absolute top-3 left-4 z-20 flex flex-col items-start gap-2 max-w-[calc(100%-2rem)]">
+          {graphViewScope.kind !== "overview" && (
             <div
-              className="ledger-segmented flex-wrap"
-              role="radiogroup"
-              aria-label="Network projection"
+              data-testid="canvas-scope-banner"
+              className="pointer-events-auto flex items-center gap-2 bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] px-3 py-1.5 text-xs shadow-sm"
             >
-              {modeButtons.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={viewMode === m.id}
-                  data-active={viewMode === m.id}
-                  onClick={() => setViewMode(m.id)}
-                  data-testid={`mode-${m.id}`}
-                  className="!px-2 sm:!px-2.5 !py-1 !text-[12px] sm:!text-[13px]"
-                >
-                  {m.label}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => restorePriorGraphScope()}
+                data-testid="scope-back-button"
+                className="inline-flex items-center gap-1 font-medium text-ink hover:text-accent underline underline-offset-2"
+                title="Return to previous overview / graph view"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to overview</span>
+              </button>
+              <span className="text-muted">·</span>
+              <span className="font-medium text-ink truncate max-w-[180px] sm:max-w-xs">
+                {graphViewScope.title}
+              </span>
             </div>
           )}
 
-          <div className="flex items-baseline gap-x-2 min-w-0">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-x-2.5 gap-y-1 bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] px-3 py-1.5 text-xs shadow-sm">
+            {insightReturn && (
+              <button
+                type="button"
+                className="textlink text-xs"
+                onClick={() => useExplorerStore.getState().setWorkspaceTab("analytics")}
+              >
+                Back to the finding
+              </button>
+            )}
             <h1
               data-testid="projection-title"
-              className="text-xs sm:text-sm font-semibold text-ink truncate"
+              title={viewData?.relation ? `${viewData.title} (${viewData.relation})` : undefined}
+              className="text-xs font-semibold text-ink truncate max-w-[240px]"
             >
-              {viewData?.title || "Researcher Collaboration Network"}
+              {viewData?.title || "Knowledge Graph"}
             </h1>
-            <span className="hidden sm:inline text-xs font-mono text-faint">
-              {viewData?.relation || "COAUTHORED_WITH"}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs sm:text-[13px]">
             <span
               data-testid="displayed-counts"
-              className="px-2 py-0.5 rounded-[4px] bg-raised text-ink font-medium tabular-nums"
+              className="px-1.5 py-0.5 rounded-[4px] bg-raised text-ink font-medium tabular-nums"
             >
-              Displayed: {activeNodes.length.toLocaleString()} nodes ·{" "}
+              {activeNodes.length.toLocaleString()} nodes ·{" "}
               {activeEdges.length.toLocaleString()} edges
               {edgeFilterMode !== "all" &&
               (activeNodes.length !== nodes.length ||
@@ -709,41 +727,56 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             {viewData && (
               <span
                 data-testid="full-projection-counts"
-                className="text-muted tabular-nums"
+                className="hidden sm:inline text-muted tabular-nums"
               >
-                <span className="hidden sm:inline">Full projection: </span>
+                Full:{" "}
                 <strong className="font-medium text-ink">
                   {viewData.full_node_count.toLocaleString()}
                 </strong>{" "}
-                nodes ·{" "}
+                /{" "}
                 <strong className="font-medium text-ink">
                   {viewData.full_edge_count.toLocaleString()}
-                </strong>{" "}
-                edges
+                </strong>
               </span>
             )}
             <button
               type="button"
               onClick={() => setScopeNoteOpen((v) => !v)}
-              className="hidden sm:inline-flex items-center gap-1 text-[13px] text-muted hover:text-ink"
+              className="hidden sm:inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
               title="Metric scope explanation"
             >
               <Info className="w-3.5 h-3.5 text-faint" />
-              <span className="underline underline-offset-2">Scope note</span>
+              <span className="underline underline-offset-2">Scope</span>
             </button>
           </div>
+
+          {scopeNoteOpen && (
+            <div className="pointer-events-auto max-w-xl bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] px-3 py-2 flex items-start justify-between gap-3 text-xs text-muted shadow-sm">
+              <span>
+                {viewData?.metric_scope_note ||
+                  "Mixed graph nodes have fixed size. Single-label projections scale within that projection. Layout coordinates are illustrative and do not imply similarity, geography or hierarchy."}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScopeNoteOpen(false)}
+                className="text-ink font-medium hover:underline shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Right side: Contextual selection actions + Edge visibility + Layout + Camera */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Floating top-right selection, edge visibility & camera controls */}
+        <div className="pointer-events-none hidden md:flex items-center gap-2 absolute top-3 right-4 z-20">
           {selectedNode && (
-            <div className="hidden sm:flex items-center gap-1.5 pr-2 border-r border-border">
+            <div className="pointer-events-auto flex items-center gap-1.5 bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] p-1 shadow-sm">
               <button
                 type="button"
                 onClick={() => onExpandNode(selectedNode.id, false)}
                 disabled={isExpanding}
                 data-testid="canvas-expand-hop"
-                className="ledger-btn ledger-btn-primary h-[28px] px-2.5 text-[13px]"
+                className="ledger-btn ledger-btn-primary h-[28px] px-2.5 text-xs"
               >
                 {isExpanding ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -757,7 +790,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
                 onClick={() => onExpandNode(selectedNode.id, true)}
                 disabled={isExpanding}
                 data-testid="canvas-isolate-ego"
-                className="ledger-btn h-[28px] px-2.5 text-[13px]"
+                className="ledger-btn h-[28px] px-2.5 text-xs"
                 title="Isolate 1-hop ego neighborhood"
               >
                 <CircleDot className="w-3.5 h-3.5 text-muted" />
@@ -766,7 +799,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               <button
                 type="button"
                 onClick={() => clearSelection()}
-                className="ledger-btn h-[28px] px-2 text-[13px] text-muted"
+                className="ledger-btn h-[28px] px-2 text-xs text-muted"
                 title="Clear selection"
               >
                 <X className="w-3.5 h-3.5" />
@@ -778,14 +811,13 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             <button
               type="button"
               onClick={clearExtraSubgraph}
-              className="ledger-btn h-[28px] px-2 text-xs sm:text-[13px]"
+              className="pointer-events-auto ledger-btn h-[30px] px-2.5 text-xs bg-surface/95 shadow-sm"
             >
               <RotateCcw className="w-3 h-3" />
               <span>Reset +{extraNodes.length}</span>
             </button>
           )}
 
-          {/* Edge visibility filter */}
           <select
             aria-label="Canvas edge visibility"
             data-testid="canvas-edge-filter"
@@ -793,7 +825,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             onChange={(e) =>
               setEdgeFilterMode(e.target.value as EdgeFilterMode)
             }
-            className="hidden md:inline-block ledger-input !h-[30px] !py-0 !px-2 text-xs"
+            className="pointer-events-auto ledger-input !h-[30px] !py-0 !px-2 text-xs bg-surface/95 shadow-sm"
             title="Filter rendered canvas links or hide slice-level isolates"
           >
             <option value="all">All subgraph links</option>
@@ -805,39 +837,13 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             <option value="connected">Hide slice isolates</option>
           </select>
 
-          {/* Layout mode switcher */}
-          <div
-            className="hidden md:inline-flex ledger-segmented"
-            role="group"
-            aria-label="Graph layout"
-          >
-            {(
-              [
-                { id: "seeded", label: "Force" },
-                { id: "concentric", label: "Radial" },
-                { id: "circular", label: "Circle" },
-              ] as Array<{ id: LayoutMode; label: string }>
-            ).map((lm) => (
-              <button
-                key={lm.id}
-                type="button"
-                aria-pressed={layoutMode === lm.id}
-                data-active={layoutMode === lm.id}
-                onClick={() => setLayoutMode(lm.id)}
-              >
-                {lm.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Camera zoom controls */}
-          <div className="inline-flex items-center rounded-[6px] border border-border bg-surface">
+          <div className="pointer-events-auto inline-flex items-center rounded-[6px] border border-border bg-surface/95 shadow-sm">
             <button
               type="button"
               onClick={handleZoomIn}
               aria-label="Zoom in"
               title="Zoom in"
-              className="p-2 md:p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors"
+              className="p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -846,7 +852,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               onClick={handleZoomOut}
               aria-label="Zoom out"
               title="Zoom out"
-              className="p-2 md:p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
+              className="p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
@@ -855,7 +861,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               onClick={handleResetCamera}
               aria-label="Reset camera"
               title="Fit graph to view"
-              className="p-2 md:p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
+              className="p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -866,64 +872,15 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               title={
                 activeFocusNodeId ? "Fit focused neighborhood" : "Center view"
               }
-              className="p-2 md:p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
+              className="p-1.5 text-muted hover:text-ink hover:bg-raised transition-colors border-l border-border"
             >
               <Focus className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Collapsible scope note banner when toggled */}
-      {scopeNoteOpen && (
-        <div className="shrink-0 bg-raised border-b border-border px-5 py-2 flex items-center justify-between gap-4 text-[13px] text-muted">
-          <span>
-            {viewData?.metric_scope_note ||
-              "Mixed graph nodes have fixed size. Single-label projections scale within that projection. Layout coordinates are illustrative and do not imply similarity, geography or hierarchy."}
-          </span>
-          <button
-            type="button"
-            onClick={() => setScopeNoteOpen(false)}
-            className="text-ink font-medium hover:underline shrink-0"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Band 2: Unobstructed Plotting Canvas */}
-      <div className="flex-1 relative min-h-0 w-full overflow-hidden">
-        <div
-          ref={containerRef}
-          data-testid="sigma-canvas-container"
-          className="w-full h-full cursor-grab active:cursor-grabbing"
-        />
-
-        {/* Scope banner when in Ego or Path view */}
-        {graphViewScope.kind !== "overview" && (
-          <div
-            data-testid="canvas-scope-banner"
-            className="absolute top-3 left-4 z-20 flex items-center gap-2 bg-surface border border-border rounded-[6px] px-3 py-1.5 text-xs"
-          >
-            <button
-              type="button"
-              onClick={() => restorePriorGraphScope()}
-              data-testid="scope-back-button"
-              className="inline-flex items-center gap-1 font-medium text-ink hover:text-accent underline underline-offset-2"
-              title="Return to previous overview / graph view"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to overview</span>
-            </button>
-            <span className="text-muted">·</span>
-            <span className="font-medium text-ink truncate max-w-[180px] sm:max-w-xs">
-              {graphViewScope.title}
-            </span>
-          </div>
-        )}
 
         <div data-focus-label-summary data-testid="dense-neighborhood-badge" hidden
-          className="pointer-events-none absolute top-2 left-4 right-4 z-20 w-fit max-w-[calc(100%-2rem)] bg-surface border border-border rounded-[6px] px-2.5 py-1 text-[11px] text-muted" />
+          className="pointer-events-none absolute top-16 left-4 right-4 z-20 w-fit max-w-[calc(100%-2rem)] bg-surface border border-border rounded-[6px] px-2.5 py-1 text-[11px] text-muted" />
 
         <svg
           ref={laneOverlayRef}
@@ -1195,15 +1152,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               )}
               {viewMode === "heterogeneous" && (
                 <div className="flex flex-wrap gap-2">
-                  {(
-                    [
-                      "Researcher",
-                      "Paper",
-                      "Organization",
-                      "Topic",
-                      "Venue",
-                    ] as NodeLabel[]
-                  ).map((lbl) => (
+                  {visibleLabels.map((lbl) => (
                     <span
                       key={lbl}
                       className="inline-flex items-center gap-1 text-ink"
@@ -1290,15 +1239,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
 
             {viewMode === "heterogeneous" && (
               <>
-                {(
-                  [
-                    "Researcher",
-                    "Paper",
-                    "Organization",
-                    "Topic",
-                    "Venue",
-                  ] as NodeLabel[]
-                ).map((lbl) => (
+                {visibleLabels.map((lbl) => (
                   <span
                     key={lbl}
                     className="inline-flex items-center gap-1.5 text-ink"

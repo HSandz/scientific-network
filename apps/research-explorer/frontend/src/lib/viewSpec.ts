@@ -28,7 +28,7 @@ export interface ViewSpec {
 }
 export const validId = (x: unknown): x is string =>
   typeof x === "string" &&
-  /^(researcher|organization|paper|topic|venue|edge):[\w:.-]{1,180}$/.test(x);
+  /^(researcher|organization|paper|topic|venue|method|task|dataset|edge):[\w:.-]{1,180}$/.test(x);
 const choice = <T extends string>(
   x: unknown,
   allowed: readonly T[],

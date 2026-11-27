@@ -63,11 +63,14 @@ function toQueryString(params: Record<string, unknown>): string {
 export const explorerApi = {
   getHealth: () => fetchJson<HealthResponse>("/health"),
 
-  getSummary: () => fetchJson<GraphSummaryResponse>("/graph/summary"),
+  getSummary: (graph?: "v4" | "enriched") =>
+    fetchJson<GraphSummaryResponse>(`/graph/summary${toQueryString({ graph })}`),
 
-  getSchema: () => fetchJson<Record<string, unknown>>("/graph/schema"),
+  getSchema: (graph?: "v4" | "enriched") =>
+    fetchJson<Record<string, unknown>>(`/graph/schema${toQueryString({ graph })}`),
 
-  getViewsMeta: () => fetchJson<Record<string, unknown>>("/views"),
+  getViewsMeta: (graph?: "v4" | "enriched") =>
+    fetchJson<Record<string, unknown>>(`/views${toQueryString({ graph })}`),
 
   getViewSubgraph: (
     view: ViewMode,
@@ -88,6 +91,7 @@ export const explorerApi = {
       venue?: string | null;
       sector?: string | null;
       limit?: number;
+      graph?: "v4" | "enriched";
     },
     signal?: AbortSignal
   ) =>
@@ -96,9 +100,9 @@ export const explorerApi = {
       { signal }
     ),
 
-  getNodeDetail: (nodeId: string, signal?: AbortSignal) =>
+  getNodeDetail: (nodeId: string, signal?: AbortSignal, graph?: "v4" | "enriched") =>
     fetchJson<NodeDetailResponse>(
-      `/nodes/${encodeURIComponent(nodeId)}`,
+      `/nodes/${encodeURIComponent(nodeId)}${toQueryString({ graph })}`,
       { signal }
     ),
 

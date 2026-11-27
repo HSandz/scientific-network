@@ -16,7 +16,7 @@ interface TableViewProps {
   onFocusNodeInGraph: (nodeId: string, name?: string) => void;
 }
 
-const NODE_LABELS: NodeLabel[] = [
+const V4_NODE_LABELS: NodeLabel[] = [
   "Researcher",
   "Paper",
   "Organization",
@@ -24,7 +24,14 @@ const NODE_LABELS: NodeLabel[] = [
   "Venue",
 ];
 
-const RELATIONS: RelationType[] = [
+const ENRICHED_NODE_LABELS: NodeLabel[] = [
+  ...V4_NODE_LABELS,
+  "Method",
+  "Task",
+  "Dataset",
+];
+
+const V4_RELATIONS: RelationType[] = [
   "AUTHORED",
   "AFFILIATED_WITH",
   "PUBLISHED_IN",
@@ -37,11 +44,26 @@ const RELATIONS: RelationType[] = [
   "CONTRIBUTES_TO_TOPIC",
 ];
 
+const ENRICHED_RELATIONS: RelationType[] = [
+  ...V4_RELATIONS,
+  "USES_METHOD",
+  "ADDRESSES_TASK",
+  "USES_DATASET",
+  "APPLIED_TO",
+  "EVALUATED_ON",
+  "PART_OF",
+  "MEMBER_OF",
+  "RELATED_TO",
+];
+
 const EVIDENCE_PILL: Record<EvidenceKind, { label: string; className: string }> = {
   observed: { label: "Observed", className: "ledger-pill ledger-pill-pos" },
   inferred_topic: { label: "Inferred topic", className: "ledger-pill ledger-pill-warn" },
   curated_taxonomy: { label: "Curated taxonomy", className: "ledger-pill" },
   derived: { label: "Derived", className: "ledger-pill" },
+  extracted: { label: "Extracted", className: "ledger-pill" },
+  wikidata: { label: "Wikidata", className: "ledger-pill" },
+  aggregated: { label: "Aggregated", className: "ledger-pill" },
 };
 
 function useTableField<K extends keyof TableWorkspaceState>(key: K): [TableWorkspaceState[K], React.Dispatch<React.SetStateAction<TableWorkspaceState[K]>>] {
@@ -80,11 +102,15 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
   const [edgeSortOrder, setEdgeSortOrder] = useTableField("edgeSortOrder");
   const [edgePage, setEdgePage] = useTableField("edgePage");
 
+  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
+  const NODE_LABELS = graphVersionMode === "enriched" ? ENRICHED_NODE_LABELS : V4_NODE_LABELS;
+  const RELATIONS = graphVersionMode === "enriched" ? ENRICHED_RELATIONS : V4_RELATIONS;
   const pageSize = 25;
 
   const nodesQuery = useQuery({
     queryKey: [
       "table-nodes",
+      graphVersionMode,
       nodeLabel,
       nodeSearch,
       nodeSector,
@@ -96,6 +122,7 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
     queryFn: ({ signal }) =>
       explorerApi.getTableNodes(
         {
+          graph: graphVersionMode,
           label: nodeLabel || undefined,
           q: nodeSearch || undefined,
           sector: nodeSector || undefined,
@@ -113,6 +140,7 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
   const edgesQuery = useQuery({
     queryKey: [
       "table-edges",
+      graphVersionMode,
       edgeRelation,
       edgeEvidenceKind,
       edgeMinSupport,
@@ -124,6 +152,7 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
     queryFn: ({ signal }) =>
       explorerApi.getTableEdges(
         {
+          graph: graphVersionMode,
           relation: edgeRelation || undefined,
           evidence_kind: edgeEvidenceKind || undefined,
           min_support: edgeMinSupport,
@@ -231,7 +260,7 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
               data-testid="table-node-label-select"
               className="ledger-input text-[13px]"
             >
-              <option value="">All 5 entity labels</option>
+              <option value="">All {NODE_LABELS.length} entity labels</option>
               {NODE_LABELS.map((lbl) => (
                 <option key={lbl} value={lbl}>
                   {lbl}
@@ -313,7 +342,7 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
               data-testid="table-edge-relation-select"
               className="ledger-input text-[13px] font-mono"
             >
-              <option value="">All 10 predicates (R1–R10)</option>
+              <option value="">All {RELATIONS.length} predicates</option>
               {RELATIONS.map((rel) => (
                 <option key={rel} value={rel}>
                   {PREDICATE_R_CODE[rel]} · {rel}
@@ -330,11 +359,18 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
               }}
               className="ledger-input text-[13px]"
             >
-              <option value="">All 4 evidence classes</option>
+              <option value="">All evidence classes</option>
               <option value="observed">Observed (R1–R4)</option>
               <option value="inferred_topic">Inferred topic (R5)</option>
               <option value="curated_taxonomy">Curated taxonomy (R6)</option>
               <option value="derived">Derived (R7–R10)</option>
+              {graphVersionMode === "enriched" && (
+                <>
+                  <option value="extracted">Extracted (E1–E5)</option>
+                  <option value="wikidata">Wikidata (E6–E7)</option>
+                  <option value="aggregated">Aggregated (E8)</option>
+                </>
+              )}
             </select>
 
             <label className="flex items-center gap-1.5 text-[13px] text-muted">

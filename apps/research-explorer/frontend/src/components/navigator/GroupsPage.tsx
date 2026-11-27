@@ -14,6 +14,7 @@ interface GroupsPageProps {
   selectedGroupId: string | null;
   onSelectGroup: (id: string) => void;
   onOpenNode360: (id: string) => void;
+  onShowInGraph?: (id: string, name?: string) => void;
 }
 
 const regionNames = typeof Intl !== "undefined" && "DisplayNames" in Intl ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
@@ -47,7 +48,7 @@ const GroupsMethodNote: React.FC<{ exclusion?: string }> = ({ exclusion }) => (
   </>
 );
 
-const Profile: React.FC<{ d: GroupDetailResponse; id: string; onSelectGroup: (id: string) => void; onOpenNode360: (id: string) => void }> = ({ d, id, onSelectGroup, onOpenNode360 }) => {
+const Profile: React.FC<{ d: GroupDetailResponse; id: string; onSelectGroup: (id: string) => void; onOpenNode360: (id: string) => void; onShowInGraph?: (id: string, name?: string) => void }> = ({ d, id, onSelectGroup, onOpenNode360, onShowInGraph }) => {
   const p = d.profile as Record<string, any>;
   const name = orgName(String(p.name || id));
   const specs = d.specializations.filter((s) => s.group_papers_in_subject >= MIN_ORG_PAPERS).slice(0, 10);
@@ -67,6 +68,17 @@ const Profile: React.FC<{ d: GroupDetailResponse; id: string; onSelectGroup: (id
         <div className="topic-kind">
           <EntityDot kind="Organization" />
           <span>Organization{country ? ` in ${country}` : ""}</span>
+          {onShowInGraph && (
+            <button
+              type="button"
+              className="chip-btn"
+              style={{ marginLeft: "auto" }}
+              onClick={() => onShowInGraph(id, name)}
+              data-testid="show-in-graph-btn"
+            >
+              Show in graph
+            </button>
+          )}
         </div>
         <h2>{name}</h2>
         {specs.length > 0 && <p className="sub">Most concentrated on {specs.slice(0, 2).map((s) => subjectName(s.subject_name, s.kind).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())).join(" and ")}.</p>}
@@ -281,7 +293,7 @@ const Directory: React.FC<{
   </>
 );
 
-export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelectGroup, onOpenNode360 }) => {
+export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelectGroup, onOpenNode360, onShowInGraph }) => {
   const [view, setView] = useState<"directory" | "matrix">("directory");
   const [sector, setSector] = useState("");
   const [country, setCountry] = useState("");
@@ -376,7 +388,7 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
             </button>
             {detail.isLoading && <LoadingLine />}
             {detail.isError && <ErrorLine error={detail.error} onRetry={() => detail.refetch()} />}
-            {detail.data && activeId && <Profile key={activeId} id={activeId} d={detail.data} onSelectGroup={pick} onOpenNode360={onOpenNode360} />}
+            {detail.data && activeId && <Profile key={activeId} id={activeId} d={detail.data} onSelectGroup={pick} onOpenNode360={onOpenNode360} onShowInGraph={onShowInGraph} />}
             {g && !activeId && <p className="note">No organization matches these filters.</p>}
           </div>
         </div>

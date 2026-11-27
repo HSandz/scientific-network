@@ -21,6 +21,10 @@ import {
 } from "lucide-react";
 import { explorerApi } from "../../lib/api";
 import { LABEL_COLORS, PREDICATE_R_CODE, getNodeColor } from "../../lib/colors";
+import { navigatorApi } from "../../lib/navigatorApi";
+import { orgName, subjectName } from "../../lib/names";
+import { navigate, pathFor } from "../../lib/router";
+import { displayMomentum, MOMENTUM_WORD } from "../../config/display";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import {
   EvidenceKind,
@@ -60,6 +64,60 @@ const EVIDENCE_PILL_STYLE: Record<
     label: "Derived (R7–R10)",
     pillClass: "ledger-pill",
   },
+  extracted: {
+    label: "Extracted (E1–E5)",
+    pillClass: "ledger-pill",
+  },
+  wikidata: {
+    label: "Wikidata (E6–E7)",
+    pillClass: "ledger-pill",
+  },
+  aggregated: {
+    label: "Aggregated (E8)",
+    pillClass: "ledger-pill",
+  },
+};
+
+function fullPageForNode(id: string, label: string): string {
+  if (["Method", "Task", "Dataset", "Topic"].includes(label)) {
+    return pathFor("topics", id);
+  }
+  if (label === "Organization") {
+    return pathFor("organizations", id);
+  }
+  return pathFor("node", id);
+}
+
+const MiniSparkline: React.FC<{ points: Array<{ year: number; share?: number; papers?: number }> }> = ({ points }) => {
+  if (!points.length) return null;
+  const vals = points.map((p) => (typeof p.share === "number" ? p.share * 100 : p.papers || 0));
+  const max = Math.max(...vals, 1e-6);
+  const min = Math.min(...vals, 0);
+  const span = Math.max(max - min, 1e-6);
+  const w = 132;
+  const h = 30;
+  const coords = vals.map((v, i) => {
+    const x = points.length > 1 ? 6 + (i / (points.length - 1)) * (w - 12) : w / 2;
+    const y = h - 5 - ((v - min) / span) * (h - 10);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="shrink-0" aria-label="2021–2025 trend sparkline">
+      <polyline
+        fill="none"
+        stroke="var(--cool, #1d5fbf)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={coords.join(" ")}
+      />
+      {vals.map((v, i) => {
+        const x = points.length > 1 ? 6 + (i / (points.length - 1)) * (w - 12) : w / 2;
+        const y = h - 5 - ((v - min) / span) * (h - 10);
+        return <circle key={points[i].year} cx={x} cy={y} r="2.1" fill="var(--ink)" />;
+      })}
+    </svg>
+  );
 };
 
 function buildPrimaryFactSummary(detail: NodeDetailResponse): string {
@@ -90,6 +148,10 @@ function buildPrimaryFactSummary(detail: NodeDetailResponse): string {
     const res = rc.RESEARCHES_TOPIC || 0;
     return `Taxonomy concept assigned to ${papers.toLocaleString()} core papers and ${res.toLocaleString()} researcher topic profiles.`;
   }
+  if (node.label === "Method" || node.label === "Task" || node.label === "Dataset") {
+    const papers = Number(node.properties?.paper_count ?? rc.USES_METHOD ?? rc.ADDRESSES_TASK ?? rc.USES_DATASET ?? 0);
+    return `${node.label} extracted from paper text across ${papers.toLocaleString()} corpus papers.`;
+  }
   return `Conference series with ${total_degree.toLocaleString()} incident publication records (2021–2025).`;
 }
 
@@ -116,6 +178,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     setViewMode,
     setWorkspaceTab,
     viewMode,
+    graphVersionMode,
   } = useExplorerStore();
 
   const [copyFallback, setCopyFallback] = useState<string | null>(null);
@@ -137,9 +200,33 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   }, [rightSidebarOpen, selectedEdgeId, selectEdge, setRightSidebarOpen]);
 
   const nodeQuery = useQuery({
-    queryKey: ["node-detail", selectedNodeId],
-    queryFn: ({ signal }) => explorerApi.getNodeDetail(selectedNodeId!, signal),
+    queryKey: ["node-detail", selectedNodeId, graphVersionMode],
+    queryFn: ({ signal }) => explorerApi.getNodeDetail(selectedNodeId!, signal, graphVersionMode),
     enabled: Boolean(selectedNodeId),
+  });
+
+  const navLabel = nodeQuery.data?.node.label || "";
+  const isSubjectLabel = ["Topic", "Method", "Task", "Dataset"].includes(navLabel);
+  const subjectProfileQuery = useQuery({
+    queryKey: ["inspector-subject-profile", selectedNodeId],
+    queryFn: ({ signal }) => navigatorApi.getSubjectDetail(selectedNodeId!, signal),
+    enabled: Boolean(selectedNodeId && isSubjectLabel),
+    staleTime: 120_000,
+    retry: false,
+  });
+  const groupProfileQuery = useQuery({
+    queryKey: ["inspector-group-profile", selectedNodeId],
+    queryFn: ({ signal }) => navigatorApi.getGroupDetail(selectedNodeId!, signal),
+    enabled: Boolean(selectedNodeId && navLabel === "Organization"),
+    staleTime: 120_000,
+    retry: false,
+  });
+  const node360Query = useQuery({
+    queryKey: ["inspector-node360", selectedNodeId],
+    queryFn: ({ signal }) => navigatorApi.getNode360(selectedNodeId!, signal),
+    enabled: Boolean(selectedNodeId && ["Researcher", "Paper", "Venue"].includes(navLabel)),
+    staleTime: 120_000,
+    retry: false,
   });
 
   const edgeEvidenceQuery = useQuery({
@@ -440,16 +527,205 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         }}
                         data-testid="inspector-explore-all-relations"
                         className="col-span-2 ledger-btn h-[28px] text-[11px] text-muted hover:text-ink"
-                        title="Switch to heterogeneous knowledge graph to explore all 10 relationship types"
+                        title="Switch to Knowledge Graph to explore all relationship types"
                       >
-                        <span>
-                          Explore all relationship types (switch to
-                          heterogeneous)
-                        </span>
+                        <span>Explore all links in Knowledge Graph</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          fullPageForNode(
+                            nodeQuery.data.node.id,
+                            nodeQuery.data.node.label,
+                          ),
+                        )
+                      }
+                      data-testid="inspector-open-full-page"
+                      className="col-span-2 ledger-btn h-[32px] text-xs font-medium"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5 text-muted" />
+                      <span>Open full page</span>
+                    </button>
                   </div>
                 </section>
+
+                {/* Rich Navigator profile snapshot: sparkline, momentum, leading groups, related subjects, top papers */}
+                {(subjectProfileQuery.data || groupProfileQuery.data || node360Query.data) && (
+                  <section
+                    data-testid="inspector-rich-profile"
+                    className="p-3.5 rounded-[8px] bg-ground border border-border space-y-3 text-xs"
+                  >
+                    {subjectProfileQuery.data && (() => {
+                      const sp = subjectProfileQuery.data;
+                      const yearly = sp.trend?.yearly || [];
+                      const shares = yearly.map((y) => y.share);
+                      const momKey = sp.trend ? displayMomentum(sp.trend.class, shares) : null;
+                      const related = [
+                        ...(sp.related_methods || []),
+                        ...(sp.related_tasks || []),
+                        ...(sp.related_datasets || []),
+                      ].slice(0, 6);
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="font-medium text-ink">2021–2025 momentum</div>
+                              <div className="text-muted mt-0.5">
+                                {momKey ? (MOMENTUM_WORD[momKey] || momKey) : "Recorded"}
+                              </div>
+                            </div>
+                            <MiniSparkline points={yearly} />
+                          </div>
+                          {sp.leading_groups.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-medium text-ink">Leading organizations</div>
+                              <ul className="space-y-1">
+                                {sp.leading_groups.slice(0, 4).map((g) => (
+                                  <li key={g.id} className="flex items-center justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(pathFor("organizations", g.id))}
+                                      className="text-left text-ink hover:underline truncate"
+                                    >
+                                      {orgName(g.name)}
+                                    </button>
+                                    <span className="text-muted tabular-nums shrink-0">
+                                      {g.specialisation.toFixed(1)}×
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {related.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="font-medium text-ink">Related subjects</div>
+                              <div className="flex flex-wrap gap-1">
+                                {related.map((r) => (
+                                  <button
+                                    key={r.id}
+                                    type="button"
+                                    onClick={() => selectNode(r.id, r.name)}
+                                    className="px-2 py-0.5 rounded bg-surface border border-border text-[11px] text-ink hover:border-control"
+                                  >
+                                    {subjectName(r.name, r.id.split(":")[0])}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {sp.most_cited_papers.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-medium text-ink">Top papers</div>
+                              <ul className="space-y-1">
+                                {sp.most_cited_papers.slice(0, 3).map((p) => (
+                                  <li key={p.paper_id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(pathFor("node", p.paper_id))}
+                                      className="text-left text-ink hover:underline line-clamp-2"
+                                    >
+                                      {p.title || p.paper_id}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    {groupProfileQuery.data && (() => {
+                      const gp = groupProfileQuery.data;
+                      return (
+                        <>
+                          {gp.specializations.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-medium text-ink">Top specialisations</div>
+                              <ul className="space-y-1">
+                                {gp.specializations.slice(0, 4).map((s) => (
+                                  <li key={s.subject} className="flex items-center justify-between gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(pathFor("topics", s.subject))}
+                                      className="text-left text-ink hover:underline truncate"
+                                    >
+                                      {subjectName(s.subject_name, s.kind)}
+                                    </button>
+                                    <span className="text-muted tabular-nums shrink-0">
+                                      {s.rca.toFixed(1)}×
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {gp.top_papers.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-medium text-ink">Top papers</div>
+                              <ul className="space-y-1">
+                                {gp.top_papers.slice(0, 3).map((p) => (
+                                  <li key={p.paper_id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(pathFor("node", p.paper_id))}
+                                      className="text-left text-ink hover:underline line-clamp-2"
+                                    >
+                                      {p.paper_id} ({p.year ?? "—"})
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+
+                    {node360Query.data && !isSubjectLabel && navLabel !== "Organization" && (() => {
+                      const n3 = node360Query.data;
+                      const shares = n3.trend?.yearly.map((y) => y.share) || [];
+                      const momKey = n3.trend ? displayMomentum(n3.trend.class, shares) : null;
+                      return (
+                        <>
+                          {n3.sparkline.length > 0 && (
+                            <div className="flex items-center justify-between gap-2">
+                              <div>
+                                <div className="font-medium text-ink">2021–2025 activity</div>
+                                <div className="text-muted mt-0.5">
+                                  {momKey ? (MOMENTUM_WORD[momKey] || momKey) : "Yearly paper counts"}
+                                </div>
+                              </div>
+                              <MiniSparkline points={n3.sparkline} />
+                            </div>
+                          )}
+                          {n3.papers.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-medium text-ink">Top papers</div>
+                              <ul className="space-y-1">
+                                {n3.papers.slice(0, 3).map((p) => (
+                                  <li key={p.paper_id}>
+                                    <button
+                                      type="button"
+                                      onClick={() => navigate(pathFor("node", p.paper_id))}
+                                      className="text-left text-ink hover:underline line-clamp-2"
+                                    >
+                                      {p.paper_id} ({p.year ?? "—"})
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </section>
+                )}
 
                 {/* 2. Overview: Full-Projection vs Subgraph Metrics */}
                 <section className="p-3.5 rounded-[8px] bg-ground border border-border space-y-2.5">

@@ -20,6 +20,7 @@ interface SubjectPageProps {
   onOpenGroup: (orgId: string) => void;
   onOpenCommunity: (cid: string) => void;
   onOpenNode360: (nodeId: string) => void;
+  onShowInGraph?: (id: string, name?: string) => void;
 }
 
 const KIND_PLURAL: Record<string, string> = { Method: "Methods", Task: "Tasks", Dataset: "Datasets" };
@@ -70,12 +71,13 @@ function relatedSets(d: SubjectDetailResponse) {
     .filter((s) => s.rows.length);
 }
 
-const Detail: React.FC<{ d: SubjectDetailResponse; onSelectSubject: (id: string) => void; onOpenGroup: (id: string) => void; onOpenCommunity: (id: string) => void; onOpenNode360: (id: string) => void }> = ({
+const Detail: React.FC<{ d: SubjectDetailResponse; onSelectSubject: (id: string) => void; onOpenGroup: (id: string) => void; onOpenCommunity: (id: string) => void; onOpenNode360: (id: string) => void; onShowInGraph?: (id: string, name?: string) => void }> = ({
   d,
   onSelectSubject,
   onOpenGroup,
   onOpenCommunity,
   onOpenNode360,
+  onShowInGraph,
 }) => {
   const kind = d.kind;
   const name = subjectName(d.name, kind);
@@ -122,6 +124,17 @@ const Detail: React.FC<{ d: SubjectDetailResponse; onSelectSubject: (id: string)
           <EntityDot kind={kind} />
           <span>{kind}</span>
           {trend && <MomentumChip cls={trend.class} t={t} label={MOMENTUM_WORD[displayMomentum(trend.class, shares)]} title={momentumSentence(trend.class, shares)} />}
+          {onShowInGraph && (
+            <button
+              type="button"
+              className="chip-btn"
+              style={{ marginLeft: "auto" }}
+              onClick={() => onShowInGraph(d.id, name)}
+              data-testid="show-in-graph-btn"
+            >
+              Show in graph
+            </button>
+          )}
         </div>
         <h1 data-testid="topic-headline">{trend && shares.length ? heroSentence(name, kind, trend.class, shares, fastest) : name}</h1>
         <p className="sub">
@@ -364,7 +377,7 @@ export const SubjectPage: React.FC<SubjectPageProps> = ({ subjectId, ...nav }) =
   return (
     <div data-testid="page-subjects">
       {!subjectId ? (
-        <TopicsIndex onSelect={(id) => navigate(pathFor("topics", id))} />
+        <TopicsIndex onSelect={(id) => navigate(pathFor("topics", id))} onShowInGraph={nav.onShowInGraph} />
       ) : (
         <>
           {q.isLoading && <LoadingLine />}

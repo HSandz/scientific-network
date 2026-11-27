@@ -1,4 +1,12 @@
-export type NodeLabel = "Researcher" | "Paper" | "Organization" | "Topic" | "Venue";
+export type NodeLabel =
+  | "Researcher"
+  | "Paper"
+  | "Organization"
+  | "Topic"
+  | "Venue"
+  | "Method"
+  | "Task"
+  | "Dataset";
 
 export type RelationType =
   | "AUTHORED"
@@ -10,9 +18,24 @@ export type RelationType =
   | "COAUTHORED_WITH"
   | "COLLABORATED_WITH"
   | "RESEARCHES_TOPIC"
-  | "CONTRIBUTES_TO_TOPIC";
+  | "CONTRIBUTES_TO_TOPIC"
+  | "USES_METHOD"
+  | "ADDRESSES_TASK"
+  | "USES_DATASET"
+  | "APPLIED_TO"
+  | "EVALUATED_ON"
+  | "PART_OF"
+  | "MEMBER_OF"
+  | "RELATED_TO";
 
-export type EvidenceKind = "observed" | "inferred_topic" | "curated_taxonomy" | "derived";
+export type EvidenceKind =
+  | "observed"
+  | "inferred_topic"
+  | "curated_taxonomy"
+  | "derived"
+  | "extracted"
+  | "wikidata"
+  | "aggregated";
 
 export type ViewMode = "researchers" | "organizations" | "citations" | "heterogeneous";
 
@@ -202,6 +225,8 @@ export interface QualityContract {
 
 export interface GraphSummaryResponse {
   graph_version: string;
+  graph_mode?: "v4" | "enriched";
+  supports_enriched?: boolean;
   graph_sha256: string;
   database_verified: boolean;
   warnings: string[];
@@ -234,6 +259,8 @@ export interface CommunityOption {
 
 export interface GraphViewResponse {
   view: string;
+  graph_mode?: "v4" | "enriched";
+  supports_enriched?: boolean;
   title: string;
   description: string;
   relation: string;

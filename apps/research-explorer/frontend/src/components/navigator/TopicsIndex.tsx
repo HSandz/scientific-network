@@ -16,7 +16,7 @@ const KINDS: Array<[string, string]> = [
 const HEAT_T: Record<string, number> = { rising: 0.7, emerging: 0.8, stable: 0, declining: -0.7 };
 
 /** Browse and search every subject; each opens its own page. */
-export const TopicsIndex: React.FC<{ onSelect: (id: string) => void }> = ({ onSelect }) => {
+export const TopicsIndex: React.FC<{ onSelect: (id: string) => void; onShowInGraph?: (id: string, name?: string) => void }> = ({ onSelect, onShowInGraph }) => {
   const [kind, setKind] = useState("");
   const [search, setSearch] = useState("");
   const q = useQuery({
@@ -49,7 +49,7 @@ export const TopicsIndex: React.FC<{ onSelect: (id: string) => void }> = ({ onSe
           </p>
           <ul className="subject-list">
             {q.data.items.map((s) => (
-              <li key={s.id}>
+              <li key={s.id} className="subject-row-wrap">
                 <button type="button" onClick={() => onSelect(s.id)} data-testid="subject-row">
                   <EntityDot kind={s.kind} />
                   <span className="n">
@@ -60,6 +60,17 @@ export const TopicsIndex: React.FC<{ onSelect: (id: string) => void }> = ({ onSe
                   </span>
                   <MomentumChip cls={s.class} t={HEAT_T[s.class] ?? 0} label={MOMENTUM_WORD[displayMomentum(s.class, s.shares || [])]} title={momentumSentence(s.class, s.shares || [])} />
                 </button>
+                {onShowInGraph && (
+                  <button
+                    type="button"
+                    className="quiet-btn"
+                    onClick={() => onShowInGraph(s.id, subjectName(s.name, s.kind))}
+                    data-testid={`show-in-graph-${s.id}`}
+                    title="Show in graph"
+                  >
+                    Show in graph
+                  </button>
+                )}
               </li>
             ))}
           </ul>

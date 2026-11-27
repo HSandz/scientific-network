@@ -123,6 +123,8 @@ export const App: React.FC = () => {
   const pathFinderOpen = useExplorerStore((s) => s.pathFinderOpen);
   const compareModalOpen = useExplorerStore((s) => s.compareModalOpen);
   const darkMode = useExplorerStore((s) => s.darkMode);
+  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
+  const syncCapabilities = useExplorerStore((s) => s.syncCapabilities);
   const openSubject = useExplorerStore((s) => s.openSubject);
   const openGroup = useExplorerStore((s) => s.openGroup);
   const openCommunity = useExplorerStore((s) => s.openCommunity);
@@ -213,10 +215,16 @@ export const App: React.FC = () => {
   }, [route.page, route.param]);
 
   const summaryQuery = useQuery({
-    queryKey: ["graph-summary"],
-    queryFn: () => explorerApi.getSummary(),
+    queryKey: ["graph-summary", graphVersionMode],
+    queryFn: () => explorerApi.getSummary(graphVersionMode),
     staleTime: 300_000,
   });
+
+  useEffect(() => {
+    if (typeof summaryQuery.data?.supports_enriched === "boolean") {
+      syncCapabilities(summaryQuery.data.supports_enriched);
+    }
+  }, [summaryQuery.data?.supports_enriched, syncCapabilities]);
 
   const isGraphWorkspace = route.page === "graph";
   const isRelease = route.page === "network" && route.param === "release";
@@ -227,6 +235,9 @@ export const App: React.FC = () => {
     const state = useExplorerStore.getState();
     const isEnrichedSubject =
       id.startsWith("method:") || id.startsWith("task:") || id.startsWith("dataset:");
+    if (isEnrichedSubject && state.supportsEnriched && state.graphVersionMode === "v4") {
+      state.setGraphVersionMode("enriched");
+    }
     state.setViewMode(
       isEnrichedSubject
         ? "heterogeneous"
@@ -234,7 +245,9 @@ export const App: React.FC = () => {
           ? "researchers"
           : id.startsWith("organization:")
             ? "organizations"
-            : "citations",
+            : id.startsWith("paper:")
+              ? "citations"
+              : "heterogeneous",
     );
     state.resetFilters();
     state.setEdgeFilterMode("all");
@@ -253,7 +266,7 @@ export const App: React.FC = () => {
       page = <AskPage onOpenNode360={openNode360} />;
       break;
     case "trends":
-      page = <div className="view"><TrendsPage onOpenSubject={openSubject} /></div>;
+      page = <div className="view"><TrendsPage onOpenSubject={openSubject} onShowInGraph={focusInGraph} /></div>;
       break;
     case "topics":
       page = (
@@ -264,15 +277,16 @@ export const App: React.FC = () => {
             onOpenGroup={openGroup}
             onOpenCommunity={openCommunity}
             onOpenNode360={openNode360}
+            onShowInGraph={focusInGraph}
           />
         </div>
       );
       break;
     case "organizations":
-      page = <div className="view"><GroupsPage selectedGroupId={route.param} onSelectGroup={openGroup} onOpenNode360={openNode360} /></div>;
+      page = <div className="view"><GroupsPage selectedGroupId={route.param} onSelectGroup={openGroup} onOpenNode360={openNode360} onShowInGraph={focusInGraph} /></div>;
       break;
     case "communities":
-      page = <div className="view"><CommunitiesPage selectedCommunityId={route.param} onSelectCommunity={openCommunity} onOpenNode360={openNode360} /></div>;
+      page = <div className="view"><CommunitiesPage selectedCommunityId={route.param} onSelectCommunity={openCommunity} onOpenNode360={openNode360} onShowInGraph={focusInGraph} /></div>;
       break;
     case "network":
       page = isRelease ? (

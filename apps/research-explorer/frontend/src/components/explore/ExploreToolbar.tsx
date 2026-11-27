@@ -19,8 +19,23 @@ import {
   GraphEdge,
   GraphNode,
   GraphSummaryResponse,
+  LayoutMode,
+  ViewMode,
   WorkspaceTab,
 } from "../../types/explorer";
+
+const PROJECTION_TABS: Array<{ id: ViewMode; label: string }> = [
+  { id: "researchers", label: "Researchers" },
+  { id: "organizations", label: "Orgs" },
+  { id: "citations", label: "Citations" },
+  { id: "heterogeneous", label: "Knowledge Graph" },
+];
+
+const LAYOUT_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
+  { id: "seeded", label: "Force" },
+  { id: "concentric", label: "Radial" },
+  { id: "circular", label: "Circle" },
+];
 
 interface ExploreToolbarProps {
   summary?: GraphSummaryResponse;
@@ -46,6 +61,15 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
     setRightSidebarOpen,
     canvasExpanded,
     setCanvasExpanded,
+    graphVersionMode,
+    setGraphVersionMode,
+    supportsEnriched,
+    viewMode,
+    setViewMode,
+    filters,
+    updateFilters,
+    layoutMode,
+    setLayoutMode,
     selectedNodeId,
     selectedEdgeId,
     setPathFinderOpen,
@@ -203,12 +227,110 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
           );
         })}
       </div>
+
+      {workspaceTab === "graph" && (
+        <>
+          <div className="seg hidden md:inline-flex" role="radiogroup" aria-label="Network projection">
+            {PROJECTION_TABS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={viewMode === m.id}
+                data-active={viewMode === m.id}
+                onClick={() => setViewMode(m.id)}
+                data-testid={`mode-${m.id}`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          {viewMode === "heterogeneous" && (
+            <select
+              aria-label="Knowledge graph slice"
+              value={filters.preset}
+              onChange={(e) => {
+                const p = e.target.value;
+                updateFilters({
+                  preset: p,
+                  ...(p !== "researcher_paper_topic" &&
+                  p !== "methods_tasks_datasets" &&
+                  p !== "paper_methods_evaluation"
+                    ? { venue: "", topicId: "", yearMin: 2021, yearMax: 2025 }
+                    : {}),
+                  ...(p !== "researcher_organization" && p !== "organizations_and_methods"
+                    ? { sector: "" }
+                    : {}),
+                });
+              }}
+              className="hidden xl:inline-block ledger-input !h-[32px] !py-0 !px-2 text-xs max-w-[190px]"
+              data-testid="toolbar-preset-select"
+            >
+              {graphVersionMode === "enriched" && (
+                <>
+                  <option value="methods_tasks_datasets">Methods, tasks &amp; datasets</option>
+                  <option value="organizations_and_methods">Organizations &amp; methods</option>
+                  <option value="paper_methods_evaluation">Papers &amp; evaluations</option>
+                </>
+              )}
+              <option value="topic_taxonomy_ecosystem">Core ecosystem (5 labels)</option>
+              <option value="researcher_paper_topic">Researcher → Paper → Topic</option>
+              <option value="researcher_organization">Researcher → Affiliation</option>
+              <option value="academia_industry_topics">Cross-sector orgs</option>
+              <option value="paper_venue_citation">Citation chains</option>
+              <option value="custom">Custom slice</option>
+            </select>
+          )}
+
+          <div className="seg hidden xl:inline-flex" role="group" aria-label="Graph layout">
+            {LAYOUT_OPTIONS.map((lm) => (
+              <button
+                key={lm.id}
+                type="button"
+                aria-pressed={layoutMode === lm.id}
+                data-active={layoutMode === lm.id}
+                onClick={() => setLayoutMode(lm.id)}
+              >
+                {lm.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {workspaceTab !== "analytics" && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={graphVersionMode === "v4"}
+          disabled={!supportsEnriched}
+          onClick={() => setGraphVersionMode(graphVersionMode === "v4" ? "enriched" : "v4")}
+          data-testid="v4-switch"
+          className={`explore-tool ${graphVersionMode === "v4" ? "is-on" : ""}`}
+          title={
+            !supportsEnriched
+              ? "Backend is connected to the frozen release v4 database only"
+              : graphVersionMode === "v4"
+                ? "Showing frozen release v4 layer; click to return to enriched graph"
+                : "Show only the frozen release v4 layer (47,875 nodes)"
+          }
+        >
+          <span
+            className={`inline-block w-2 h-2 rounded-full ${
+              graphVersionMode === "v4" ? "bg-[var(--cool)]" : "bg-[var(--muted)]"
+            }`}
+          />
+          <span>Frozen release v4</span>
+        </button>
+      )}
+
       <span
         data-testid="graph-version-badge"
         className="explore-version"
         title={`Graph version ${summary?.graph_version || "unavailable"}${summary?.graph_version?.startsWith("release-") ? " (frozen v4 release, D040)" : ""}. All versions are listed on About.`}
       >
-        {summary?.graph_version?.startsWith("enriched-") ? "Enriched graph" : "Release graph v4"}
+        {graphVersionMode === "v4" || !supportsEnriched ? "v4" : "Enriched"}
       </span>
       <div className="explore-toolbar-spacer" />
       <button

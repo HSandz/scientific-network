@@ -28,7 +28,7 @@ interface LeftSidebarProps {
   summary?: GraphSummaryResponse;
 }
 
-const ALL_NODE_LABELS: NodeLabel[] = [
+const V4_NODE_LABELS: NodeLabel[] = [
   "Researcher",
   "Paper",
   "Organization",
@@ -36,7 +36,14 @@ const ALL_NODE_LABELS: NodeLabel[] = [
   "Venue",
 ];
 
-const ALL_RELATIONS: RelationType[] = [
+const ALL_NODE_LABELS: NodeLabel[] = [
+  ...V4_NODE_LABELS,
+  "Method",
+  "Task",
+  "Dataset",
+];
+
+const V4_RELATIONS: RelationType[] = [
   "AUTHORED",
   "AFFILIATED_WITH",
   "PUBLISHED_IN",
@@ -47,6 +54,18 @@ const ALL_RELATIONS: RelationType[] = [
   "COLLABORATED_WITH",
   "RESEARCHES_TOPIC",
   "CONTRIBUTES_TO_TOPIC",
+];
+
+const ALL_RELATIONS: RelationType[] = [
+  ...V4_RELATIONS,
+  "USES_METHOD",
+  "ADDRESSES_TASK",
+  "USES_DATASET",
+  "APPLIED_TO",
+  "EVALUATED_ON",
+  "PART_OF",
+  "MEMBER_OF",
+  "RELATED_TO",
 ];
 
 const PROJECTION_MODES: Array<{
@@ -153,6 +172,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
   const activeMode =
     PROJECTION_MODES.find((m) => m.id === viewMode) || PROJECTION_MODES[0];
+  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
+  const visibleNodeLabels = graphVersionMode === "enriched" ? ALL_NODE_LABELS : V4_NODE_LABELS;
+  const visibleRelations = graphVersionMode === "enriched" ? ALL_RELATIONS : V4_RELATIONS;
 
   const activeFilterTags: Array<{ label: string; onClear: () => void }> = [];
   if (filters.communityId) {
@@ -303,7 +325,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   role="radio"
                   aria-checked={active}
                   onClick={() => setViewMode(m.id)}
-                  data-testid={`mode-${m.id}`}
+                  data-testid={`sidebar-mode-${m.id}`}
                   className={`w-full flex items-center justify-between gap-2 h-[34px] px-2.5 rounded-[6px] text-left text-[13px] transition-colors ${
                     active
                       ? "bg-active text-ink font-medium"
@@ -557,8 +579,21 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 data-testid="filter-preset"
                 className="w-full ledger-input text-[13px]"
               >
+                {graphVersionMode === "enriched" && (
+                  <>
+                    <option value="methods_tasks_datasets">
+                      Methods, tasks and datasets
+                    </option>
+                    <option value="organizations_and_methods">
+                      Organizations and methods
+                    </option>
+                    <option value="paper_methods_evaluation">
+                      Papers, methods, tasks &amp; datasets
+                    </option>
+                  </>
+                )}
                 <option value="topic_taxonomy_ecosystem">
-                  10-Predicate ecosystem (all 5 labels)
+                  Core v4 ecosystem (5 labels, 10 predicates)
                 </option>
                 <option value="researcher_paper_topic">
                   Researcher → Paper → Topic → Venue
@@ -567,12 +602,12 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   Researcher → Affiliation → Organization
                 </option>
                 <option value="academia_industry_topics">
-                  Cross-sector orgs & topic portfolios
+                  Cross-sector orgs &amp; topic portfolios
                 </option>
                 <option value="paper_venue_citation">
-                  Cited papers, venues & topics
+                  Cited papers, venues &amp; topics
                 </option>
-                <option value="custom">Custom label & predicate slice</option>
+                <option value="custom">Custom label &amp; predicate slice</option>
               </select>
             </div>
           )}
@@ -698,13 +733,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </label>
             )}
 
-            {/* Entity Labels (5) */}
+            {/* Entity Labels */}
             <div>
               <div className="text-[13px] font-medium text-ink mb-1.5">
-                Entity labels (5)
+                Entity labels ({visibleNodeLabels.length})
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {ALL_NODE_LABELS.map((lbl) => {
+                {visibleNodeLabels.map((lbl) => {
                   const checked = filters.nodeLabels.includes(lbl);
                   return (
                     <button
@@ -728,13 +763,13 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </div>
             </div>
 
-            {/* Predicates (10) */}
+            {/* Predicates */}
             <div>
               <div className="text-[13px] font-medium text-ink mb-1.5">
-                Predicates (R1–R10)
+                Predicates ({visibleRelations.length})
               </div>
               <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-                {ALL_RELATIONS.map((rel) => {
+                {visibleRelations.map((rel) => {
                   const checked = filters.relations.includes(rel);
                   return (
                     <label
