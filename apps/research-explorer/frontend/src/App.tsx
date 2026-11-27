@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { resolveGraphSupport } from "./lib/apiStatus";
 import { useHealth } from "./components/shell/StaleApiNotice";
 import { AppShell } from "./components/shell/AppShell";
+import { setDockOpen } from "./components/ask/AskDock";
+import { useAskSession } from "./lib/askSession";
 import { explorerApi } from "./lib/api";
 import { exploreFocusHandler, queueExploreFocus } from "./lib/exploreBridge";
 import {
@@ -31,7 +33,7 @@ const SubjectPage = React.lazy(() => import("./components/navigator/SubjectPage"
 const GroupsPage = React.lazy(() => import("./components/navigator/GroupsPage").then((m) => ({ default: m.GroupsPage })));
 const CommunitiesPage = React.lazy(() => import("./components/navigator/CommunitiesPage").then((m) => ({ default: m.CommunitiesPage })));
 const NetworkSciencePage = React.lazy(() => import("./components/navigator/NetworkSciencePage").then((m) => ({ default: m.NetworkSciencePage })));
-const AskPage = React.lazy(() => import("./components/navigator/AskPage").then((m) => ({ default: m.AskPage })));
+const AskWorkspace = React.lazy(() => import("./components/ask/AskWorkspace").then((m) => ({ default: m.AskWorkspace })));
 const Node360Page = React.lazy(() => import("./components/navigator/Node360Page").then((m) => ({ default: m.Node360Page })));
 const AboutDataPage = React.lazy(() => import("./components/navigator/AboutDataPage").then((m) => ({ default: m.AboutDataPage })));
 const UnifiedSearchModal = React.lazy(() => import("./components/search/UnifiedSearchModal").then((m) => ({ default: m.UnifiedSearchModal })));
@@ -109,15 +111,17 @@ function pathFromStore(r: Route): string | null {
 }
 
 function focusComposer() {
+  const route = currentRoute();
   // Chosen by route: a page that is being replaced can stay in the DOM, hidden, while the next loads.
-  const box = document.getElementById(currentRoute().page === "ask" ? "ask-input" : "ask-drawer-input");
+  const box = document.getElementById(route.page === "ask" ? "ask-input" : "ask-dock-input");
   if (box) {
     box.focus();
     return;
   }
-  // The side conversation focuses its own box when it opens; phones go to the Ask screen.
+  // The question box takes focus when it appears. Phones have no side pane, so go to Ask.
+  useAskSession.getState().setWantsFocus(true);
   if (window.matchMedia("(max-width: 768px)").matches) navigate(pathFor("ask"));
-  else useExplorerStore.getState().setAskDrawerOpen(true);
+  else setDockOpen(route, true);
 }
 
 let booted = false;
@@ -287,7 +291,7 @@ export const App: React.FC = () => {
       page = <ExplorePage />;
       break;
     case "ask":
-      page = <AskPage onOpenNode360={openNode360} />;
+      page = <AskWorkspace />;
       break;
     case "trends":
       page = <div className="view"><TrendsPage onOpenSubject={openSubject} onShowInGraph={focusInGraph} /></div>;

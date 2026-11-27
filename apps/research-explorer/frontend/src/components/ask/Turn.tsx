@@ -1,0 +1,246 @@
+import React, { useEffect, useState } from "react";
+import type { Block, TurnPresentation } from "../../lib/askModel";
+import { userMessage } from "../../lib/errors";
+import { orgName } from "../../lib/names";
+import { AskMethodNote } from "../navigator/methodNotes";
+import { Icon } from "../shell/icons";
+import { MethodDrawer } from "../ui/primitives";
+import { INTERRUPTED, STOPPED, type TurnView } from "./askRun";
+
+const MODEL_LINE = "Written by a 4-billion-parameter language model from the graph";
+
+/** Short wording for a failed turn. Raw server detail goes to the console only. */
+export function failureText(error: string | null): string {
+  if (error === STOPPED) return "You stopped this answer.";
+  if (error === INTERRUPTED || !error) return "This question was interrupted before it was answered.";
+  const status = /HTTP (\d{3})/.exec(error)?.[1];
+  if (status) return `The answer could not be started. ${userMessage({ status: Number(status) })}`;
+  return "The answer could not be finished.";
+}
+
+const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: (n: number) => void }> = ({ blocks, streaming, onFootnote }) => {
+  const out: React.ReactNode[] = [];
+  let list: React.ReactNode[] = [];
+  const flush = (k: number) => {
+    if (list.length) {
+      out.push(<ul key={`ul${k}`}>{list}</ul>);
+      list = [];
+    }
+  };
+  const renderSegs = (b: Block) =>
+    b.segs.map((s, i) =>
+      typeof s === "string" ? (
+        <React.Fragment key={i}>{s}</React.Fragment>
+      ) : "fn" in s ? (
+        <button key={i} type="button" className="fn" aria-label={`Source ${s.fn}`} onClick={() => onFootnote(s.fn)} data-testid="answer-footnote">
+          {s.fn}
+        </button>
+      ) : (
+        <strong key={i}>{s.strong}</strong>
+      ),
+    );
+  blocks.forEach((b, i) => {
+    if (b.type === "li") list.push(<li key={i}>{renderSegs(b)}</li>);
+    else {
+      flush(i);
+      out.push(<p key={i}>{renderSegs(b)}</p>);
+    }
+  });
+  flush(blocks.length);
+  return (
+    <div className="answer" data-testid="ask-answer-text">
+      {out}
+      {streaming && <span className="caret" aria-hidden="true" />}
+    </div>
+  );
+};
+
+/** Seconds since the question was sent, ticking while it runs. */
+const Elapsed: React.FC<{ since: number }> = ({ since }) => {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(performance.now()), 100);
+    return () => window.clearInterval(id);
+  }, []);
+  return <>{`${Math.max(0, (now - since) / 1000).toFixed(1)} s`}</>;
+};
+
+export interface TurnProps {
+  turn: TurnView;
+  model: TurnPresentation;
+  idPrefix: string;
+  selected: boolean;
+  latency: number | null;
+  onSelect: () => void;
+  onFootnote: (n: number) => void;
+  /** A new question in this thread. */
+  onAsk: (question: string) => void;
+  /** The same question with a choice made: a candidate researcher, or the other kind of subject. */
+  onChoose: (slot: string, id: string) => void;
+  onRetry: () => void;
+  /** Open this answer's evidence: scrolls to it on narrow screens, or opens the canvas from a dock. */
+  evidenceAction: { label: string; testId: string; className?: string; run: () => void } | null;
+}
+
+export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onAsk, onChoose, onRetry, evidenceAction }) => {
+  const running = turn.status === "running";
+  const stepFailed = turn.steps.some((s) => s.error);
+  // Open while it runs, folded once answered, unless the person has chosen.
+  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
+  const open = chosenOpen ?? (running || stepFailed);
+  const visibleSteps = model.plainSteps.filter((s) => s.state !== "pending");
+  const passed = turn.result?.faithfulness?.passed;
+  const errors = turn.result?.faithfulness?.errors || [];
+  const kindChoices = turn.linked.filter((l) => Array.isArray(l.kind_choices) && l.kind_choices.length);
+  const ambiguous = turn.result?.ambiguous || [];
+  const shownLatency = latency ?? turn.elapsedSeconds;
+  const summary =
+    turn.status === "ambiguous"
+      ? "needs a choice"
+      : turn.status === "error"
+        ? "not finished"
+        : `${model.plainSteps.length} steps, ${model.plainSteps.every((s) => s.state === "done") ? "all done" : "finished with a warning"}`;
+
+  const retry = (
+    <button type="button" className="btn btn-secondary retry-btn" onClick={onRetry} data-testid="ask-retry">
+      Try again
+    </button>
+  );
+
+  return (
+    <article className={`turn ${selected ? "is-selected" : ""}`} aria-label={`Question: ${turn.question}`} onFocus={onSelect} onClick={onSelect} data-testid="ask-turn">
+      <div className="msg-user">{turn.question}</div>
+
+      {turn.status !== "error" || visibleSteps.length > 1 ? (
+        <div className={`plan ${open ? "" : "collapsed"}`} data-testid="ask-trace">
+          <button type="button" className="plan-title" aria-expanded={open} onClick={() => setChosenOpen(!open)}>
+            <span>Plan</span>
+            <span className="elapsed">{running ? <Elapsed since={turn.startedAt} /> : summary}</span>
+            <Icon name="chevronDown" size={16} strokeWidth={2} className="chev" />
+          </button>
+          {open && (
+            <ol>
+              {visibleSteps.map((s) => (
+                <li key={s.key} id={s.stepNumber ? `${idPrefix}-step-${turn.id}-${s.stepNumber}` : undefined} data-state={s.state} tabIndex={-1}>
+                  {s.state === "active" && running ? (
+                    <span className="st spin" role="img" aria-label="Working" />
+                  ) : s.state === "error" || s.state === "active" ? (
+                    <Icon name="warning" size={18} className="st st-warn" title="Needs attention" />
+                  ) : (
+                    <Icon name="check" size={18} strokeWidth={2.2} className="st" title="Done" />
+                  )}
+                  <div>
+                    <div className="t">{s.title}</div>
+                    {s.result && <div className="res">{s.result}</div>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : null}
+
+      {turn.status === "ambiguous" && ambiguous.length > 0 && (
+        <div className="choice" role="group" aria-label="Which one did you mean?" data-testid="ask-ambiguous">
+          {ambiguous.map((a) => (
+            <div key={a.slot}>
+              <p>
+                More than one researcher is called <b>{a.query}</b>. Which one do you mean?
+              </p>
+              <div className="chips">
+                {a.candidates.map((c: any) => (
+                  <button key={c.id} type="button" className="chip-btn" onClick={() => onChoose(a.slot, c.id)} title={c.id} data-testid="ask-candidate">
+                    {c.name}
+                    {Array.isArray(c.affiliations) && c.affiliations.length ? `, ${c.affiliations.slice(0, 2).map((x: string) => orgName(x)).join(" and ")}` : ""}
+                    {typeof c.paper_count === "number" ? `, ${c.paper_count} ${c.paper_count === 1 ? "paper" : "papers"}` : ""}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {turn.answer && turn.status !== "ambiguous" && <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} />}
+
+      {turn.status === "error" && (
+        <>
+          <div className="checkline is-warn" role="alert" data-testid="ask-failed">
+            <Icon name="warning" size={18} />
+            <span>
+              {failureText(turn.error)}
+              {turn.error === STOPPED ? " What had arrived is kept." : " Recorded answers can be turned on in Settings."}
+            </span>
+          </div>
+          <div className="turn-actions">{retry}</div>
+        </>
+      )}
+
+      {turn.result && turn.status === "done" && (
+        <>
+          {passed ? (
+            <div className="checkline" data-testid="faithfulness-badge" data-passed="true">
+              <Icon name="shield" size={18} strokeWidth={2} />
+              <span>
+                Every number is checked against the retrieved data. {MODEL_LINE}
+                {shownLatency != null ? `, ${shownLatency.toFixed(1)} s` : ""}.{turn.fromCache ? " This is a recorded answer." : ""}
+              </span>
+            </div>
+          ) : (
+            <div className="checkline is-warn" data-testid="faithfulness-badge" data-passed="false" role="alert">
+              <Icon name="warning" size={18} />
+              <span>
+                Some statements could not be matched to the retrieved data, so read this answer against the Table tab.
+                {errors.length > 0 && (
+                  <details>
+                    <summary>What did not match</summary>
+                    <ul>
+                      {errors.slice(0, 6).map((e, i) => (
+                        <li key={i}>{e.replace(/^entity /, "Name ").replace(/ not in trace$/, " is not in the retrieved data")}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </span>
+            </div>
+          )}
+          {stepFailed && (
+            <div className="turn-actions">
+              <span className="small-note">One step failed, so this answer may be incomplete.</span>
+              {retry}
+            </div>
+          )}
+          <MethodDrawer testId="ask-how">
+            <AskMethodNote />
+          </MethodDrawer>
+          {kindChoices.map((l) => (
+            <p className="kind-note" key={l.text}>
+              Read “{l.text}” as {l.entity_type ? `a ${l.entity_type.toLowerCase()}` : "a subject"}
+              {typeof l.paper_count === "number" ? ` (${l.paper_count} papers)` : ""}.{" "}
+              {l.kind_choices!.map((c) => (
+                <button key={c.id} type="button" className="textlink" data-testid="ask-kind-choice" onClick={() => onChoose(String(l.text), c.id)}>
+                  Use the {c.label.toLowerCase()} instead{typeof c.paper_count === "number" ? ` (${c.paper_count})` : ""}
+                </button>
+              ))}
+            </p>
+          ))}
+          {model.follow.length > 0 && (
+            <div className="followups" aria-label="Follow-up questions" role="group">
+              {model.follow.map((f) => (
+                <button key={f} type="button" className="followup" onClick={() => onAsk(f)} data-testid="ask-followup">
+                  {f}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {evidenceAction && (turn.status === "done" || (turn.status === "error" && turn.steps.length > 0)) && (
+        <button type="button" className={`btn btn-secondary evidence-action ${evidenceAction.className || ""}`} onClick={evidenceAction.run} data-testid={evidenceAction.testId}>
+          {evidenceAction.label}
+        </button>
+      )}
+    </article>
+  );
+};

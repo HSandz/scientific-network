@@ -15,6 +15,10 @@ export interface StoredTurn {
   elapsedSeconds?: number | null;
   result: AskResult | null;
   error?: string | null;
+  /** What had arrived when a turn failed or was stopped, so it can still be shown. */
+  partial?: AskResult | null;
+  /** Researcher or subject choices already made for this question. */
+  overrides?: Record<string, string>;
 }
 
 export interface Conversation {
@@ -84,7 +88,7 @@ export const useConversations = create<ConversationState>((set, get) => ({
     const now = new Date().toISOString();
     const list = get().conversations.slice();
     const idx = list.findIndex((c) => c.id === conversationId);
-    const stored = { ...turn, result: compact(turn.result) };
+    const stored = { ...turn, result: compact(turn.result), partial: compact(turn.partial ?? null) };
     if (idx === -1) {
       list.unshift({ id: conversationId, title: title || titleFor(turn.question), createdAt: now, updatedAt: now, turns: [stored] });
     } else {

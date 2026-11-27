@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import { linkClick, navigate, pathFor, type PageKey, type Route } from "../../lib/router";
-import { AskDrawer } from "../ask/AskDrawer";
+import { AskDock } from "../ask/AskDock";
 import { BrandMark, Icon } from "./icons";
 import { StaleApiNotice } from "./StaleApiNotice";
 
@@ -33,8 +33,6 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
   const darkMode = useExplorerStore((s) => s.darkMode);
   const toggleDarkMode = useExplorerStore((s) => s.toggleDarkMode);
   const setSearchModalOpen = useExplorerStore((s) => s.setSearchModalOpen);
-  const askDrawerOpen = useExplorerStore((s) => s.askDrawerOpen);
-  const setAskDrawerOpen = useExplorerStore((s) => s.setAskDrawerOpen);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -209,23 +207,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
         >
           {children}
         </main>
-        <AskDrawer />
-        {route.page !== "ask" && !askDrawerOpen && (
-          <div className="ask-rail">
-            <button
-              type="button"
-              className="ask-rail-btn"
-              onClick={() => setAskDrawerOpen(true)}
-              aria-expanded={false}
-              aria-keyshortcuts="/"
-              title="Open the conversation (/)"
-              data-testid="open-ask-drawer"
-            >
-              <Icon name="ask" size={18} strokeWidth={1.8} />
-              <span>Ask</span>
-            </button>
-          </div>
-        )}
+        <AskDock />
       </div>
 
       <nav className="tabbar" aria-label="Main">

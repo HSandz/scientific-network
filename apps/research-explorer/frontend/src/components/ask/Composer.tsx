@@ -1,0 +1,118 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useAskSession } from "../../lib/askSession";
+import { Icon } from "../shell/icons";
+import type { AskMode } from "./askRun";
+import { useDismiss } from "./useDismiss";
+
+const MODES: Array<[AskMode, string]> = [
+  ["auto", "Auto"],
+  ["local", "Local"],
+  ["global", "Global"],
+];
+
+const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
+  const [open, setOpen] = useState(false);
+  const mode = useAskSession((s) => s.mode);
+  const setMode = useAskSession((s) => s.setMode);
+  const useCache = useAskSession((s) => s.useCache);
+  const setUseCache = useAskSession((s) => s.setUseCache);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss<HTMLDivElement>(open, close);
+  const menuId = `${idPrefix}-settings`;
+  return (
+    <div ref={ref} className="adv-wrap">
+      <button type="button" className="btn btn-ghost" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((v) => !v)} data-testid="ask-settings">
+        <Icon name="sliders" size={16} strokeWidth={1.7} />
+        <span>Settings</span>
+      </button>
+      {open && (
+        <div className="adv-menu" id={menuId} role="dialog" aria-label="Answer settings">
+          <fieldset>
+            <legend>How to search</legend>
+            <div className="seg" role="radiogroup" aria-label="How to search">
+              {MODES.map(([value, label]) => (
+                <label key={value}>
+                  <input type="radio" name={`${idPrefix}-mode`} value={value} checked={mode === value} onChange={() => setMode(value)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+            <p className="small-note">Auto picks for you. Local follows links from the names in the question. Global reads summaries of whole research communities.</p>
+          </fieldset>
+          <div className="toggle-row">
+            <label htmlFor={`${idPrefix}-cache`}>Use recorded answers when available</label>
+            <input id={`${idPrefix}-cache`} type="checkbox" checked={useCache} onChange={(e) => setUseCache(e.target.checked)} data-testid="ask-use-cache" />
+          </div>
+          <p className="small-note">Plays recorded runs of the starter questions, so they work without the language model.</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** The question box. Its one button sends, and stops the answer while one is being written. */
+export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: boolean; onSend: (question: string) => void }> = ({ idPrefix, followUp, running, onSend }) => {
+  const draft = useAskSession((s) => s.draft);
+  const setDraft = useAskSession((s) => s.setDraft);
+  const stop = useAskSession((s) => s.stop);
+  const wantsFocus = useAskSession((s) => s.wantsFocus);
+  const setWantsFocus = useAskSession((s) => s.setWantsFocus);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!wantsFocus) return;
+    box.current?.focus();
+    setWantsFocus(false);
+  }, [wantsFocus, setWantsFocus]);
+
+  const send = () => {
+    if (running || !draft.trim()) return;
+    const question = draft;
+    setDraft("");
+    onSend(question);
+  };
+
+  return (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send();
+      }}
+    >
+      <label className="sr-only" htmlFor={`${idPrefix}-input`}>
+        Your question
+      </label>
+      <textarea
+        id={`${idPrefix}-input`}
+        ref={box}
+        rows={2}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }}
+        placeholder={followUp ? "Ask a follow-up question" : "Ask about methods, organizations or trends"}
+        data-testid="ask-input"
+      />
+      <div className="composer-row">
+        <AnswerSettings idPrefix={idPrefix} />
+        <span className="composer-hint" aria-hidden="true">
+          Press / to type
+        </span>
+        {running ? (
+          <button key="stop" type="button" className="send" aria-label="Stop answer" title="Stop answer" onClick={stop} data-testid="ask-stop">
+            <span className="stop-square" aria-hidden="true" />
+          </button>
+        ) : (
+          <button key="send" type="submit" className="send" aria-label="Send question" title="Send question" disabled={!draft.trim()} data-testid="ask-submit">
+            <Icon name="send" size={18} strokeWidth={2} />
+          </button>
+        )}
+      </div>
+    </form>
+  );
+};

@@ -71,14 +71,6 @@ dialog.drawer li + li { margin-top: 4px; }
 }
 .echip:hover { box-shadow: 0 0 0 1px var(--ink); }
 .echip .c { color: var(--muted); }
-.card-btn {
-  display: block; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 12px 14px;
-  cursor: pointer; line-height: 1.4; color: var(--ink); text-decoration: none;
-  transition: transform 140ms ease, border-color 140ms ease, background-color 140ms ease;
-}
-.card-btn:hover { border-color: var(--ink); transform: translateY(-2px); }
-.card-btn:active { transform: translateY(0); }
-.card-btn small { display: block; color: var(--muted); margin-top: 4px; font-size: 0.8125rem; }
 .seg { display: inline-flex; background: var(--paper); border-radius: 8px; padding: 3px; gap: 2px; box-shadow: inset 0 0 0 1px var(--rule); }
 .seg button, .seg label { padding: 4px 12px; border-radius: 6px; cursor: pointer; border: 0; background: none; color: var(--muted); font-size: 0.9375rem; }
 .seg [aria-pressed="true"], .seg [aria-checked="true"], .seg label:has(input:checked) { background: var(--surface); box-shadow: 0 0 0 1px var(--rule); color: var(--ink); font-weight: 700; }

@@ -215,8 +215,6 @@ interface ExplorerState {
 
   // Modals / tools
   searchModalOpen: boolean;
-  askDrawerOpen: boolean;
-  activeConversationId: string | null;
   pathFinderOpen: boolean;
   compareModalOpen: boolean;
   caveatsModalOpen: boolean;
@@ -281,9 +279,6 @@ interface ExplorerState {
   restorePriorGraphScope: () => void;
   clearExtraSubgraph: () => void;
   setSearchModalOpen: (open: boolean) => void;
-  setAskDrawerOpen: (open: boolean) => void;
-  toggleAskDrawer: () => void;
-  setActiveConversationId: (id: string | null) => void;
   setPathFinderOpen: (open: boolean) => void;
   setCompareModalOpen: (
     open: boolean,
@@ -338,8 +333,6 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   focusedCenterId: null,
 
   searchModalOpen: false,
-  askDrawerOpen: false,
-  activeConversationId: null,
   pathFinderOpen: false,
   compareModalOpen: false,
   caveatsModalOpen: false,
@@ -901,9 +894,6 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
     }),
 
   setSearchModalOpen: (searchModalOpen) => set({ searchModalOpen }),
-  setAskDrawerOpen: (askDrawerOpen) => set({ askDrawerOpen }),
-  toggleAskDrawer: () => set((state) => ({ askDrawerOpen: !state.askDrawerOpen })),
-  setActiveConversationId: (activeConversationId) => set({ activeConversationId }),
   setPathFinderOpen: (pathFinderOpen) => set({ pathFinderOpen }),
   setCompareModalOpen: (compareModalOpen, leftId, rightId) =>
     set((state) => ({

@@ -296,7 +296,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     const tabs = page.getByRole("navigation", { name: "Main" }).first().getByRole("link");
     await expect(tabs).toHaveText(["Ask", "Explore", "Trends", "Topics", "Organizations", "Communities", "Network"]);
     await expect(page.getByTestId("nav-ask")).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("open-ask-drawer")).toHaveCount(0);
+    await expect(page.getByTestId("open-ask-dock")).toHaveCount(0);
     await page.getByTestId("brand-home").focus();
     await page.keyboard.press("/");
     await expect(page.getByTestId("ask-input")).toBeFocused();
@@ -306,10 +306,10 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByTestId("nav-explore")).toHaveAttribute("aria-current", "page");
     await page.getByTestId("brand-home").focus();
     await page.keyboard.press("/");
-    await expect(page.getByTestId("ask-drawer-input")).toBeFocused();
+    await expect(page.getByTestId("ask-dock").getByTestId("ask-input")).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("ask-drawer")).toHaveCount(0);
-    await expect(page.getByTestId("open-ask-drawer")).toBeVisible();
+    await expect(page.getByTestId("ask-dock")).toHaveCount(0);
+    await expect(page.getByTestId("open-ask-dock")).toBeFocused();
 
     await page.getByTestId("header-overflow-btn").click();
     await expect(page.getByTestId("header-overflow-menu").getByRole("menuitem")).toHaveText(["About", "v4 release analysis"]);
@@ -324,23 +324,28 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByRole("menuitem")).toHaveText(["Organizations", "Communities", "Network", "v4 release analysis", "About"]);
   });
 
-  test("Ask drawer (cached walk-in-graph) & full Ask view", async ({ page }) => {
+  test("Docked conversation (cached answer): show on canvas, walk in graph, full Ask view", async ({ page }) => {
     await page.goto("/explore");
     await expect(page.getByTestId("sigma-canvas-container")).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId("open-ask-drawer").click();
-    await expect(page.getByTestId("ask-drawer")).toBeVisible();
+    await page.getByTestId("open-ask-dock").click();
+    const dock = page.getByTestId("ask-dock");
+    await expect(dock).toBeVisible();
 
-    // Run recorded starter in drawer and project walk into graph canvas
-    await page.getByTestId("ask-drawer-starter").filter({ hasText: /Tsinghua/i }).first().click();
-    await expect(page.getByTestId("ask-drawer-turn").first()).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByTestId("show-walk-in-graph").first()).toBeVisible({ timeout: 25_000 });
-    await page.getByTestId("show-walk-in-graph").first().click();
-    await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
-    await page.getByTestId("ask-drawer-open-full").click();
+    // Run a recorded starter in the dock, then open its walk on the canvas
+    await dock.locator("[data-starter]").filter({ hasText: /Tsinghua/i }).first().click();
+    await expect(dock.getByTestId("ask-turn").first()).toBeVisible({ timeout: 25_000 });
+    await expect(dock.getByTestId("faithfulness-badge")).toBeVisible({ timeout: 30_000 });
+    await dock.getByTestId("show-on-canvas").first().click();
     await expect(page).toHaveURL(/\/\?thread=.+/);
+    await expect(page.getByTestId("ask-subgraph")).toBeVisible();
+    await expect(page.getByTestId("ask-turn")).toHaveCount(1);
+    await page.getByTestId("evidence-show-walk-in-graph").click();
+    await expect(page).toHaveURL("/explore");
+    await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
 
-    // Full Ask view recorded flow
-    await open(page, "/", '[data-testid="demo-btn-demo-01-worked-example"]');
+    // Full Ask view recorded flow, in a new thread
+    await open(page, "/", '[data-testid="ask-new-thread"]');
+    await page.getByTestId("ask-new-thread").click();
     await page.getByTestId("demo-btn-demo-01-worked-example").click();
     await expect(page.getByTestId("ask-answer-text")).not.toBeEmpty({ timeout: 30_000 });
     await expect(page.getByTestId("faithfulness-badge")).toHaveAttribute("data-passed", "true", {

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec, Footnote, GraphModel, StepTable } from "../../lib/askModel";
 import { formatCell, graphModelToCanvasSubgraph } from "../../lib/askModel";
+import type { EvidenceTab } from "../../lib/askSession";
 import { navigate } from "../../lib/router";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import { paperMeta, usePapers } from "../../lib/usePapers";
@@ -9,7 +10,6 @@ import { BarList, Dumbbell, LineChart } from "../charts/charts";
 import { EmptyGraphArt, EvidenceGraph } from "./EvidenceGraph";
 import { EntityDot } from "../ui/primitives";
 
-export type EvidenceTab = "Graph" | "Chart" | "Table" | "Papers";
 const TABS: EvidenceTab[] = ["Graph", "Chart", "Table", "Papers"];
 
 export interface EvidenceData {
@@ -31,9 +31,8 @@ export const EvidencePanel: React.FC<{
   data: EvidenceData | null;
   tab: EvidenceTab;
   onTab: (t: EvidenceTab) => void;
-  flashFootnote: number | null;
-  onShowWalkInGraph?: (model: GraphModel) => void;
-}> = ({ data, tab, onTab, flashFootnote, onShowWalkInGraph }) => {
+  flash: { footnote: number; nonce: number } | null;
+}> = ({ data, tab, onTab, flash }) => {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const counts: Record<EvidenceTab, string> = {
     Graph: data?.graph ? String(data.graph.nodes.length) : "",
@@ -88,12 +87,8 @@ export const EvidencePanel: React.FC<{
               <div className="ev-walk-bar">
                 <button
                   type="button"
-                  className="btn-ghost btn-sm"
+                  className="btn btn-secondary"
                   onClick={() => {
-                    if (onShowWalkInGraph) {
-                      onShowWalkInGraph(data.graph!);
-                      return;
-                    }
                     const sub = graphModelToCanvasSubgraph(data.graph!);
                     useExplorerStore
                       .getState()
@@ -118,7 +113,7 @@ export const EvidencePanel: React.FC<{
         ) : tab === "Table" ? (
           <EvidenceTables tables={data.tables} />
         ) : (
-          <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flashFootnote} />
+          <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flash} />
         )}
       </div>
     </section>
@@ -234,20 +229,20 @@ const EvidenceTables: React.FC<{ tables: StepTable[] }> = ({ tables }) => {
   );
 };
 
-const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]; flash: number | null }> = ({ footnotes, resultPaperIds, flash }) => {
+const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]; flash: { footnote: number; nonce: number } | null }> = ({ footnotes, resultPaperIds, flash }) => {
   const cited = useMemo(() => [...new Set(footnotes.flatMap((f) => f.papers))], [footnotes]);
   const others = useMemo(() => resultPaperIds.filter((id) => !cited.includes(id)), [resultPaperIds, cited]);
   const papers = usePapers([...cited, ...others.slice(0, 12)]);
   const meta = papers.data || {};
   useEffect(() => {
-    if (flash == null) return;
-    const el = document.getElementById(`fn-${flash}`);
+    if (!flash) return;
+    const el = document.getElementById(`fn-${flash.footnote}`);
     if (!el) return;
     el.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     el.classList.remove("flash");
     void el.offsetWidth;
     el.classList.add("flash");
-  }, [flash]);
+  }, [flash?.nonce]);
 
   const paperLine = (id: string) => {
     const p = meta[id];
