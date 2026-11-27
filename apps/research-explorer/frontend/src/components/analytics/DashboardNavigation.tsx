@@ -33,7 +33,8 @@ export const DashboardSection: React.FC<{
       <h2
         id={`heading-${id}`}
         tabIndex={-1}
-        className="text-xl font-semibold tracking-tight"
+        className="text-xl font-bold tracking-tight"
+        style={{ fontFamily: "var(--sans)" }}
       >
         {title}
       </h2>

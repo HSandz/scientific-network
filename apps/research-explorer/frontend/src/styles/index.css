@@ -408,16 +408,21 @@ th {
 
 /* Frozen scientific dashboard: one reading flow, chart-led findings, quiet chrome. */
 .analytics-dashboard { container-type: inline-size; scroll-padding-top: 80px; }
-.analytics-heading { padding: 24px clamp(16px, 3vw, 36px) 20px; display: flex; justify-content: space-between; gap: 24px; }
+.analytics-heading { max-width: 1680px; width: 100%; margin-inline: auto; padding: 24px clamp(16px, 2.5vw, 40px) 20px; display: flex; justify-content: space-between; gap: 24px; }
+.analytics-heading h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -0.02em; }
 .analytics-heading details { max-width: 340px; }
-.analytics-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 10px clamp(12px, 3vw, 36px); background: var(--ground); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.analytics-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 10px max(16px, calc((100% - 1680px) / 2 + clamp(16px, 2.5vw, 40px))); background: var(--ground); border-bottom: 1px solid var(--border); overflow-x: auto; }
 .analytics-nav button { flex-shrink: 0; font-size: 12px; min-height: 38px; }
 .analytics-nav button[aria-pressed="true"] { background: var(--surface); color: var(--text); border-color: var(--control); }
-.analytics-section { padding: 28px clamp(16px, 3vw, 36px) 12px; scroll-margin-top: 0px; }
+.analytics-section { max-width: 1680px; width: 100%; margin-inline: auto; padding: 28px clamp(16px, 2.5vw, 40px) 12px; scroll-margin-top: 0px; }
 .analytics-section:last-child { padding-bottom: 48px; }
 .analytics-section-heading { margin-bottom: 18px; }
+.analytics-section-heading h2 { font-family: var(--sans); letter-spacing: -0.015em; }
 .analytics-section-heading h2:focus { outline: none; }
 .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; align-items: start; }
+@media (min-width: 1600px) {
+  .analytics-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .analytics-panel { overflow: hidden; }
 .analytics-panel > p { font-size: 13px; line-height: 1.6; }
 .analytics-chart { min-width: 0; margin-top: 14px; }

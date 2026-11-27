@@ -186,7 +186,7 @@
 
 .main-content { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: none; }
 .main-content--bleed { overflow: hidden; display: flex; flex-direction: column; }
-.view { padding: 16px clamp(16px, 3vw, 40px) 64px; max-width: 1280px; width: 100%; }
+.view { padding: 20px clamp(16px, 2.5vw, 40px) 64px; max-width: 1680px; margin-inline: auto; width: 100%; }
 
 /* ---------- Ask Drawer ---------- */
 .ask-drawer {

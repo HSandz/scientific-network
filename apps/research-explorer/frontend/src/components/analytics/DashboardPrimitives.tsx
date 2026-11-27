@@ -44,7 +44,7 @@ export const Panel: React.FC<{ title: string; children: React.ReactNode }> = ({
   children,
 }) => (
   <section className="ledger-panel p-4 sm:p-5 min-w-0 analytics-panel">
-    <h3 className="text-base font-semibold mb-3">{title}</h3>
+    <h3 className="text-base font-bold mb-3" style={{ fontFamily: "var(--sans)" }}>{title}</h3>
     {children}
   </section>
 );

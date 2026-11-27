@@ -88,15 +88,54 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
         {d.ai_assessment_disclosure}
       </p>
 
-      <Section id="sources" title="Sources">
-        <p className="prose">
-          The collection is 13,617 main-track papers from AAAI and IJCAI, 2021 to 2025. Paper lists come from the official proceedings pages. Authors, affiliations and citations come from OpenAlex; organization records from ROR and Wikidata; some
-          descriptions from English Wikipedia. Methods, tasks and datasets were extracted from paper text by a language model. Other conferences and other years are not covered.
-        </p>
-        <p className="prose">Coverage is incomplete: not every authorship has an affiliation, and topic labels are often wrong. The measured figures are under the quality of the frozen release, below.</p>
-      </Section>
+      <div className="about-grid">
+        <div className="about-col">
+          <Section id="sources" title="Sources">
+            <p className="prose">
+              The collection covers 13,617 main-track papers from AAAI and IJCAI (2021–2025). Paper lists come from the official proceedings pages. Authors, affiliations and citations come from OpenAlex; organization records from ROR and Wikidata; some descriptions from English Wikipedia. Methods, tasks and datasets were extracted from paper text by a language model. Other conferences and years are excluded.
+            </p>
+            <p className="prose">Coverage is incomplete: not every authorship has an affiliation, and topic labels are noisy. Measured figures appear under the frozen release quality section.</p>
+          </Section>
 
-      <Section id="versions" title="Versions" hint="Quote these to reproduce a figure." testId="about-versions">
+          {reports.attempted && (
+            <Section id="summaries" title="AI-generated community summaries">
+              <p className="prose">
+                The language model generated summaries for {count((reports.succeeded_first_try || 0) + (reports.succeeded_retry || 0))} of {count(reports.attempted)} communities. {count(reports.dropped)} were withheld because they contained numbers absent from the input. Community summaries are AI-generated from graph data and may contain errors.
+              </p>
+            </Section>
+          )}
+
+          <Section id="licences" title="Licences">
+            <ul className="plain-list licences">
+              <li>
+                <span>Code</span>
+                <span>MIT</span>
+              </li>
+              <li>
+                <span>Data produced by this project, including AI-generated text</span>
+                <span>CC BY 4.0</span>
+              </li>
+              <li>
+                <span>OpenAlex, ROR and Wikidata records</span>
+                <span>CC0 1.0</span>
+              </li>
+              <li>
+                <span>Wikipedia excerpts, with attribution and share-alike</span>
+                <span>CC BY-SA 4.0</span>
+              </li>
+            </ul>
+            <p className="note">
+              Conference proceedings supply bibliographic facts and links; no PDFs are redistributed. Full terms are in{" "}
+              <a className="textlink" href="https://github.com/HSandz/scientific-network/blob/main/LICENSE-DATA.md" target="_blank" rel="noreferrer">
+                the data licence file
+              </a>
+              .
+            </p>
+          </Section>
+        </div>
+
+        <div className="about-col">
+          <Section id="versions" title="Versions" hint="Quote these identifiers to reproduce any reported figure." testId="about-versions">
         <dl className="kv">
           <dt>Graph used here</dt>
           <dd className="hash">{v.v5_enriched}</dd>
@@ -229,42 +268,8 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
         </Section>
       )}
 
-      {reports.attempted && (
-        <Section id="summaries" title="AI-written community summaries">
-          <p className="prose">
-            The language model wrote summaries for {count((reports.succeeded_first_try || 0) + (reports.succeeded_retry || 0))} of {count(reports.attempted)} communities. {count(reports.dropped)} were dropped because they contained numbers that were not in the
-            input. The summaries are AI-generated from graph data and can still be wrong.
-          </p>
-        </Section>
-      )}
-
-      <Section id="licences" title="Licences">
-        <ul className="plain-list licences">
-          <li>
-            <span>Code</span>
-            <span>MIT</span>
-          </li>
-          <li>
-            <span>Data produced by this project, including AI-generated text</span>
-            <span>CC BY 4.0</span>
-          </li>
-          <li>
-            <span>OpenAlex, ROR and Wikidata records</span>
-            <span>CC0 1.0</span>
-          </li>
-          <li>
-            <span>Wikipedia excerpts, with attribution and share-alike</span>
-            <span>CC BY-SA 4.0</span>
-          </li>
-        </ul>
-        <p className="note">
-          Conference proceedings supply bibliographic facts and links; no PDFs are redistributed. Full terms are in{" "}
-          <a className="textlink" href="https://github.com/HSandz/scientific-network/blob/main/LICENSE-DATA.md" target="_blank" rel="noreferrer">
-            the data licence file
-          </a>
-          .
-        </p>
-      </Section>
+        </div>
+      </div>
     </>
   );
 };

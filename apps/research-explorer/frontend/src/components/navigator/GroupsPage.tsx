@@ -320,9 +320,9 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
 
   return (
     <div data-testid="page-groups">
-      <PageHead title="Groups" sub="Which organizations work on what, and with whom" />
+      <PageHead title="Organizations" sub="Specialisations, partner institutions, and shared papers across the corpus" />
       <div className="controls">
-        <div className="seg" role="group" aria-label="View">
+        <div className="seg groups-matrix-toggle" role="group" aria-label="View">
           <button type="button" aria-pressed={view === "directory"} onClick={() => setView("directory")}>
             Organizations
           </button>
@@ -378,7 +378,7 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
       {list.isError && <ErrorLine error={list.error} onRetry={() => list.refetch()} />}
 
       {view === "directory" ? (
-        <div className={`groups-layout ${selectedGroupId ? "has-selection" : ""}`}>
+        <div className={`groups-layout groups-layout--three ${selectedGroupId ? "has-selection" : ""}`}>
           <aside className="groups-list">
             <Directory data={g} activeId={activeId} onSelect={pick} shown={limit} onMore={() => setLimit((n) => n + PAGE)} />
           </aside>
@@ -391,6 +391,11 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
             {detail.data && activeId && <Profile key={activeId} id={activeId} d={detail.data} onSelectGroup={pick} onOpenNode360={onOpenNode360} onShowInGraph={onShowInGraph} />}
             {g && !activeId && <p className="note">No organization matches these filters.</p>}
           </div>
+          {g && (
+            <aside className="groups-matrix-pane" aria-label="Subject specialisation matrix" data-testid="groups-matrix-pane">
+              <GroupMatrix data={g} onSelectGroup={pick} />
+            </aside>
+          )}
         </div>
       ) : (
         g && <GroupMatrix data={g} onSelectGroup={pick} />

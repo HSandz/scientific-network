@@ -82,13 +82,12 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
   return (
     <div data-testid="page-network-science">
       <PageHead
-        title="Is it a small world?"
-        sub="How researchers, organizations and papers are connected"
+        title="Network structure and centrality"
+        sub="Small-world benchmarks, degree distributions, path lengths, and PageRank rankings"
         lede={
           n1 ? (
             <span data-testid="network-verdict">
-              {n1.decision?.small_world_holds ? "Yes. " : "Not quite. "}
-              Researchers form tight circles of co-authors, yet two researchers in the main network are on average only {num(n1.real?.L, 1)} steps apart.
+              Co-authorship satisfies the pre-specified small-world criterion (σ = {num(n1.baselines?.degree_preserving_rewiring?.sigma_from_means)} vs rewired baseline; C = {small(n1.real?.clustering?.average_local)}, L = {num(n1.real?.L, 2)} steps).
             </span>
           ) : undefined
         }
@@ -111,26 +110,22 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
             </MethodDrawer>
           </div>
 
-          <Section id="evidence" title={`${NETS[net].name}: ${holds ? "a small world" : "not a small world"}`} hint={`A network of ${NETS[net].what}.`}>
+          <Section id="evidence" title={`${NETS[net].name}: small-world metrics (C, L, σ)`} hint={`Observed subgraph of ${NETS[net].what}.`}>
             <div className="table-scroll">
               <table className="data evidence-table">
                 <thead>
                   <tr>
-                    <th>Measure</th>
-                    <th className="num">This network</th>
-                    <th className="num">Shuffled, same links per node</th>
-                    <th className="num">Random, same size</th>
+                    <th>Metric</th>
+                    <th className="num">Observed network</th>
+                    <th className="num">Degree-preserving rewired</th>
+                    <th className="num">Erdős–Rényi G(n, m)</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <th scope="row">
-                      How often two neighbours are also linked
-                      <InfoPopover label="Clustering C">
-                        <p>
-                          <b>Clustering coefficient C</b>: for each node, the share of pairs of its neighbours that are linked to each other, averaged over nodes. Between 0 and 1.
-                        </p>
-                      </InfoPopover>
+                      <strong>Clustering coefficient C</strong>
+                      <span className="cell-sub">Mean local fraction of connected neighbor pairs (0 to 1)</span>
                     </th>
                     <td className="num big">{small(cur.real?.clustering?.average_local)}</td>
                     <td className="num">{small(rw?.C_rand_mean)}</td>
@@ -138,12 +133,8 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
                   </tr>
                   <tr>
                     <th scope="row">
-                      Average steps between two nodes
-                      <InfoPopover label="Path length L">
-                        <p>
-                          <b>Average shortest path length L</b>: the fewest links needed to get from one node to another, averaged over all connected pairs.
-                        </p>
-                      </InfoPopover>
+                      <strong>Average shortest path length L</strong>
+                      <span className="cell-sub">Mean geodesic distance across connected pairs</span>
                     </th>
                     <td className="num big">{num(cur.real?.L, 2)}</td>
                     <td className="num">{num(rw?.L_rand_mean, 2)}</td>
@@ -151,14 +142,10 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
                   </tr>
                   <tr>
                     <th scope="row">
-                      Small-world score against each baseline
-                      <InfoPopover label="Small-world score σ">
-                        <p>
-                          <b>σ = (C ÷ C of the random network) ÷ (L ÷ L of the random network)</b>. Above 1 means more clustered than random for its path length.
-                        </p>
-                      </InfoPopover>
+                      <strong>Small-world coefficient σ</strong>
+                      <span className="cell-sub">(C / C_rand) / (L / L_rand); holds when σ &gt; 1 and L / L_rand ≤ 2</span>
                     </th>
-                    <td className="num">–</td>
+                    <td className="num">{holds ? "Holds" : "Does not hold"}</td>
                     <td className="num big">{num(rw?.sigma_from_means)}</td>
                     <td className="num big">{num(er?.sigma_from_means)}</td>
                   </tr>
@@ -166,48 +153,48 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
               </table>
             </div>
             <p className="note">
-              The main connected part holds {num(cur.lcc_nodes)} of {num(cur.full_nodes)} {NETS[net].noun} ({num((cur.lcc_share_of_nodes || 0) * 100)}%). Paths are{" "}
-              {num(rw?.L_over_L_rand, 1)} times as long as in the shuffled network, within the limit of 2. The longest shortest path is {num(cur.real?.diameter)} steps.
+              Largest connected component (LCC): {num(cur.lcc_nodes)} of {num(cur.full_nodes)} {NETS[net].noun} ({num((cur.lcc_share_of_nodes || 0) * 100)}%). L / L_rand ={" "}
+              {num(rw?.L_over_L_rand, 1)} against the rewired baseline (threshold ≤ 2.0); network diameter = {num(cur.real?.diameter)} hops.
             </p>
           </Section>
 
           <div className="two-lists">
-            <Section id="paths" title="Steps between pairs">
+            <Section id="paths" title="Shortest-path distance distribution">
               <PathHistogram histogram={cur.real?.histogram || {}} mean={cur.real?.L} />
             </Section>
-            <Section id="degree" title="Links per node">
+            <Section id="degree" title="Degree distribution">
               {tails[net]?.degree_counts ? (
                 <>
                   <DegreePlot counts={tails[net].degree_counts!} noun={NETS[net].noun} />
                   <p className="note">
                     {tails[net].power_law_claim_allowed
-                      ? "A power law fits the tail under the declared test."
-                      : "A few nodes have far more links than most. The declared test does not support calling this a power law."}
+                      ? "Power-law tail supported under the declared statistical test."
+                      : "Heavy-tailed degree distribution; declared test does not establish a power law."}
                   </p>
                 </>
               ) : (
-                <p className="note">The degree distribution was not computed for this network.</p>
+                <p className="note">Degree distribution not computed for this network.</p>
               )}
             </Section>
           </div>
 
           {rows.length > 0 && (
-            <Section id="evolution" title="How it changed" hint="Each year includes all papers up to and including that year.">
+            <Section id="evolution" title="Cumulative yearly evolution (L and C)" hint="Cumulative subgraph metrics through each publication year.">
               <div className="two-lists">
                 <div>
-                  <h3>Average steps between two nodes</h3>
-                  <LineChart label="Path length by year" unit="plain" years={rows.map((r) => String(r.year))} series={[{ name: "Average steps", values: rows.map((r) => r.L) }]} height={230} />
+                  <h3>Average shortest path length L</h3>
+                  <LineChart label="Path length by year" unit="plain" years={rows.map((r) => String(r.year))} series={[{ name: "L", values: rows.map((r) => r.L) }]} height={230} />
                 </div>
                 <div>
-                  <h3>How often two neighbours are linked</h3>
-                  <LineChart label="Clustering by year" unit="plain" years={rows.map((r) => String(r.year))} series={[{ name: "Clustering", values: rows.map((r) => r.C) }]} height={230} />
+                  <h3>Clustering coefficient C</h3>
+                  <LineChart label="Clustering by year" unit="plain" years={rows.map((r) => String(r.year))} series={[{ name: "C", values: rows.map((r) => r.C) }]} height={230} />
                 </div>
               </div>
-              {net === "N1" && <p className="note">In 2021 the main connected part was still small, so its path length is not comparable with later years.</p>}
+              {net === "N1" && <p className="note">In 2021 the main connected component was small, so its L is not directly comparable with later years.</p>}
             </Section>
           )}
 
-          <Section id="central" title="Who is central" hint="Ranked by PageRank. The score is the node's value as a multiple of the average node's.">
+          <Section id="central" title="PageRank centrality and Spearman rank correlation (ρ)" hint="Ranked by PageRank (normalized relative to mean node score).">
             <div className="controls">
               <div className="seg seg-wrap" role="group" aria-label="Ranking network">
                 {(Object.keys(NETS) as Net[]).map((k) => (
@@ -260,14 +247,14 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
             </div>
             {rankBlock.comparison_with_pagerank && (
               <details className="map-all">
-                <summary>Do other measures of importance agree?</summary>
+                <summary>Rank correlation with PageRank (Spearman ρ)</summary>
                 <div className="table-scroll">
                   <table className="data">
                     <thead>
                       <tr>
-                        <th>Measure compared with PageRank</th>
-                        <th className="num">Rank agreement (Spearman, 1 is identical)</th>
-                        <th className="num">Shared among the top 20</th>
+                        <th>Centrality measure</th>
+                        <th className="num">Spearman ρ vs PageRank</th>
+                        <th className="num">Top-20 overlap</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -286,9 +273,9 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
           </Section>
 
           <p className="note">
-            The communities inside these networks are on the{" "}
+            Detected network communities are available in{" "}
             <a className="textlink" href={pathFor("communities")} onClick={(e) => linkClick(e, pathFor("communities"))}>
-              Map
+              Communities
             </a>
             .
           </p>
