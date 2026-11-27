@@ -158,8 +158,12 @@ export const ExplorePage: React.FC = () => {
     let rawNodes: GraphNode[] = [];
     let rawEdges: GraphEdge[] = [];
 
-    if (graphViewScope.kind === "ego" || graphViewScope.kind === "path") {
-      // In isolated Ego or dedicated Path view, display only the bounded neighborhood or path steps
+    if (
+      graphViewScope.kind === "ego" ||
+      graphViewScope.kind === "path" ||
+      graphViewScope.kind === "walk"
+    ) {
+      // In isolated Ego, Path, or Walk view, display only the bounded neighborhood or path steps
       rawNodes = extraNodes;
       rawEdges = extraEdges;
     } else {

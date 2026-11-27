@@ -270,6 +270,12 @@ interface ExplorerState {
     path: PathResponse,
     cameraState?: { x: number; y: number; ratio: number } | null,
   ) => void;
+  enterWalkView: (
+    title: string,
+    nodes: GraphNode[],
+    edges: GraphEdge[],
+    centerId?: string | null,
+  ) => void;
   restorePriorGraphScope: () => void;
   clearExtraSubgraph: () => void;
   setSearchModalOpen: (open: boolean) => void;
@@ -793,6 +799,50 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
         extraEdges: pathRes.edges,
         focusedCenterId: pathRes.source_id,
         selectedNodeId: pathRes.source_id,
+        rightSidebarOpen: true,
+        workspaceTab: "graph",
+        expansionError: null,
+      };
+    }),
+
+  enterWalkView: (title, nodes, edges, centerId = null) =>
+    set((state) => {
+      const prior = {
+        filters: state.filters,
+        viewMode: state.viewMode,
+        selectedNodeId: state.selectedNodeId,
+        cameraState: state.cameraState,
+        extraNodes: state.extraNodes,
+        extraEdges: state.extraEdges,
+        graphViewScope: {
+          kind: state.graphViewScope.kind,
+          title: state.graphViewScope.title,
+          description: state.graphViewScope.description,
+          centerId: state.graphViewScope.centerId,
+        },
+      };
+      const needsEnriched =
+        state.supportsEnriched &&
+        nodes.some((n) =>
+          ["Method", "Task", "Dataset"].includes(n.label),
+        );
+      const focusId = centerId ?? nodes[0]?.id ?? null;
+      return {
+        graphVersionMode: needsEnriched ? "enriched" : state.graphVersionMode,
+        graphViewScope: {
+          kind: "walk",
+          title: `Walk: ${title}`,
+          description: `Evidence walk (${nodes.length} nodes, ${edges.length} links)`,
+          centerId: focusId,
+          priorState:
+            state.graphViewScope.kind === "walk"
+              ? state.graphViewScope.priorState
+              : prior,
+        },
+        extraNodes: nodes,
+        extraEdges: edges,
+        focusedCenterId: focusId,
+        selectedNodeId: focusId,
         rightSidebarOpen: true,
         workspaceTab: "graph",
         expansionError: null,

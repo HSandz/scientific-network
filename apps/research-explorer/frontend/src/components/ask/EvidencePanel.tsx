@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec, Footnote, GraphModel, StepTable } from "../../lib/askModel";
-import { formatCell } from "../../lib/askModel";
+import { formatCell, graphModelToCanvasSubgraph } from "../../lib/askModel";
+import { navigate } from "../../lib/router";
+import { useExplorerStore } from "../../stores/useExplorerStore";
 import { paperMeta, usePapers } from "../../lib/usePapers";
 import { readPalette } from "../../lib/thermal";
 import { BarList, Dumbbell, LineChart } from "../charts/charts";
@@ -30,7 +32,8 @@ export const EvidencePanel: React.FC<{
   tab: EvidenceTab;
   onTab: (t: EvidenceTab) => void;
   flashFootnote: number | null;
-}> = ({ data, tab, onTab, flashFootnote }) => {
+  onShowWalkInGraph?: (model: GraphModel) => void;
+}> = ({ data, tab, onTab, flashFootnote, onShowWalkInGraph }) => {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const counts: Record<EvidenceTab, string> = {
     Graph: data?.graph ? String(data.graph.nodes.length) : "",
@@ -81,7 +84,29 @@ export const EvidencePanel: React.FC<{
           </div>
         ) : tab === "Graph" ? (
           data.graph ? (
-            <EvidenceGraph model={data.graph} revealed={data.revealed} done={data.done} />
+            <>
+              <div className="ev-walk-bar">
+                <button
+                  type="button"
+                  className="btn-ghost btn-sm"
+                  onClick={() => {
+                    if (onShowWalkInGraph) {
+                      onShowWalkInGraph(data.graph!);
+                      return;
+                    }
+                    const sub = graphModelToCanvasSubgraph(data.graph!);
+                    useExplorerStore
+                      .getState()
+                      .enterWalkView(sub.title, sub.nodes, sub.edges, sub.centerId);
+                    navigate("/");
+                  }}
+                  data-testid="evidence-show-walk-in-graph"
+                >
+                  Show this walk in the graph
+                </button>
+              </div>
+              <EvidenceGraph model={data.graph} revealed={data.revealed} done={data.done} />
+            </>
           ) : (
             <div className="ev-empty">
               <EmptyGraphArt />

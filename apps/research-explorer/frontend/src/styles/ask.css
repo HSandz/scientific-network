@@ -89,7 +89,7 @@
 .ev-node { transition: opacity .45s ease-out; cursor: default; outline: none; }
 .ev-node[role="link"] { cursor: pointer; }
 .ev-node:focus-visible circle { stroke: var(--focus); stroke-width: 3; }
-.node-label { font-family: var(--sans); font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.node-label { font-family: var(--sans); font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-linejoin: round; }
 .node-label.strong { font-weight: 700; font-size: 14px; }
 .graph-tip { position: absolute; left: 8px; bottom: 8px; background: var(--ink); color: var(--paper); padding: 6px 10px; border-radius: 6px; font-size: 0.8125rem; pointer-events: none; }
 .g-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
@@ -138,3 +138,5 @@
   .answer { font-size: 1.0625rem; }
   .adv-menu { width: min(300px, calc(100vw - 32px)); }
 }
+
+.ev-walk-bar { display: flex; justify-content: flex-end; margin-bottom: 10px; }

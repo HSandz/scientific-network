@@ -57,7 +57,7 @@ export type LayoutMode = "seeded" | "circular" | "concentric";
 
 export type EdgeFilterMode = "all" | "strong" | "connected";
 
-export type GraphViewScopeKind = "overview" | "ego" | "path";
+export type GraphViewScopeKind = "overview" | "ego" | "path" | "walk";
 
 export interface GraphViewScope {
   kind: GraphViewScopeKind;

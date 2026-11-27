@@ -5,6 +5,17 @@
  * values are formatted for reading and every identifier is replaced by its name.
  */
 import { displayName, kindFromId, orgName, plural, shortOrg, subjectName } from "./names";
+import type {
+  AskCitationsEvent,
+  AskResult,
+} from "../types/navigator";
+import type {
+  GraphEdge,
+  GraphNode,
+  NodeLabel,
+} from "../types/explorer";
+
+export type AskGraphMode = "auto" | "local" | "global";
 
 export type Row = Record<string, unknown>;
 
@@ -676,9 +687,10 @@ export function buildGraph(
     const nRows = neighborRows(nb[0], idx);
     const supportOf = new Map(nRows.map((r) => [str(r._id), num(r.support_count) || 1]));
     const restRows = nRows.filter((r) => !growIds.has(str(r._id))).slice(0, 20);
-    const center: GNode = { id: centerId, name: nameOf(idx, centerId, "Start"), short: "", label: idx.get(centerId)?.label || "Organization", x: 34, y: H / 2, r: 14, reveal: 0, showLabel: true, strong: true };
-    center.short = short(center.name, center.label, 40);
-    center.labelPos = { dx: -center.r, dy: -center.r - 10, anchor: "start" };
+    const center: GNode = { id: centerId, name: nameOf(idx, centerId, "Start"), short: "", label: idx.get(centerId)?.label || "Organization", x: 140, y: H / 2, r: 14, reveal: 0, showLabel: true, strong: true };
+    center.short = short(center.name, center.label, 34);
+    const centerLines = wrap2(center.short, 16);
+    center.labelPos = { dx: -(center.r + 10), dy: centerLines.length > 1 ? -4 : 4, anchor: "end", lines: centerLines };
     const nodes: GNode[] = [center];
     const edges: GEdge[] = [];
     const maxDelta = Math.max(...growRows.map((r) => num(r.share_delta) || 0), 0.0001);
@@ -689,9 +701,9 @@ export function buildGraph(
       const n: GNode = {
         id,
         name,
-        short: short(name, "Organization", 46),
+        short: short(name, "Organization", 40),
         label: "Organization",
-        x: 432,
+        x: 452,
         y: growRows.length > 1 ? 28 + (i * (H - 56)) / (growRows.length - 1) : H / 2,
         r: 5 + 5 * Math.sqrt(d / maxDelta),
         reveal: 1,
@@ -709,7 +721,7 @@ export function buildGraph(
         name: str(r._name),
         short: short(str(r._name), "Organization"),
         label: "Organization",
-        x: 74 + (i % 3) * 16 + ((i * 37) % 9),
+        x: 215 + (i % 3) * 16 + ((i * 37) % 9),
         y: 30 + (i * (H - 60)) / Math.max(1, restRows.length - 1),
         r: 3.5,
         reveal: 1,
@@ -761,26 +773,31 @@ export function buildGraph(
     const cols = [...groups.entries()].slice(0, 2).map(([lab, rows]) => [lab, rows.slice(0, MAX_SIDE)] as const);
     const W = 600;
     const maxLen = Math.max(...cols.map(([, r]) => r.length));
-    const H = Math.max(360, maxLen * 27 + 40);
-    const centerLabel = idx.get(centerId)?.label || kindFromId(centerId) || "Method";
     const two = cols.length === 2;
-    const center: GNode = { id: centerId, name: nameOf(idx, centerId, "Subject"), short: "", label: centerLabel, x: two ? W / 2 : 120, y: H / 2, r: 13, reveal: 0, showLabel: true, strong: true };
-    center.short = short(center.name, centerLabel, 28);
-    center.labelPos = { dx: 0, dy: center.r + 19, anchor: "middle" };
+    const H = Math.max(360, maxLen * 27 + (two ? 84 : 40));
+    const centerLabel = idx.get(centerId)?.label || kindFromId(centerId) || "Method";
+    const center: GNode = { id: centerId, name: nameOf(idx, centerId, "Subject"), short: "", label: centerLabel, x: two ? W / 2 : 155, y: H / 2, r: 13, reveal: 0, showLabel: true, strong: true };
+    center.short = short(center.name, centerLabel, two ? 26 : 30);
+    center.labelPos = two
+      ? { dx: 0, dy: -(center.r + 12), anchor: "middle" }
+      : { dx: -(center.r + 10), dy: 4, anchor: "end", lines: wrap2(center.short, 18) };
     const nodes: GNode[] = [center];
     const edges: GEdge[] = [];
     const maxW = Math.max(1, ...cols.flatMap(([, r]) => r.map((x) => num(x.support_count) || 1)));
     const stepOrder = nb.map((s) => s.step);
     cols.forEach(([lab, rows], k) => {
-      const x = two ? (k ? 392 : 208) : 330;
+      const x = two ? (k ? 402 : 198) : 340;
+      const half = Math.ceil(rows.length / 2);
       rows.forEach((r, i) => {
+        const rawY = H / 2 + (i - (rows.length - 1) / 2) * 27;
+        const y = two ? rawY + (i < half ? -24 : 24) : rawY;
         const n: GNode = {
           id: str(r._id),
           name: str(r._name),
           short: short(str(r._name), lab, 30),
           label: lab,
           x,
-          y: H / 2 + (i - (rows.length - 1) / 2) * 27,
+          y,
           r: 4.5 + 2.5 * Math.sqrt((num(r.support_count) || 1) / maxW),
           reveal: Math.max(1, stepOrder.indexOf(num(r._step) || nb[0].step) + 1),
           showLabel: true,
@@ -810,9 +827,10 @@ export function buildGraph(
     const rows = rankStep.rows.slice(0, 15);
     const H = Math.max(360, rows.length * 30 + 40);
     const sid = str(rankStep.args?.scope);
-    const center: GNode = { id: sid, name: nameOf(idx, sid, "Subject"), short: "", label: idx.get(sid)?.label || kindFromId(sid) || "Topic", x: 90, y: H / 2, r: 13, reveal: 0, showLabel: true, strong: true };
-    center.short = short(center.name, center.label, 22);
-    center.labelPos = { dx: 0, dy: center.r + 19, anchor: "middle" };
+    const center: GNode = { id: sid, name: nameOf(idx, sid, "Subject"), short: "", label: idx.get(sid)?.label || kindFromId(sid) || "Topic", x: 155, y: H / 2, r: 13, reveal: 0, showLabel: true, strong: true };
+    center.short = short(center.name, center.label, 30);
+    const centerLines = wrap2(center.short, 18);
+    center.labelPos = { dx: -(center.r + 10), dy: centerLines.length > 1 ? -4 : 4, anchor: "end", lines: centerLines };
     const nodes: GNode[] = [center];
     const edges: GEdge[] = [];
     const max = Math.max(...rows.map((r) => num(r.lift) || num(r.score) || 0), 0.0001);
@@ -822,9 +840,9 @@ export function buildGraph(
       const n: GNode = {
         id: str(r.id),
         name,
-        short: short(name, "Organization", 42),
+        short: short(name, "Organization", 40),
         label: str(r.label) || "Organization",
-        x: 300,
+        x: 335,
         y: H / 2 + (i - (rows.length - 1) / 2) * 30,
         r: 4 + 6 * Math.sqrt(v / max),
         reveal: 1,
@@ -886,14 +904,15 @@ export function buildGraph(
     const cols = [0, 1, 2].map((h) => all.filter((n) => layer(n) === h));
     const W = 600;
     const H = Math.max(320, Math.max(...cols.map((c) => c.length)) * 28 + 40);
-    const xs = [70, 300, 470];
+    const xs = [150, 325, 480];
     const nodes: GNode[] = [];
     cols.forEach((col, h) =>
       col.forEach((n, i) => {
         const lab = n.label || kindFromId(n.id) || "Entity";
         const name = displayName(n.name || nameOf(idx, n.id, "Unnamed"), lab);
         const g: GNode = { id: n.id, name, short: short(name, lab, h === 2 ? 26 : 30), label: lab, x: xs[h], y: H / 2 + (i - (col.length - 1) / 2) * 28, r: h === 0 ? 11 : 5.5, reveal: h === 0 ? 0 : 1, showLabel: true, strong: h === 0 };
-        g.labelPos = h === 0 ? { dx: 0, dy: g.r + 18, anchor: "middle" } : { dx: g.r + 7, dy: 4.5, anchor: "start" };
+        const centerLines = h === 0 ? wrap2(g.short, 18) : undefined;
+        g.labelPos = h === 0 ? { dx: -(g.r + 10), dy: centerLines && centerLines.length > 1 ? -4 : 4, anchor: "end", lines: centerLines } : { dx: g.r + 7, dy: 4.5, anchor: "start" };
         nodes.push(g);
       }),
     );
@@ -1041,4 +1060,247 @@ export function followUps(question: string, linked: LinkedEntity[], steps: Trace
     add("What are the main research communities in the enriched AAAI and IJCAI 2021-2025 knowledge graph?");
   }
   return out.slice(0, 3);
+}
+
+/* ---------------------------------------------------------------------------------------- */
+/* Shared turn presentation + walk-to-canvas conversion                                      */
+/* ---------------------------------------------------------------------------------------- */
+
+export interface PlainStep {
+  key: string;
+  title: string;
+  result?: string;
+  state: "done" | "active" | "pending" | "error";
+  stepNumber?: number;
+}
+
+export interface AskTurnLike {
+  id: string;
+  question: string;
+  mode: AskGraphMode;
+  status: "running" | "done" | "error" | "ambiguous";
+  stage: string | null;
+  parsed: Record<string, unknown> | null;
+  linked: LinkedEntity[];
+  plan: Array<{ tool: string; args: Record<string, unknown>; purpose?: string }> | null;
+  planArrived: boolean;
+  steps: TraceStep[];
+  subgraph: SubgraphData | null;
+  answer: string;
+  evidence: AskCitationsEvent;
+  result: AskResult | null;
+}
+
+export interface TurnPresentation {
+  plainSteps: PlainStep[];
+  executedCount: number;
+  blocks: Block[];
+  follow: string[];
+  evidence: {
+    graph: GraphModel | null;
+    graphEmptyReason: string;
+    revealed: number;
+    done: boolean;
+    chart: ChartSpec;
+    tables: StepTable[];
+    footnotes: Footnote[];
+    resultPaperIds: string[];
+    citedPaperIds: string[];
+  };
+}
+
+export function buildTurnModel(t: AskTurnLike): TurnPresentation {
+  const idx = buildNameIndex(t.linked, t.steps, t.subgraph);
+  const planned = t.plan?.length
+    ? t.plan.map((p, i) => ({ tool: p.tool, args: p.args || {}, step: i + 1 }))
+    : t.steps.map((s) => ({ tool: s.tool, args: s.args || {}, step: s.step }));
+  const plainSteps: PlainStep[] = [];
+  const understood = t.planArrived || t.steps.length > 0 || t.status !== "running";
+  plainSteps.push({
+    key: "read",
+    title: "Read the question and find the names it mentions",
+    result: understood ? recognisedText(t.linked, t.parsed) : undefined,
+    state: understood ? "done" : "active",
+  });
+  let prevDone = understood;
+  for (const p of planned) {
+    const ex = t.steps.find((s) => s.step === p.step);
+    const state: PlainStep["state"] = ex
+      ? ex.error
+        ? "error"
+        : "done"
+      : prevDone && t.status === "running"
+        ? "active"
+        : "pending";
+    plainSteps.push({
+      key: `s${p.step}`,
+      title: describeStep(p.tool, p.args, idx, t.mode),
+      result: ex ? describeResult(ex, idx) : undefined,
+      state,
+      stepNumber: p.step,
+    });
+    prevDone = !!ex;
+  }
+  if (
+    !planned.length &&
+    t.status === "running" &&
+    (t.stage === "global_map_reduce" || t.stage === "local_retrieve")
+  ) {
+    plainSteps.push({
+      key: "retrieve",
+      title:
+        t.stage === "global_map_reduce"
+          ? "Read the summaries of the research communities"
+          : "Gather what the graph says about the subject",
+      state: "active",
+    });
+    prevDone = false;
+  }
+  const passed = t.result?.faithfulness?.passed;
+  if (t.status !== "ambiguous") {
+    plainSteps.push({
+      key: "write",
+      title: "Write the answer and check every number against the results",
+      result: t.result
+        ? passed
+          ? "All numbers matched"
+          : "Some statements did not match the data"
+        : undefined,
+      state: t.result
+        ? passed
+          ? "done"
+          : "error"
+        : prevDone &&
+            t.status === "running" &&
+            (planned.length > 0 || t.steps.length > 0)
+          ? "active"
+          : t.status === "error"
+            ? "error"
+            : "pending",
+    });
+  }
+  const tables = buildTables(t.steps, idx);
+  const resultPapers = (t.evidence.result_papers || []).map((r) => ({
+    step: r.step,
+    paper_ids: r.paper_ids,
+  }));
+  const { blocks, footnotes } = footnoteAnswer(
+    t.answer,
+    plainSteps,
+    tables,
+    resultPapers,
+  );
+  const citedIds = footnotes.flatMap((f) => f.papers);
+  const resultIds = [
+    ...new Set([
+      ...(t.evidence.result_papers || []).flatMap((r) => r.paper_ids),
+      ...(t.evidence.citations || []).map((c) => c.paper_id),
+    ]),
+  ];
+  const graph = buildGraph(t.steps, t.linked, t.subgraph, idx);
+  const chart = chooseChart(t.steps, tables, idx);
+  const graphEmptyReason =
+    t.mode === "global" || t.steps.some((s) => s.tool === "community_report")
+      ? "This answer was written from summaries of research communities, so there is no walk through the graph to draw. The Papers tab lists the sources."
+      : t.steps.length
+        ? "This answer came from one ranked table, so there is no path through the graph to draw. The chart and table show the result."
+        : t.status === "running"
+          ? "The graph walk appears here as each step finishes."
+          : "No graph for this answer.";
+  return {
+    plainSteps,
+    executedCount: t.steps.length,
+    blocks,
+    follow: t.status === "done" ? followUps(t.question, t.linked, t.steps) : [],
+    evidence: {
+      graph,
+      graphEmptyReason,
+      revealed: t.planArrived || t.steps.length ? t.steps.length : -1,
+      done: t.status !== "running",
+      chart,
+      tables,
+      footnotes,
+      resultPaperIds: resultIds,
+      citedPaperIds: citedIds,
+    },
+  };
+}
+
+const CANVAS_LABELS = new Set<NodeLabel>([
+  "Researcher",
+  "Paper",
+  "Organization",
+  "Topic",
+  "Venue",
+  "Method",
+  "Task",
+  "Dataset",
+]);
+
+function toCanvasLabel(raw: string): NodeLabel {
+  if (CANVAS_LABELS.has(raw as NodeLabel)) return raw as NodeLabel;
+  return "Topic";
+}
+
+export function graphModelToCanvasSubgraph(
+  model: GraphModel,
+  fallbackTitle = "Ask evidence walk",
+): {
+  title: string;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  centerId: string | null;
+} {
+  const degreeById = new Map<string, number>();
+  const strengthById = new Map<string, number>();
+  for (const e of model.edges) {
+    const w = e.weight || 1;
+    degreeById.set(e.source.id, (degreeById.get(e.source.id) || 0) + 1);
+    degreeById.set(e.target.id, (degreeById.get(e.target.id) || 0) + 1);
+    strengthById.set(e.source.id, (strengthById.get(e.source.id) || 0) + w);
+    strengthById.set(e.target.id, (strengthById.get(e.target.id) || 0) + w);
+  }
+  const nodes: GraphNode[] = model.nodes.map((n) => {
+    const label = toCanvasLabel(n.label);
+    const deg = degreeById.get(n.id) || 1;
+    const strVal = strengthById.get(n.id) || deg;
+    return {
+      id: n.id,
+      label,
+      name: n.name || n.short,
+      group: label,
+      score: n.strong ? Math.max(20, strVal * 2) : Math.max(4, strVal),
+      displayed_degree: deg,
+      displayed_strength: strVal,
+      x: ((n.x / Math.max(1, model.width)) - 0.5) * 10,
+      y: ((n.y / Math.max(1, model.height)) - 0.5) * 10,
+      properties: { ask_short: n.short },
+    };
+  });
+  const edges: GraphEdge[] = model.edges.map((e, i) => ({
+    edge_id: `walk:${e.id}:${i}`,
+    relation: "RELATED_TO",
+    source: e.source.id,
+    target: e.target.id,
+    source_name: e.source.name,
+    target_name: e.target.name,
+    source_label: toCanvasLabel(e.source.label),
+    target_label: toCanvasLabel(e.target.label),
+    directed: false,
+    symmetric: true,
+    evidence_kind: "extracted",
+    evidence_ids: [],
+    support_count: Math.max(1, Math.round(e.weight || 1)),
+    method_version: "ask-walk-v1",
+    graph_version: "enriched-cb371912e308",
+    validation_status: "accepted",
+    properties: { title: e.title },
+  }));
+  const centerNode = model.nodes.find((n) => n.strong) || model.nodes[0];
+  return {
+    title: centerNode?.name || fallbackTitle,
+    nodes,
+    edges,
+    centerId: centerNode?.id ?? null,
+  };
 }
