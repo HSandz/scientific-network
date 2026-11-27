@@ -142,7 +142,21 @@ for (const mode of [
     await page.goto(`/?mode=${mode}`);
     const canvas = page.getByTestId("sigma-canvas-container");
     await expect(canvas).toHaveAttribute("data-label-band", "overview");
-    await expect(canvas).toHaveAttribute("data-rendered-labels", "[]");
+    // With nothing focused, only the core ecosystem keeps names: its ordinary hub names.
+    const expectUnfocused = async () => {
+      if (mode !== "heterogeneous") {
+        await expect(canvas).toHaveAttribute("data-rendered-labels", "[]");
+        return;
+      }
+      await expect(async () => {
+        const kinds: string[] = JSON.parse(
+          (await canvas.getAttribute("data-rendered-labels"))!,
+        ).map((l: any) => l.kind);
+        expect(kinds.length).toBeGreaterThanOrEqual(8);
+        expect(new Set(kinds)).toEqual(new Set(["routine"]));
+      }).toPass();
+    };
+    await expectUnfocused();
     const n = await identity(canvas);
     expect(n.neighbors.length).toBeGreaterThanOrEqual(3);
     await hover(page, canvas, n);
@@ -150,7 +164,7 @@ for (const mode of [
     await page.screenshot({ path: path.join(out, `${mode}-neighbors.png`) });
     if (mode === "heterogeneous") await expect(canvas).toHaveScreenshot("hover-neighborhood.png", {maxDiffPixelRatio:.01});
     await page.mouse.move(500, 20);
-    await expect(canvas).toHaveAttribute("data-rendered-labels", "[]");
+    await expectUnfocused();
     const other = await identity(canvas, n.id);
     await hover(page, canvas, other);
     await verifyLabels(canvas, other);

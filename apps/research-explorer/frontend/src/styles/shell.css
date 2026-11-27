@@ -288,6 +288,8 @@
   .inspector-card.inspector-card { top: 12px; right: 12px; bottom: 12px; width: 360px; border: 1px solid var(--rule); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
   .explore-page .has-inspector [data-canvas-toolbar] { right: 428px; }
   .explore-page .has-inspector .canvas-zoom { right: 384px; }
+  /* The card also reaches over the legend and Top entities row, so that row ends before it. */
+  .explore-page .has-inspector .canvas-legend-strip { padding-right: 388px; }
 }
 
 /* ---------- Explore: one toolbar row, panels over the canvas, one status line ---------- */

@@ -980,7 +980,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
       </div>
 
       {/* Band 3: Encoding Key & Keyboard-Accessible Top Entity Bar below the canvas */}
-      <div className="shrink-0 bg-surface border-t border-border px-4 sm:px-5 py-1.5 sm:py-2 flex flex-nowrap md:flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs sm:text-[13px]">
+      <div className="canvas-legend-strip shrink-0 bg-surface border-t border-border px-4 sm:px-5 py-1.5 sm:py-2 flex flex-nowrap md:flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-xs sm:text-[13px]">
         {/* Visual Encoding Legend */}
         <div
           data-testid="graph-legend"

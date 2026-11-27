@@ -101,7 +101,8 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     }
     await expect(page.getByTestId("mode-heterogeneous")).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
-    await expect(page.getByTestId("projection-title")).toContainText("Heterogeneous Knowledge Graph");
+    // The first v4 view query on a cold database can take longer than the default 5 s.
+    await expect(page.getByTestId("projection-title")).toContainText("Heterogeneous Knowledge Graph", { timeout: 20_000 });
     await expect(page.getByTestId("full-projection-counts")).toContainText("47,875");
 
     await pickProjection(page, "researchers");
@@ -349,7 +350,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       const el = document.querySelector(".bg-ground");
       return el ? window.getComputedStyle(el).backgroundColor : "";
     });
-    expect(groundBg).toBe("rgb(22, 32, 43)");
+    expect(groundBg).toBe("rgb(14, 18, 23)"); // --page, dark (#0E1217)
 
     // Verify phone viewport (390x844) keeps full workspace width and compact layout
     await page.setViewportSize({ width: 390, height: 844 });

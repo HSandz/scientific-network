@@ -133,6 +133,15 @@ test("viewport chart lifecycle bounds instances and entrance animations do not r
   await expect(page.locator('[data-chart-active="true"]')).toHaveCount(0);
 });
 
+type Box = { x1: number; y1: number; x2: number; y2: number };
+function expectNoOverlap(boxes: Box[]) {
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j];
+      expect(a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1).toBe(false);
+    }
+}
 for (const mode of [
   "researchers",
   "organizations",
@@ -151,7 +160,21 @@ for (const mode of [
     await expect(page.getByTestId("displayed-counts")).toContainText(
       /[1-9][\d,]* nodes/,
     );
-    await expect(canvas).toHaveAttribute("data-label-boxes", "[]");
+    // The core ecosystem names its hubs at overview zoom; the other projections stay unnamed.
+    const expectOverviewLabels = async () => {
+      if (mode !== "heterogeneous") {
+        await expect(canvas).toHaveAttribute("data-label-boxes", "[]");
+        return;
+      }
+      await expect(canvas).not.toHaveAttribute("data-label-boxes", "[]");
+      await expect(async () => {
+        const hubs = JSON.parse((await canvas.getAttribute("data-label-boxes"))!);
+        expect(hubs.length).toBeGreaterThanOrEqual(8);
+        expect(hubs.length).toBeLessThanOrEqual(25);
+        expectNoOverlap(hubs);
+      }).toPass();
+    };
+    await expectOverviewLabels();
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await expect(canvas).toHaveAttribute("data-label-band", "medium");
     const medium = Number(await canvas.getAttribute("data-label-budget"));
@@ -173,20 +196,13 @@ for (const mode of [
     ).toBeGreaterThan(medium);
     const boxes = JSON.parse((await canvas.getAttribute("data-label-boxes"))!);
     expect(boxes.length).toBeGreaterThan(0);
-    for (let i = 0; i < boxes.length; i++)
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i],
-          b = boxes[j];
-        expect(a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1).toBe(
-          false,
-        );
-      }
+    expectNoOverlap(boxes);
     await page.screenshot({ path: path.join(output, `${mode}-close.png`) });
     await page
       .getByRole("button", { name: "Reset camera", exact: true })
       .click();
     await expect(canvas).toHaveAttribute("data-label-band", "overview");
-    await expect(canvas).toHaveAttribute("data-label-boxes", "[]");
+    await expectOverviewLabels();
     const identity = await canvas.evaluate((el: any) => {
       const sigma = el.__sigma,
         graph = sigma.getGraph();
