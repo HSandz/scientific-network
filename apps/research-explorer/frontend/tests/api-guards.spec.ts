@@ -21,7 +21,7 @@ test.beforeEach(async ({ request }) => {
 
 test("no stale-API notice when the API runs this checkout", async ({ page }) => {
   const health = page.waitForResponse((r) => r.url().includes("/api/health"));
-  await page.goto("/");
+  await page.goto("/explore");
   await health;
   await expect(page.getByTestId("page-explore")).toBeVisible();
   await expect(page.getByTestId("stale-api-notice")).toHaveCount(0);
@@ -33,7 +33,7 @@ for (const [name, build] of [["differs", "000000000000"], ["is missing", undefin
       if (build) body.api_build = build;
       else delete body.api_build;
     });
-    await page.goto("/");
+    await page.goto("/explore");
     await expect(page.getByTestId("stale-api-notice")).toContainText(NOTICE);
     await page.getByTestId("stale-api-notice").getByRole("button", { name: "Dismiss" }).click();
     await expect(page.getByTestId("stale-api-notice")).toHaveCount(0);
@@ -50,7 +50,7 @@ test("a summary without supports_enriched does not switch the canvas to v4", asy
   page.on("request", (r) => {
     if (r.url().includes("/api/views/")) views.push(r.url());
   });
-  await page.goto("/");
+  await page.goto("/explore");
   await expect(page.getByTestId("graph-version-conflict")).toContainText("The graph version was not switched.");
   await expect.poll(() => views.length).toBeGreaterThan(0);
   expect(views.filter((url) => url.includes("graph=v4"))).toEqual([]);
@@ -61,7 +61,7 @@ test("the inspector never renders validation text", async ({ page }) => {
   await page.route(/\/api\/nodes\/[^/?]+(\?.*)?$/, (route) =>
     fail ? route.fulfill({ status: 400, json: { detail: VALIDATION_TEXT } }) : route.continue(),
   );
-  await page.goto("/");
+  await page.goto("/explore");
   await page.waitForFunction(() => (window as any).__explorerStore);
   await page.evaluate(() =>
     (window as any).__explorerStore.getState().selectNode("venue:aaai", "AAAI"),

@@ -1,18 +1,18 @@
 import type { Page } from "@playwright/test";
 
 /**
- * In-app navigation for the unified graph-first workspace (WORK-2026-11-27-001).
- * Desktop uses top header links (`nav-graph`, `nav-network`); mobile uses the bottom tab bar
- * (`tabbar-graph`) and More sheet (`tabbar-more` -> `Network`).
+ * In-app navigation for the unified workspace (WORK-2026-11-27-003).
+ * Desktop uses top header links (`nav-explore`, `nav-network`); mobile uses the bottom tab bar
+ * (`tabbar-explore`) and More sheet (`tabbar-more` -> `Network`).
  */
-async function openFromNav(page: Page, key: "network" | "graph") {
+async function openFromNav(page: Page, key: "network" | "explore") {
   const nav = page.getByTestId(`nav-${key}`);
   if (await nav.isVisible()) {
     await nav.click();
     return;
   }
-  if (key === "graph") {
-    await page.getByTestId("tabbar-graph").click();
+  if (key === "explore") {
+    await page.getByTestId("tabbar-explore").click();
     return;
   }
   await page.getByTestId("tabbar-more").click();
@@ -25,6 +25,6 @@ export async function openReleaseAnalysis(page: Page) {
 }
 
 export async function openExploreGraph(page: Page) {
-  await openFromNav(page, "graph");
+  await openFromNav(page, "explore");
   await page.getByTestId("tab-graph").click();
 }

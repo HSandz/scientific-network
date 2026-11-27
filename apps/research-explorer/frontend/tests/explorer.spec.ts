@@ -169,7 +169,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test("2. Searches full database beyond top-100 via keyboard shortcut (/), expands +1 hop neighborhood, and inspects Mode E edge provenance", async ({
+  test("2. Searches full database beyond top-100 via keyboard shortcut (Ctrl+K), expands +1 hop neighborhood, and inspects Mode E edge provenance", async ({
     page,
   }) => {
     await page.goto("/?mode=researchers");
@@ -178,8 +178,8 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       { timeout: 15_000 }
     );
 
-    // Press `/` to open global search modal
-    await page.keyboard.press("/");
+    // Ctrl+K opens the global search modal ("/" now focuses the question box)
+    await page.keyboard.press("Control+k");
     await expect(page.getByTestId("search-modal")).toBeVisible();
 
     // Press Escape to close and reopen via button

@@ -323,7 +323,7 @@ export const AskDrawer: React.FC = () => {
                               sub.edges,
                               sub.centerId,
                             );
-                            if (route.page !== "graph") navigate("/");
+                            if (route.page !== "explore") navigate(pathFor("explore"));
                             if (typeof window !== "undefined" && window.innerWidth <= 768) {
                               setOpen(false);
                             }
@@ -424,6 +424,7 @@ export const AskDrawer: React.FC = () => {
             }
           }}
           placeholder="Ask about methods, organizations, or paths…"
+          id="ask-drawer-input"
           data-testid="ask-drawer-input"
         />
 

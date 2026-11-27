@@ -1,14 +1,15 @@
 /**
- * Minimal path router for the unified Research Network Explorer workspace.
+ * Minimal path router for the Research Network Explorer.
  *
- * Graph is home (/). Legacy Navigator and single-page Explorer URLs (/explore, /pulse,
- * /groups, /map, /?tab=..., /?mode=..., /?view=...) canonicalize cleanly via replaceState.
+ * Ask is home (/, with ?thread=<id> for a stored conversation); the graph is /explore.
+ * Older URLs (/ask, /ask/<id>, /table, /pulse, /groups, /map, /?tab=..., and / links that
+ * carry graph parameters) canonicalize with replaceState.
  */
 import { useSyncExternalStore } from "react";
 import type { WorkspaceTab } from "../types/explorer";
 
 export type PageKey =
-  | "graph"
+  | "explore"
   | "trends"
   | "topics"
   | "organizations"
@@ -20,7 +21,7 @@ export type PageKey =
 
 export interface Route {
   page: PageKey;
-  /** Path parameter: "table", "release", conversation, subject, organization, community, or node id. */
+  /** "table", "release", or a conversation, subject, organization, community or node id. */
   param: string | null;
   path: string;
   search: string;
@@ -38,8 +39,8 @@ function decode(s: string | undefined): string | null {
 }
 
 export function pathFor(page: PageKey, param?: string | null): string {
-  if (page === "graph") {
-    return param === "table" ? "/table" : "/";
+  if (page === "ask") {
+    return param ? `/?thread=${encodeURIComponent(param)}` : "/";
   }
   const base = `/${page}`;
   if (!param) return base;
@@ -51,14 +52,10 @@ export function parsePath(pathname: string, search = ""): Route {
   const parts = pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
   const head = parts[0] || "";
   const rest = parts.length > 1 ? decode(parts.slice(1).join("/")) : null;
-  if (head === "") {
-    return { page: "graph", param: null, path: pathname || "/", search };
-  }
-  if (head === "table") {
-    return { page: "graph", param: "table", path: pathname, search };
-  }
-  if (head === "explore") {
-    return { page: "graph", param: rest === "table" ? "table" : null, path: pathname, search };
+  const path = pathname || "/";
+  if (head === "explore" || head === "table") {
+    const table = head === "table" || rest === "table";
+    return { page: "explore", param: table ? "table" : null, path, search };
   }
   const aliases: Record<string, PageKey> = {
     pulse: "trends",
@@ -69,12 +66,13 @@ export function parsePath(pathname: string, search = ""): Route {
     map: "communities",
     communities: "communities",
     network: "network",
-    ask: "ask",
     node: "node",
     about: "about",
   };
-  const page = aliases[head] ?? "graph";
-  return { page, param: page === "graph" ? null : rest, path: pathname || "/", search };
+  const page = aliases[head];
+  if (page) return { page, param: rest, path, search };
+  const thread = head === "ask" ? rest : new URLSearchParams(search).get("thread");
+  return { page: "ask", param: thread, path, search };
 }
 
 /** Map an old `?tab=` value (or explorer-only parameters) to a canonical path. */
@@ -84,9 +82,9 @@ export function legacyTabToPath(
 ): string | null {
   switch (tab) {
     case "graph":
-      return "/";
+      return "/explore";
     case "table":
-      return "/table";
+      return "/explore/table";
     case "analytics":
       return "/network/release";
     case "pulse":
@@ -101,7 +99,7 @@ export function legacyTabToPath(
     case "network":
       return "/network";
     case "ask":
-      return "/ask";
+      return "/";
     case "node360":
       return ids.node ? pathFor("node", ids.node) : "/node";
     case "about":
@@ -111,15 +109,31 @@ export function legacyTabToPath(
   }
 }
 
-/** Return the canonical URL if the given path/query uses a legacy route or tab param, else null. */
+/** Query parameters that only the graph reads. A "/" link carrying one is an old graph link. */
+const GRAPH_PARAMS = [
+  "v", "view", "mode", "limit", "preset", "community", "sector", "cross_sector", "country",
+  "venue", "topic", "min_support", "min_weight", "year_min", "year_max", "layout",
+  "edge_filter", "node", "edge", "scope", "center", "graph",
+];
+
+function withQuery(path: string, sp: URLSearchParams, hash: string): string {
+  const qs = sp.toString();
+  return `${path}${qs ? `?${qs}` : ""}${hash}`;
+}
+
+/** Return the canonical URL if the given path/query uses a legacy route or parameter, else null. */
 export function canonicalRedirectUrl(pathname: string, search = "", hash = ""): string | null {
   const parts = pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
   const head = parts[0] || "";
   const rest = parts.length > 1 ? parts.slice(1).join("/") : null;
+  const sp = new URLSearchParams(search);
 
-  if (head === "explore") {
-    const target = rest === "table" ? "/table" : "/";
-    return `${target}${search}${hash}`;
+  if (head === "ask") {
+    if (rest) sp.set("thread", decode(rest) as string);
+    return withQuery("/", sp, hash);
+  }
+  if (head === "table") {
+    return withQuery("/explore/table", sp, hash);
   }
   if (head === "pulse") {
     return `/trends${hash}`;
@@ -131,32 +145,35 @@ export function canonicalRedirectUrl(pathname: string, search = "", hash = ""): 
     return `${rest ? `/communities/${rest}` : "/communities"}${hash}`;
   }
 
-  if (pathname !== "/" && pathname !== "") return null;
-  const sp = new URLSearchParams(search);
+  // "/" and "/explore" may carry the older ?tab= and ?view= forms.
+  const atRoot = head === "";
+  if (!atRoot && !(head === "explore" && !rest)) return null;
   const tab = sp.get("tab");
   let target: string | null = null;
   if (tab) {
-    target = legacyTabToPath(tab);
+    target = legacyTabToPath(tab) || "/explore";
     sp.delete("tab");
   } else if (sp.has("view")) {
     try {
       const v = JSON.parse(sp.get("view") || "{}");
-      target = legacyTabToPath(typeof v.workspaceTab === "string" ? v.workspaceTab : "graph") || "/";
+      target = legacyTabToPath(typeof v.workspaceTab === "string" ? v.workspaceTab : "graph") || "/explore";
     } catch {
-      target = "/";
+      target = "/explore";
     }
+    if (target === "/") target = "/explore";
+  } else if (atRoot && GRAPH_PARAMS.some((key) => sp.has(key))) {
+    target = "/explore";
   }
   if (!target) return null;
-  const keepQs = target === "/" || target === "/table" || target.startsWith("/network/release");
-  const qs = keepQs ? sp.toString() : "";
-  const full = `${target}${qs ? `?${qs}` : ""}${hash}`;
+  const keepQs = target.startsWith("/explore") || target.startsWith("/network/release");
+  const full = keepQs ? withQuery(target, sp, hash) : `${target}${hash}`;
   const cur = `${pathname || "/"}${search}${hash}`;
   return full === cur ? null : full;
 }
 
 /**
  * On first load, rewrite legacy URLs to canonical paths (replaceState, so Back still works).
- * Explorer parameters stay in the query string when landing on Graph, Table or Release analysis.
+ * Graph parameters stay in the query string when landing on Explore, Table or Release analysis.
  */
 export function normalizeLegacyUrl(): void {
   if (typeof window === "undefined") return;
@@ -169,8 +186,8 @@ export function normalizeLegacyUrl(): void {
 export function titleForRoute(r: Route): string {
   const suffix = "AI Research Network Explorer";
   switch (r.page) {
-    case "graph":
-      return r.param === "table" ? `Table · ${suffix}` : `Graph · ${suffix}`;
+    case "explore":
+      return r.param === "table" ? `Table · ${suffix}` : `Explore · ${suffix}`;
     case "trends":
       return `Trends · ${suffix}`;
     case "topics":
@@ -247,7 +264,7 @@ export function linkClick(e: React.MouseEvent<HTMLAnchorElement>, to: string): v
 /** Store tab for each page, so the Explorer's internal tab logic keeps working. */
 export function tabForRoute(r: Route): WorkspaceTab {
   switch (r.page) {
-    case "graph":
+    case "explore":
       return r.param === "table" ? "table" : "graph";
     case "trends":
       return "trends";

@@ -219,7 +219,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
         x,
         y,
         size,
-        color: getNodeColor(n, viewMode),
+        color: getNodeColor(n, viewMode, darkMode),
         nodeType: n.label,
         score: n.score,
       };
@@ -462,6 +462,16 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
       );
     }
   }, [activeNodes, activeEdges, viewMode, layoutMode]);
+
+  // Entity colours differ by theme; recolour in place so positions and camera are kept.
+  useEffect(() => {
+    const graph = graphRef.current;
+    if (!graph) return;
+    for (const n of activeNodes) {
+      if (graph.hasNode(n.id)) graph.setNodeAttribute(n.id, "color", getNodeColor(n, viewMode, darkMode));
+    }
+    sigmaRef.current?.refresh();
+  }, [darkMode]);
 
   // One renderer per mounted canvas; listener/captor ownership ends with kill().
   useEffect(

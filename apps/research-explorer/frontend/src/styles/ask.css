@@ -2,7 +2,7 @@
 .ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); flex: 1; min-height: 0; border-top: 1px solid var(--rule); }
 .convo { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rule); }
 .convo-scroll { flex: 1; overflow-y: auto; padding: 28px 36px 24px; }
-.welcome h1 { font-family: var(--serif); font-size: var(--s3); line-height: 1.2; font-weight: 600; margin: 0; }
+.welcome h1 { font-family: var(--sans); font-size: var(--fs-28); line-height: 1.2; font-weight: 700; margin: 0; }
 .welcome > p { color: var(--muted); margin-top: 8px; max-width: 56ch; }
 .intent-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 22px 18px; margin-top: 28px; }
 .intent h2 { font-size: var(--s0); font-weight: 700; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -23,7 +23,7 @@
 .plan li .t { font-weight: 500; }
 .plan li .res { color: var(--muted); font-size: 0.9375rem; }
 @keyframes rtn-rise { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-.answer { font-family: var(--serif); font-size: 1.125rem; line-height: 1.62; margin-top: 22px; max-width: 68ch; }
+.answer { font-family: var(--sans); font-size: var(--fs-answer); line-height: var(--lh-answer); margin-top: 22px; max-width: 68ch; }
 .answer p { margin: 0; }
 .answer p + p, .answer p + ul, .answer ul + p { margin-top: 12px; }
 .answer ul { margin: 10px 0 0; padding-left: 22px; list-style: disc; }

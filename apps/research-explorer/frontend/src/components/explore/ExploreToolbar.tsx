@@ -318,7 +318,7 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
         >
           <span
             className={`inline-block w-2 h-2 rounded-full ${
-              graphVersionMode === "v4" ? "bg-[var(--cool)]" : "bg-[var(--muted)]"
+              graphVersionMode === "v4" ? "bg-[var(--accent)]" : "bg-[var(--muted)]"
             }`}
           />
           <span>Frozen release v4</span>

@@ -29,7 +29,7 @@
 .starters { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .starter { text-align: left; background: var(--paper); border: 1px solid transparent; border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; line-height: 1.4; color: var(--ink); }
 .starter:hover { border-color: var(--rule); background: var(--surface); }
-.smallworld .yes { font-family: var(--serif); font-size: var(--s4); line-height: 1; font-weight: 600; margin: 10px 0; }
+.smallworld .yes { font-size: var(--s4); line-height: 1; font-weight: 700; margin: 10px 0; }
 .smallworld h2 { font-size: var(--s1); font-weight: 700; margin: 0; }
 .smallworld p { margin: 0; }
 .smallworld .textlink { display: inline-block; margin-top: 12px; }
@@ -142,7 +142,7 @@
 .chipset { margin-top: 18px; }
 .chipset h3 { display: flex; gap: 8px; align-items: center; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.prose { font-family: var(--serif); font-size: 1.1875rem; line-height: 1.65; max-width: 66ch; margin: 14px 0 0; }
+.prose { font-size: var(--fs-16); line-height: var(--lh-answer); max-width: 66ch; margin: 14px 0 0; }
 .prose sup { margin-left: 2px; font-family: var(--sans); font-size: 0.75rem; font-weight: 700; }
 .prose sup a { color: var(--ink); }
 .sources { list-style: none; margin: 18px 0 0; padding: 0; counter-reset: cite; max-width: 80ch; }
@@ -153,7 +153,7 @@
 .sources .meta { color: var(--muted); font-size: 0.875rem; }
 .paperlink { display: block; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
 .paper-ref .paperlink:hover { text-decoration: underline; text-underline-offset: 3px; }
-.findings { margin: 14px 0 0; padding-left: 22px; list-style: disc; font-family: var(--serif); font-size: 1.0625rem; line-height: 1.55; max-width: 70ch; }
+.findings { margin: 14px 0 0; padding-left: 22px; list-style: disc; font-size: var(--fs-answer); line-height: var(--lh-answer); max-width: 70ch; }
 .findings li { margin-top: 6px; }
 .fnref { margin-left: 4px; border: 0; background: var(--sunken); border-radius: 5px; font-family: var(--sans); font-size: 0.75rem; font-weight: 700; padding: 0 6px; cursor: pointer; color: var(--ink); vertical-align: super; line-height: 1.5; }
 .toppapers { list-style: none; margin: 14px 0 0; padding: 0; counter-reset: top; }

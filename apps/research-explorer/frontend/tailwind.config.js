@@ -6,7 +6,6 @@ export default {
     extend: {
       fontFamily: {
         sans: ["var(--sans)"],
-        serif: ["var(--serif)"],
         // Data is never set in monospace; `font-mono` resolves to the interface face.
         mono: ["var(--sans)"],
       },

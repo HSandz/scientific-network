@@ -483,7 +483,7 @@ export const AskPage: React.FC<{ onOpenNode360?: (id: string) => void }> = () =>
     const q = new URLSearchParams(window.location.search).get("q");
     if (q && !convId) {
       askedFromQuery.current = true;
-      window.history.replaceState(null, "", "/ask");
+      window.history.replaceState(null, "", "/");
       ask(q);
     }
   }, [ask, convId]);

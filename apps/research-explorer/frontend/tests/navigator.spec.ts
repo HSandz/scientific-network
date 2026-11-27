@@ -21,25 +21,18 @@ const pageErrors = new WeakMap<Page, string[]>();
 async function open(page: Page, route: string, ready: string) {
   if (page.url() === "about:blank") {
     const cold0 = Date.now();
-    const initial = route === "/" ? "/about" : "/";
-    await page.goto(initial);
-    if (initial === "/about") {
-      await expect(page.getByTestId("about-versions")).toBeVisible({ timeout: 20_000 });
-    } else {
-      await expect(page.getByTestId("sigma-canvas-container").locator("canvas").first()).toBeVisible({
-        timeout: 20_000,
-      });
-    }
+    await page.goto("/about");
+    await expect(page.getByTestId("about-versions")).toBeVisible({ timeout: 20_000 });
     coldTimings[route] = Date.now() - cold0;
-    if (route === "/") {
+    if (route === "/explore") {
       // Also record cold lazy-chunk load of SigmaGraphCanvas without counting Vite dev transform against the budget
       const tCold = Date.now();
-      await page.evaluate(() => {
-        window.history.pushState({}, "", "/");
+      await page.evaluate((to) => {
+        window.history.pushState({}, "", to);
         window.dispatchEvent(new PopStateEvent("popstate"));
-      });
+      }, route);
       await expect(page.locator(ready).first()).toBeVisible({ timeout: 20_000 });
-      coldTimings["/"] = Date.now() - tCold;
+      coldTimings[route] = Date.now() - tCold;
       return;
     }
   }
@@ -138,11 +131,11 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     );
   });
 
-  test("Graph home (/): enriched default, v4 switch, rich inspector & Open full page", async ({
+  test("Explore (/explore): enriched default, v4 switch, rich inspector & Open full page", async ({
     page,
   }) => {
-    await open(page, "/", '[data-testid="sigma-canvas-container"] canvas');
-    await expect(page).toHaveTitle(/Research Network Explorer/);
+    await open(page, "/explore", '[data-testid="sigma-canvas-container"] canvas');
+    await expect(page).toHaveTitle(/^Explore .*Research Network Explorer/);
     await expect(page.getByTestId("full-projection-counts")).toContainText("50,144", {
       timeout: 15_000,
     });
@@ -213,7 +206,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
 
     // Show in graph returns to canvas with focused center
     await page.getByTestId("show-in-graph-btn").click();
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL("/explore");
     await expect(page.getByTestId("sigma-canvas-container")).toBeVisible();
 
     // Unknown topic id offers structured recovery instead of dead end
@@ -286,7 +279,8 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     // Legacy paths redirect canonically
     for (const [legacy, expected] of [
       ["/pulse", "/trends"],
-      ["/explore", "/"],
+      ["/ask/c123", "/?thread=c123"],
+      ["/?mode=researchers", "/explore?mode=researchers"],
       ["/groups", "/organizations"],
       ["/map", "/communities"],
     ]) {
@@ -295,8 +289,43 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     }
   });
 
-  test("Ask drawer (cached walk-in-graph) & full Ask view (/ask)", async ({ page }) => {
+  test("Header, titles, the / key and the phone bar", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByTestId("page-ask")).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveTitle(/^Ask · /);
+    const tabs = page.getByRole("navigation", { name: "Main" }).first().getByRole("link");
+    await expect(tabs).toHaveText(["Ask", "Explore", "Trends", "Topics", "Organizations", "Communities", "Network"]);
+    await expect(page.getByTestId("nav-ask")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("open-ask-drawer")).toHaveCount(0);
+    await page.getByTestId("brand-home").focus();
+    await page.keyboard.press("/");
+    await expect(page.getByTestId("ask-input")).toBeFocused();
+
+    await page.getByTestId("nav-explore").click();
+    await expect(page).toHaveURL("/explore");
+    await expect(page.getByTestId("nav-explore")).toHaveAttribute("aria-current", "page");
+    await page.getByTestId("brand-home").focus();
+    await page.keyboard.press("/");
+    await expect(page.getByTestId("ask-drawer-input")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ask-drawer")).toHaveCount(0);
+    await expect(page.getByTestId("open-ask-drawer")).toBeVisible();
+
+    await page.getByTestId("header-overflow-btn").click();
+    await expect(page.getByTestId("header-overflow-menu").getByRole("menuitem")).toHaveText(["About", "v4 release analysis"]);
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const bar = page.locator("nav.tabbar");
+    await expect(bar.locator("a, button")).toHaveText(["Ask", "Explore", "Trends", "Topics", "More"]);
+    await bar.getByTestId("tabbar-ask").click();
+    await expect(page).toHaveURL("/");
+    await bar.getByTestId("tabbar-more").click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Organizations", "Communities", "Network", "v4 release analysis", "About"]);
+  });
+
+  test("Ask drawer (cached walk-in-graph) & full Ask view", async ({ page }) => {
+    await page.goto("/explore");
     await expect(page.getByTestId("sigma-canvas-container")).toBeVisible({ timeout: 15_000 });
     await page.getByTestId("open-ask-drawer").click();
     await expect(page.getByTestId("ask-drawer")).toBeVisible();
@@ -308,10 +337,10 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await page.getByTestId("show-walk-in-graph").first().click();
     await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
     await page.getByTestId("ask-drawer-open-full").click();
-    await expect(page).toHaveURL(/\/ask\/.+/);
+    await expect(page).toHaveURL(/\/\?thread=.+/);
 
-    // Full /ask recorded flow
-    await open(page, "/ask", '[data-testid="demo-btn-demo-01-worked-example"]');
+    // Full Ask view recorded flow
+    await open(page, "/", '[data-testid="demo-btn-demo-01-worked-example"]');
     await page.getByTestId("demo-btn-demo-01-worked-example").click();
     await expect(page.getByTestId("ask-answer-text")).not.toBeEmpty({ timeout: 30_000 });
     await expect(page.getByTestId("faithfulness-badge")).toHaveAttribute("data-passed", "true", {
@@ -336,7 +365,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
       .catch(() => false);
     test.skip(!up, "local language model is not running");
     test.setTimeout(240_000);
-    await open(page, "/ask", '[data-testid="ask-input"]');
+    await open(page, "/", '[data-testid="ask-input"]');
     await page.getByTestId("ask-settings").click();
     await page.getByTestId("ask-use-cache").uncheck();
     await page.keyboard.press("Escape");
@@ -358,7 +387,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByTestId("about-versions")).toBeVisible({ timeout: 20_000 });
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 568 });
-      for (const route of ["/", "/trends", "/topics", "/organizations", "/communities", "/network", "/about"]) {
+      for (const route of ["/", "/explore", "/trends", "/topics", "/organizations", "/communities", "/network", "/about"]) {
         await page.evaluate((to) => {
           window.history.pushState({}, "", to);
           window.dispatchEvent(new PopStateEvent("popstate"));

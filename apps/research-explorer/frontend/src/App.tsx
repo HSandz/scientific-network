@@ -104,8 +104,20 @@ function pathFromStore(r: Route): string | null {
     node: s.node360Id,
   });
   // Moving between Graph and Table sub-views keeps the Explorer's query string.
-  if (EXPLORE_TABS.has(tab) && r.page === "graph") return `${path}${r.search}`;
+  if (EXPLORE_TABS.has(tab) && r.page === "explore") return `${path}${r.search}`;
   return path;
+}
+
+function focusComposer() {
+  // Chosen by route: a page that is being replaced can stay in the DOM, hidden, while the next loads.
+  const box = document.getElementById(currentRoute().page === "ask" ? "ask-input" : "ask-drawer-input");
+  if (box) {
+    box.focus();
+    return;
+  }
+  // The side conversation focuses its own box when it opens; phones go to the Ask screen.
+  if (window.matchMedia("(max-width: 768px)").matches) navigate(pathFor("ask"));
+  else useExplorerStore.getState().setAskDrawerOpen(true);
 }
 
 let booted = false;
@@ -175,7 +187,7 @@ export const App: React.FC = () => {
     [],
   );
 
-  // ⌘K / Ctrl+K and "/" open search anywhere.
+  // Ctrl/Cmd+K opens search. "/" moves to the question box, opening the conversation if needed.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -185,7 +197,7 @@ export const App: React.FC = () => {
         useExplorerStore.getState().setSearchModalOpen(true);
       } else if (!anyModalOpen && !typing && e.key === "/") {
         e.preventDefault();
-        useExplorerStore.getState().setSearchModalOpen(true);
+        focusComposer();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -212,7 +224,7 @@ export const App: React.FC = () => {
     const prev = lastPath.current;
     lastPath.current = key;
     if (prev === null || prev === key) return;
-    if (route.page === "ask" || route.page === "graph") return;
+    if (route.page === "ask" || route.page === "explore") return;
     document.getElementById("main-content")?.focus({ preventScroll: true });
   }, [route.page, route.param]);
 
@@ -230,7 +242,7 @@ export const App: React.FC = () => {
     useExplorerStore.setState({ capabilityConflict: support.conflict });
   }, [support.supportsEnriched, support.conflict, syncCapabilities]);
 
-  const isGraphWorkspace = route.page === "graph";
+  const isGraphWorkspace = route.page === "explore";
   const isRelease = route.page === "network" && route.param === "release";
   const fullBleed = route.page === "ask" || isGraphWorkspace || isRelease;
 
@@ -271,7 +283,7 @@ export const App: React.FC = () => {
 
   let page: React.ReactNode;
   switch (route.page) {
-    case "graph":
+    case "explore":
       page = <ExplorePage />;
       break;
     case "ask":

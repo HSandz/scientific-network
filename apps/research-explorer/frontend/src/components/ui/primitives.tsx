@@ -14,7 +14,7 @@ export const ENTITY_VAR: Record<string, string> = {
   Researcher: "var(--researcher)",
   Topic: "var(--topic)",
   Paper: "var(--paper-node)",
-  Venue: "var(--org)",
+  Venue: "var(--venue)",
 };
 
 export const EntityDot: React.FC<{ kind?: string | null; size?: number }> = ({ kind, size = 8 }) => (
@@ -266,8 +266,8 @@ export const ErrorLine: React.FC<{
             {fallback.label}
           </AppLink>
         )}
-        <AppLink to="/" className="quiet-btn">
-          Return to Graph
+        <AppLink to="/explore" className="quiet-btn">
+          Open Explore
         </AppLink>
       </div>
     </div>

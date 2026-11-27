@@ -1,20 +1,27 @@
 import { GraphNode, NodeLabel, RelationType, ViewMode } from "../types/explorer";
 
-/**
- * Perceptually balanced scientific cartographic palette.
- * Avoids framework default 500 hexes and violet/purple hues so semantic
- * categories remain legible on both stone-light (#ffffff) and charcoal-dark (#171717) surfaces.
- */
+/** Entity colours for the WebGL canvas, which cannot read CSS variables. Mirrors styles/tokens.css. */
+export const ENTITY_HEX: Record<"light" | "dark", Record<NodeLabel, string>> = {
+  light: {
+    Researcher: "#4F6E22", Paper: "#5F6B77", Organization: "#4A586C", Topic: "#A94355",
+    Venue: "#8A5A24", Method: "#5546C8", Task: "#10766A", Dataset: "#983580",
+  },
+  dark: {
+    Researcher: "#A9C76E", Paper: "#95A2B0", Organization: "#A9BAD3", Topic: "#EC93A1",
+    Venue: "#D7A56A", Method: "#ABA2F5", Task: "#52C9B6", Dataset: "#E08CCB",
+  },
+};
 
+/** Entity colours for DOM swatches: they follow the theme through the tokens. */
 export const LABEL_COLORS: Record<NodeLabel, string> = {
-  Researcher: "#3b78bd",   // Cobalt slate
-  Paper: "#c4792b",        // Ochre amber
-  Organization: "#2a8c6a", // Mineral teal
-  Topic: "#b55867",        // Terracotta rose
-  Venue: "#7c8894",        // Graphite slate
-  Method: "#0e7490",       // Deep cyan teal (AA contrast)
-  Task: "#6d4c9f",         // Deep indigo plum (AA contrast)
-  Dataset: "#657d1e",      // Mineral olive (AA contrast)
+  Researcher: "var(--researcher)",
+  Paper: "var(--paper-node)",
+  Organization: "var(--org)",
+  Topic: "var(--topic)",
+  Venue: "var(--venue)",
+  Method: "var(--method)",
+  Task: "var(--task)",
+  Dataset: "var(--dataset)",
 };
 
 export interface ThemeTokens {
@@ -57,77 +64,77 @@ export interface ThemeTokens {
 export function getThemeTokens(darkMode: boolean): ThemeTokens {
   if (darkMode) {
     return {
-      ground: "#16202b",
-      surface: "#1f2b38",
-      raised: "#253342",
-      active: "#2c3b4b",
-      border: "#2f3e4e",
-      rule: "#2f3e4e",
-      control: "#5b5b5b",
-      text: "#e5eaf0",
-      muted: "#a9b5c2",
-      faint: "#9f9f9f",
-      accent: "#7fa6cc",
+      ground: "#0e1217",
+      surface: "#161b22",
+      raised: "#1f2630",
+      active: "#2a323e",
+      border: "#2a323e",
+      rule: "#2a323e",
+      control: "#465261",
+      text: "#e9edf2",
+      muted: "#a6b1bf",
+      faint: "#a6b1bf",
+      accent: "#e9edf2",
       positive: "#3fc07a",
       warning: "#e5a93b",
       negative: "#e5566f",
-      chart1: "#cecece",
+      chart1: "#e9edf2",
       chart2: "#9f9f9f",
       chart3: "#7fa6cc",
       chart4: "#3fc07a",
-      chartGrid: "#2f3e4e",
-      chartAxis: "#a9b5c2",
+      chartGrid: "#2a323e",
+      chartAxis: "#a6b1bf",
       chartPrimarySeries: "#7fa6cc",
       chartInkSeries: "#cecece",
       chartSecondarySeries: "#9f9f9f",
       heatmapScale: ["#16202b", "#243d54", "#2e5d8a", "#7fa6cc"],
       contextEdge: "#626a73",
-      dimmedEdge: "#26333f",
-      focusedEdge: "#7fa6cc",
-      dimmedNode: "#2f3c49",
-      labelPillBg: "rgba(22, 32, 43, 0.88)",
-      labelInk: "#e5eaf0",
-      hoverBg: "#1f2b38",
-      hoverStroke: "#5b5b5b",
-      hoverInk: "#e5eaf0",
-      focusRing: "#7fa6cc",
+      dimmedEdge: "#222a34",
+      focusedEdge: "#e9edf2",
+      dimmedNode: "#2e3845",
+      labelPillBg: "rgba(14, 18, 23, 0.88)",
+      labelInk: "#e9edf2",
+      hoverBg: "#161b22",
+      hoverStroke: "#465261",
+      hoverInk: "#e9edf2",
+      focusRing: "#e9edf2",
     };
   }
   return {
-    ground: "#f4f6f8",
+    ground: "#f6f7f9",
     surface: "#ffffff",
-    raised: "#eef1f4",
-    active: "#e2e7ec",
-    border: "#d5dce3",
-    rule: "#d5dce3",
-    control: "#c7c5be",
-    text: "#1c2733",
-    muted: "#526070",
-    faint: "#64635e",
-    accent: "#1d5fbf",
+    raised: "#edeff3",
+    active: "#e0e4ea",
+    border: "#e0e4ea",
+    rule: "#e0e4ea",
+    control: "#bcc4cf",
+    text: "#141a22",
+    muted: "#4c5766",
+    faint: "#4c5766",
+    accent: "#141a22",
     positive: "#247b50",
     warning: "#92400e",
     negative: "#c4242a",
-    chart1: "#141414",
+    chart1: "#141a22",
     chart2: "#767570",
     chart3: "#1d5fbf",
     chart4: "#247b50",
-    chartGrid: "#e2e7ec",
-    chartAxis: "#526070",
+    chartGrid: "#e0e4ea",
+    chartAxis: "#4c5766",
     chartPrimarySeries: "#1d5fbf",
     chartInkSeries: "#141414",
     chartSecondarySeries: "#767570",
     heatmapScale: ["#eef1f4", "#b8cde6", "#3d73b5", "#1d5fbf"],
     contextEdge: "#8f969e",
-    dimmedEdge: "#dde2e8",
-    focusedEdge: "#1d5fbf",
-    dimmedNode: "#d2d9e0",
-    labelPillBg: "rgba(244, 246, 248, 0.88)",
-    labelInk: "#1c2733",
+    dimmedEdge: "#e4e7ec",
+    focusedEdge: "#141a22",
+    dimmedNode: "#d3d8df",
+    labelPillBg: "rgba(246, 247, 249, 0.88)",
+    labelInk: "#141a22",
     hoverBg: "#ffffff",
-    hoverStroke: "#c7c5be",
-    hoverInk: "#1c2733",
-    focusRing: "#1c2733",
+    hoverStroke: "#bcc4cf",
+    hoverInk: "#141a22",
+    focusRing: "#141a22",
   };
 }
 
@@ -206,7 +213,7 @@ export function getCommunityColor(communityId: string | null | undefined): strin
   return COMMUNITY_PALETTE[idx];
 }
 
-export function getNodeColor(node: GraphNode, mode: ViewMode): string {
+export function getNodeColor(node: GraphNode, mode: ViewMode, dark: boolean): string {
   if (mode === "researchers" && node.label === "Researcher") {
     return getCommunityColor(node.group);
   }
@@ -218,7 +225,7 @@ export function getNodeColor(node: GraphNode, mode: ViewMode): string {
     const yr = node.year || Number(node.group);
     return YEAR_COLORS[yr] || "#b86b1b";
   }
-  return LABEL_COLORS[node.label] || "#6e7681";
+  return ENTITY_HEX[dark ? "dark" : "light"][node.label] || "#6e7681";
 }
 
 export function truncateCanvasLabel(label: string, maxChars = 36): string {

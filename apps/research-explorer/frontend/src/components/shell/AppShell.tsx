@@ -6,7 +6,8 @@ import { BrandMark, Icon } from "./icons";
 import { StaleApiNotice } from "./StaleApiNotice";
 
 const DESKTOP_TABS: Array<[PageKey, string]> = [
-  ["graph", "Graph"],
+  ["ask", "Ask"],
+  ["explore", "Explore"],
   ["trends", "Trends"],
   ["topics", "Topics"],
   ["organizations", "Organizations"],
@@ -15,17 +16,15 @@ const DESKTOP_TABS: Array<[PageKey, string]> = [
 ];
 
 const MOBILE_TABS: Array<[PageKey, string]> = [
-  ["graph", "Graph"],
+  ["ask", "Ask"],
+  ["explore", "Explore"],
   ["trends", "Trends"],
   ["topics", "Topics"],
-  ["organizations", "Organizations"],
 ];
-
-const MOBILE_MORE: Array<{ key: string; label: string; icon: string; action: () => void }> = [];
 
 interface AppShellProps {
   route: Route;
-  /** Graph, Release v4 analysis, and full Ask view manage their own viewport scrolling. */
+  /** Ask, Explore and the v4 release analysis manage their own viewport scrolling. */
   fullBleed: boolean;
   children: React.ReactNode;
 }
@@ -35,11 +34,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
   const toggleDarkMode = useExplorerStore((s) => s.toggleDarkMode);
   const setSearchModalOpen = useExplorerStore((s) => s.setSearchModalOpen);
   const askDrawerOpen = useExplorerStore((s) => s.askDrawerOpen);
-  const toggleAskDrawer = useExplorerStore((s) => s.toggleAskDrawer);
   const setAskDrawerOpen = useExplorerStore((s) => s.setAskDrawerOpen);
-  const setPathFinderOpen = useExplorerStore((s) => s.setPathFinderOpen);
-  const setCompareModalOpen = useExplorerStore((s) => s.setCompareModalOpen);
-  const setCaveatsModalOpen = useExplorerStore((s) => s.setCaveatsModalOpen);
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -101,18 +96,8 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
     };
   }, [moreOpen]);
 
-  const handleAskClick = () => {
-    if (route.page === "ask") {
-      document.getElementById("main-content")?.focus();
-      return;
-    }
-    toggleAskDrawer();
-  };
-
-  void MOBILE_MORE;
-
   return (
-    <div className={route.page === "graph" ? "app-shell app-shell--tool" : "app-shell"}>
+    <div className={route.page === "explore" ? "app-shell app-shell--tool" : "app-shell"}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
@@ -151,22 +136,11 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
             onClick={() => setSearchModalOpen(true)}
             data-testid="open-global-search"
             aria-label="Search entities, methods, organizations and papers"
-            aria-keyshortcuts="Control+K Meta+K /"
+            aria-keyshortcuts="Control+K Meta+K"
           >
             <Icon name="search" size={16} strokeWidth={1.8} />
-            <span className="search-placeholder">Search entities…</span>
+            <span className="search-placeholder">Search the graph</span>
             <kbd aria-hidden="true">⌘K</kbd>
-          </button>
-
-          <button
-            type="button"
-            className={`topbar-ask-btn ${askDrawerOpen || route.page === "ask" ? "is-active" : ""}`}
-            onClick={handleAskClick}
-            aria-expanded={route.page === "ask" ? true : askDrawerOpen}
-            data-testid="open-ask-drawer"
-          >
-            <Icon name="ask" size={16} strokeWidth={1.8} />
-            <span>Ask</span>
           </button>
 
           <button
@@ -187,8 +161,8 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
               onClick={() => setOverflowOpen((v) => !v)}
               aria-expanded={overflowOpen}
               aria-haspopup="menu"
-              aria-label="Workspace menu and v4 tools"
-              title="About and v4 tools"
+              aria-label="Menu"
+              title="About and v4 release analysis"
               data-testid="header-overflow-btn"
             >
               <Icon name="more" size={18} />
@@ -205,7 +179,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
                   }}
                 >
                   <Icon name="about" size={16} />
-                  <span>About &amp; provenance</span>
+                  <span>About</span>
                 </button>
                 <button
                   type="button"
@@ -217,41 +191,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
                   }}
                 >
                   <Icon name="network" size={16} />
-                  <span>Release v4 analysis</span>
-                </button>
-                <div className="overflow-sep" role="separator" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOverflowOpen(false);
-                    setPathFinderOpen(true);
-                  }}
-                >
-                  <Icon name="send" size={16} />
-                  <span>Find paths</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOverflowOpen(false);
-                    setCompareModalOpen(true);
-                  }}
-                >
-                  <Icon name="sliders" size={16} />
-                  <span>Compare entities</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOverflowOpen(false);
-                    setCaveatsModalOpen(true);
-                  }}
-                >
-                  <Icon name="warning" size={16} />
-                  <span>Data caveats</span>
+                  <span>v4 release analysis</span>
                 </button>
               </div>
             )}
@@ -270,6 +210,22 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
           {children}
         </main>
         <AskDrawer />
+        {route.page !== "ask" && !askDrawerOpen && (
+          <div className="ask-rail">
+            <button
+              type="button"
+              className="ask-rail-btn"
+              onClick={() => setAskDrawerOpen(true)}
+              aria-expanded={false}
+              aria-keyshortcuts="/"
+              title="Open the conversation (/)"
+              data-testid="open-ask-drawer"
+            >
+              <Icon name="ask" size={18} strokeWidth={1.8} />
+              <span>Ask</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <nav className="tabbar" aria-label="Main">
@@ -295,7 +251,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
             aria-haspopup="menu"
             aria-controls="more-sheet"
             aria-current={
-              ["communities", "network", "ask", "about"].includes(active) ? "page" : undefined
+              ["organizations", "communities", "network", "node", "about"].includes(active) ? "page" : undefined
             }
             onClick={() => setMoreOpen((v) => !v)}
             data-testid="tabbar-more"
@@ -305,65 +261,29 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
           </button>
           {moreOpen && (
             <div className="more-sheet" id="more-sheet" role="menu">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false);
-                  navigate(pathFor("communities"));
-                }}
-                aria-current={active === "communities" ? "page" : undefined}
-              >
-                <Icon name="communities" />
-                <span>Communities</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false);
-                  navigate(pathFor("network"));
-                }}
-                aria-current={active === "network" ? "page" : undefined}
-              >
-                <Icon name="network" />
-                <span>Network</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setAskDrawerOpen(true);
-                }}
-                aria-current={askDrawerOpen || active === "ask" ? "page" : undefined}
-              >
-                <Icon name="ask" />
-                <span>Ask graph</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false);
-                  navigate(pathFor("network", "release"));
-                }}
-              >
-                <Icon name="trends" />
-                <span>Release v4 analysis</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreOpen(false);
-                  navigate(pathFor("about"));
-                }}
-                aria-current={active === "about" ? "page" : undefined}
-              >
-                <Icon name="about" />
-                <span>About</span>
-              </button>
+              {(
+                [
+                  ["organizations", "Organizations", pathFor("organizations"), "organizations"],
+                  ["communities", "Communities", pathFor("communities"), "communities"],
+                  ["network", "Network", pathFor("network"), "network"],
+                  ["release", "v4 release analysis", pathFor("network", "release"), "trends"],
+                  ["about", "About", pathFor("about"), "about"],
+                ] as const
+              ).map(([key, label, href, icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    navigate(href);
+                  }}
+                  aria-current={route.path === href ? "page" : undefined}
+                >
+                  <Icon name={icon} />
+                  <span>{label}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>

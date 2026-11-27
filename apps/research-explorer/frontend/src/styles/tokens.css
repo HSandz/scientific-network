@@ -1,0 +1,178 @@
+/* ==========================================================================
+   The one visual system (approved reference: docs/design/chat-first/).
+   - One sans family. Scale 12 / 13 / 14 / 16 / 20 / 28.
+   - Neutral surfaces with one subtle step. Radii 6 / 10 / 14.
+   - One accent (graphite) for actions and focus. Colour is reserved for data:
+     eight entity colours, and the warm/cool pair for rising and falling only.
+   Entity hex values are mirrored for the canvas in lib/colors.ts (ENTITY_HEX);
+   tests/design-tokens.spec.ts keeps the two equal and checks contrast.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Type. "RTN Figures" patches Atkinson's slashed zero (see fonts.css). */
+  --sans: "RTN Figures", "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-28: 1.75rem;
+  --fs-answer: 0.9375rem;
+  --lh-answer: 1.6;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  /* Surfaces and text */
+  --page: #F6F7F9;
+  --surface: #FFFFFF;
+  --subtle: #EDEFF3;
+  --ink: #141A22;
+  --muted: #4C5766;
+  --rule: #E0E4EA;
+  --control: #BCC4CF;
+  --decor: #7A8794;
+
+  --accent: #141A22;
+  --accent-ink: #FFFFFF;
+  --focus: #141A22;
+
+  /* Entities: at least 4.5:1 on page, surface and subtle. */
+  --researcher: #4F6E22;
+  --paper-node: #5F6B77;
+  --org: #4A586C;
+  --topic: #A94355;
+  --venue: #8A5A24;
+  --method: #5546C8;
+  --task: #10766A;
+  --dataset: #983580;
+
+  /* Rising and falling only. -ink is for text; the plain pair is for fills and lines. */
+  --rising-ink: #9A5200;
+  --falling-ink: #1F5E9E;
+  --heat: #E3870E;
+  --cool: #2F6DB5;
+  --neutral: #A4ADB7;
+  --heat-tint: rgb(227 135 14 / 0.15);
+  --cool-tint: rgb(47 109 181 / 0.13);
+  --neutral-tint: rgb(120 132 146 / 0.14);
+
+  /* States */
+  --positive: #2E7D4F;
+  --negative: #B3363B;
+  --warning: #9A5200;
+  --warning-tint: rgb(227 135 14 / 0.14);
+  --negative-tint: rgb(179 54 59 / 0.10);
+  --shadow-pop: 0 12px 32px -16px rgb(16 24 36 / 0.35);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --page: #0E1217;
+  --surface: #161B22;
+  --subtle: #1F2630;
+  --ink: #E9EDF2;
+  --muted: #A6B1BF;
+  --rule: #2A323E;
+  --control: #465261;
+  --decor: #6A7786;
+
+  --accent: #E9EDF2;
+  --accent-ink: #0E1217;
+  --focus: #E9EDF2;
+
+  --researcher: #A9C76E;
+  --paper-node: #95A2B0;
+  --org: #A9BAD3;
+  --topic: #EC93A1;
+  --venue: #D7A56A;
+  --method: #ABA2F5;
+  --task: #52C9B6;
+  --dataset: #E08CCB;
+
+  --rising-ink: #F3B35C;
+  --falling-ink: #8AB8F0;
+  --heat: #F0A23B;
+  --cool: #5E9BE6;
+  --neutral: #6E7B89;
+  --heat-tint: rgb(240 162 59 / 0.18);
+  --cool-tint: rgb(94 155 230 / 0.18);
+  --neutral-tint: rgb(150 163 178 / 0.16);
+
+  --positive: #5CC98A;
+  --negative: #F08A8E;
+  --warning: #F3B35C;
+  --warning-tint: rgb(240 162 59 / 0.16);
+  --negative-tint: rgb(240 138 142 / 0.14);
+  --shadow-pop: 0 12px 32px -12px rgb(0 0 0 / 0.65);
+}
+
+/* Names used by components written before this system; each resolves to a token above. */
+:root, :root.dark {
+  --paper: var(--page);
+  --ground: var(--page);
+  --sunken: var(--subtle);
+  --raised: var(--subtle);
+  --active: color-mix(in srgb, var(--ink) 11%, var(--surface));
+  --border: var(--rule);
+  --text: var(--ink);
+  --faint: var(--muted);
+  --primary: var(--accent);
+  --primary-ink: var(--accent-ink);
+  --heat-ink: var(--rising-ink);
+  --cool-ink: var(--falling-ink);
+
+  --pill-positive-bg: color-mix(in srgb, var(--positive) 13%, transparent);
+  --pill-negative-bg: var(--negative-tint);
+  --pill-warning-bg: var(--warning-tint);
+  --pill-warning-ink: var(--rising-ink);
+  --pill-neutral-bg: var(--subtle);
+  --pill-neutral-ink: var(--ink);
+  --chart-1: var(--ink);
+  --chart-2: var(--decor);
+  --chart-3: var(--cool);
+  --chart-4: var(--task);
+  --chart-grid: var(--rule);
+  --chart-axis: var(--muted);
+
+  --s-1: var(--fs-13);
+  --s0: var(--fs-14);
+  --s1: var(--fs-16);
+  --s2: var(--fs-20);
+  --s3: var(--fs-28);
+  --s4: var(--fs-28);
+
+  --radius-card: var(--r-md);
+  --radius-control: var(--r-sm);
+  --row-height: 44px;
+  --sidebar-width: 272px;
+  --inspector-width: 392px;
+  --gap: 12px;
+  --pad: 20px;
+  --control-height: 34px;
+  --fs-title: var(--fs-20);
+  --fs-section: var(--fs-16);
+  --fs-kpi: var(--fs-28);
+  --fs-body: var(--fs-14);
+  --fs-small: var(--fs-12);
+}
+:root { --pill-positive-ink: #1F5C39; --pill-negative-ink: #8E2A2E; }
+:root.dark { --pill-positive-ink: #8FE0B0; --pill-negative-ink: #F7B0B3; }
+
+/* ---------- Buttons: primary, secondary, ghost, icon ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid transparent;
+  background: transparent; color: var(--ink); font-size: var(--fs-13); white-space: nowrap; cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 84%, var(--surface)); }
+.btn-secondary { background: var(--surface); border-color: var(--control); }
+.btn-secondary:hover:not(:disabled), .btn-ghost:hover:not(:disabled), .btn-icon:hover:not(:disabled) { background: var(--subtle); }
+.btn-icon { width: 32px; padding: 0; flex: none; }
+.btn:active:not(:disabled) { background: var(--active); color: var(--ink); }

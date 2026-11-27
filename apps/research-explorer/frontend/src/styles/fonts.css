@@ -1,6 +1,5 @@
 /* Self-hosted type: no runtime dependency on Google Fonts.
-   - Source Serif 4 (variable, optical size) for headlines, answer prose and paper titles.
-   - Atkinson Hyperlegible Next for interface text, tables and numbers.
+   - One family, Atkinson Hyperlegible Next, for all interface text and answers.
    - "RTN Figures": Atkinson's zero is slashed ("0.0%" reads like "Ø.Ø%") and the font has
      no unslashed alternate, so the digits 0-9 alone are set in Source Sans 3, which has a
      plain zero and tabular figures. It is listed first in --sans with a digits-only
@@ -9,8 +8,6 @@
 @import "@fontsource/atkinson-hyperlegible-next/400-italic.css";
 @import "@fontsource/atkinson-hyperlegible-next/500.css";
 @import "@fontsource/atkinson-hyperlegible-next/700.css";
-@import "@fontsource-variable/source-serif-4/opsz.css";
-@import "@fontsource-variable/source-serif-4/opsz-italic.css";
 
 @font-face {
   font-family: "RTN Figures";

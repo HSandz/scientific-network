@@ -98,7 +98,7 @@ export const EvidencePanel: React.FC<{
                     useExplorerStore
                       .getState()
                       .enterWalkView(sub.title, sub.nodes, sub.edges, sub.centerId);
-                    navigate("/");
+                    navigate("/explore");
                   }}
                   data-testid="evidence-show-walk-in-graph"
                 >

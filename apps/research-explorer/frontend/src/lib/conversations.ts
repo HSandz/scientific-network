@@ -1,7 +1,7 @@
 /**
  * Ask conversation history, kept in this browser's localStorage only.
  * Each conversation holds its turns (question plus the final answer payload) so a reload or
- * a link to /ask/<id> restores the answer and its evidence without re-running the model.
+ * a link to /?thread=<id> restores the answer and its evidence without re-running the model.
  */
 import { create } from "zustand";
 import type { AskResult } from "../types/navigator";
