@@ -7,6 +7,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-27-002 — Chat-first Explorer redesign](2026-11-27-002-chat-first-redesign.md): partial; stale-API guards committed (`92952a0`), design mock-ups in `docs/design/chat-first/` await user approval.
 - [WORK-2026-11-27-001 — Graph-first Explorer and Navigator merge](2026-11-27-001-graph-first-merge.md): merged Navigator into Explorer (`/` enriched graph canvas + `?graph=v4|enriched` toggle, unified full-width header, `1680px` 12-col analysis tabs, Trends+Pulse, sortable Topics table, 3-pane Orgs, live Ask drawer with canvas walk highlighting, declarative copy, 404 recovery); `uv run pytest` 796 passed / 1 skipped, backend 30/30 unit+nav & 9/9 integration, Navigator Playwright 8/8 (`7690` + live LLM `8080`, `87` multi-viewport screens, zero `320px` overflow), v4 + contracts Playwright 54/54 (`7689`, 17 visual baselines regenerated).
 
 - [WORK-2026-11-26-003 — Navigator UI/UX redesign](2026-11-26-003-ui-redesign.md): frontend rebuilt on the approved mockup (new shell, real paths, evidence-first Ask, Pulse/Trends/Topics/Groups/Map/Network/Node/About/Explore); summary-first answer prompts (19 dev questions: faithfulness 0.9474 unchanged); organization paper lists now use affiliation triples; `pytest` 796 passed / 1 skipped, backend 42/42, Navigator 11/11, v4 + contracts 54/54; live Ask 2 of 3 faithful; Ask and benchmark organization attribution left for a user decision.
