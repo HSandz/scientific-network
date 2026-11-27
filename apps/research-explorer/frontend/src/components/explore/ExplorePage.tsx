@@ -21,8 +21,8 @@ const FINDINGS = [
   ["topics", "Inferred topic trends"],
 ] as const;
 
-/** The shell's rail beside the Explorer: none on phones, icons only below 1280px (shell.css). */
-const railWidth = (viewport: number) => (viewport <= 768 ? 0 : viewport < 1280 ? 64 : 232);
+/** No left app rail remains in the unified graph-first shell. */
+const railWidth = (_viewport: number) => 0;
 
 /**
  * Explore: the Sigma graph Explorer (v4 behaviour unchanged) inside the Navigator shell.

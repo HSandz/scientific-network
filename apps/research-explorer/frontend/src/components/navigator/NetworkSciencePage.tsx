@@ -287,7 +287,7 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
 
           <p className="note">
             The communities inside these networks are on the{" "}
-            <a className="textlink" href={pathFor("map")} onClick={(e) => linkClick(e, pathFor("map"))}>
+            <a className="textlink" href={pathFor("communities")} onClick={(e) => linkClick(e, pathFor("communities"))}>
               Map
             </a>
             .

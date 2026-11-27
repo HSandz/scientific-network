@@ -11,7 +11,7 @@ function targetFor(id: string): string | null {
   const k = kindFromId(id);
   if (!k) return null;
   if (["Method", "Task", "Dataset", "Topic"].includes(k)) return pathFor("topics", id);
-  if (k === "Organization") return pathFor("groups", id);
+  if (k === "Organization") return pathFor("organizations", id);
   if (k === "Researcher" || k === "Paper") return pathFor("node", id);
   return null;
 }

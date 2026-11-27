@@ -189,7 +189,7 @@ const Profile: React.FC<{ d: GroupDetailResponse; id: string; onSelectGroup: (id
             <ul className="plain-list">
               {anchored.map((c) => (
                 <li key={c.community}>
-                  <button type="button" className="rowlink" onClick={() => navigate(pathFor("map", `N1:${c.community}`))}>
+                  <button type="button" className="rowlink" onClick={() => navigate(pathFor("communities", `N1:${c.community}`))}>
                     Co-author cluster: {c.display_name}
                   </button>{" "}
                   <span className="muted">{plural(c.members, "researcher")}</span>
@@ -371,7 +371,7 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
             <Directory data={g} activeId={activeId} onSelect={pick} shown={limit} onMore={() => setLimit((n) => n + PAGE)} />
           </aside>
           <div className="groups-detail">
-            <button type="button" className="textlink back-link groups-back" onClick={() => navigate(pathFor("groups"))}>
+            <button type="button" className="textlink back-link groups-back" onClick={() => navigate(pathFor("organizations"))}>
               ‹ All organizations
             </button>
             {detail.isLoading && <LoadingLine />}

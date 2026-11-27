@@ -1,36 +1,30 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useExplorerStore } from "../../stores/useExplorerStore";
-import { useConversations } from "../../lib/conversations";
 import { linkClick, navigate, pathFor, type PageKey, type Route } from "../../lib/router";
+import { AskDrawer } from "../ask/AskDrawer";
 import { BrandMark, Icon } from "./icons";
 
-const NAV: Array<[PageKey, string]> = [
-  ["pulse", "Pulse"],
-  ["ask", "Ask"],
+const DESKTOP_TABS: Array<[PageKey, string]> = [
+  ["graph", "Graph"],
   ["trends", "Trends"],
   ["topics", "Topics"],
-  ["groups", "Groups"],
-  ["map", "Map"],
+  ["organizations", "Organizations"],
+  ["communities", "Communities"],
   ["network", "Network"],
-  ["explore", "Explore"],
 ];
+
 const MOBILE_TABS: Array<[PageKey, string]> = [
-  ["pulse", "Pulse"],
-  ["ask", "Ask"],
+  ["graph", "Graph"],
   ["trends", "Trends"],
   ["topics", "Topics"],
-  ["groups", "Groups"],
+  ["organizations", "Organizations"],
 ];
-const MORE: Array<[PageKey, string]> = [
-  ["map", "Map"],
-  ["network", "Network"],
-  ["explore", "Explore"],
-  ["about", "About"],
-];
+
+const MOBILE_MORE: Array<{ key: string; label: string; icon: string; action: () => void }> = [];
 
 interface AppShellProps {
   route: Route;
-  /** Ask and Explore fill the viewport and manage their own scrolling. */
+  /** Graph, Release v4 analysis, and full Ask view manage their own viewport scrolling. */
   fullBleed: boolean;
   children: React.ReactNode;
 }
@@ -39,19 +33,51 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
   const darkMode = useExplorerStore((s) => s.darkMode);
   const toggleDarkMode = useExplorerStore((s) => s.toggleDarkMode);
   const setSearchModalOpen = useExplorerStore((s) => s.setSearchModalOpen);
-  const conversations = useConversations((s) => s.conversations);
+  const askDrawerOpen = useExplorerStore((s) => s.askDrawerOpen);
+  const toggleAskDrawer = useExplorerStore((s) => s.toggleAskDrawer);
+  const setAskDrawerOpen = useExplorerStore((s) => s.setAskDrawerOpen);
+  const setPathFinderOpen = useExplorerStore((s) => s.setPathFinderOpen);
+  const setCompareModalOpen = useExplorerStore((s) => s.setCompareModalOpen);
+  const setCaveatsModalOpen = useExplorerStore((s) => s.setCaveatsModalOpen);
+
+  const [overflowOpen, setOverflowOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const overflowRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  // A node profile belongs to no rail item, so none is marked as current there.
+
   const active: PageKey = route.page;
 
-  useEffect(() => setMoreOpen(false), [route.path]);
+  useEffect(() => {
+    setOverflowOpen(false);
+    setMoreOpen(false);
+  }, [route.path]);
+
+  useEffect(() => {
+    if (!overflowOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (overflowRef.current && !overflowRef.current.contains(e.target as Node)) {
+        setOverflowOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOverflowOpen(false);
+        overflowRef.current?.querySelector<HTMLElement>('[data-testid="header-overflow-btn"]')?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [overflowOpen]);
+
   useEffect(() => {
     if (!moreOpen) return;
     const onDown = (e: MouseEvent) => {
       if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
-    // Menu keyboard pattern: focus moves in on open, arrows cycle, Escape returns to the button.
     const items = () => Array.from(moreRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
     items()[0]?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -74,81 +100,74 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
     };
   }, [moreOpen]);
 
-  const recent = conversations.slice(0, 6);
-  const activeConversation = route.page === "ask" ? route.param : null;
-
-  const navItem = (key: PageKey, label: string) => {
-    const href = pathFor(key);
-    return (
-      <a
-        key={key}
-        href={href}
-        onClick={(e) => linkClick(e, href)}
-        className="nav-item"
-        data-testid={`nav-${key}`}
-        title={label}
-        aria-current={active === key ? "page" : undefined}
-      >
-        <Icon name={key} />
-        <span>{label}</span>
-      </a>
-    );
+  const handleAskClick = () => {
+    if (route.page === "ask") {
+      document.getElementById("main-content")?.focus();
+      return;
+    }
+    toggleAskDrawer();
   };
 
+  void MOBILE_MORE;
+
   return (
-    <div className={route.page === "explore" ? "app-shell app-shell--tool" : "app-shell"}>
+    <div className={route.page === "graph" ? "app-shell app-shell--tool" : "app-shell"}>
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <nav className="rail" aria-label="Main">
-        <a className="brand" href="/" onClick={(e) => linkClick(e, "/")}>
-          <BrandMark />
-          <span className="brand-name">Research Trend Navigator</span>
-        </a>
-        {NAV.map(([key, label]) => (
-          <React.Fragment key={key}>
-            {navItem(key, label)}
-            {key === "ask" && route.page === "ask" && recent.length > 0 && (
-              <div className="history" aria-label="Recent conversations" role="group">
-                <div className="history-title">Recent conversations</div>
-                {recent.map((c) => {
-                  const href = pathFor("ask", c.id);
-                  return (
-                    <a
-                      key={c.id}
-                      href={href}
-                      onClick={(e) => linkClick(e, href)}
-                      title={c.turns[0]?.question || c.title}
-                      aria-current={activeConversation === c.id ? "true" : undefined}
-                      data-testid="rail-conversation"
-                    >
-                      {c.title}
-                    </a>
-                  );
-                })}
-              </div>
-            )}
-          </React.Fragment>
-        ))}
-        <div className="rail-spacer" />
-        {navItem("about", "About")}
-      </nav>
 
-      <div className="shell-main">
-        <header className="topbar">
+      <header className="topbar">
+        <a className="brand" href="/" onClick={(e) => linkClick(e, "/")} data-testid="brand-home">
+          <BrandMark size={20} />
+          <span className="brand-name">Research Network Explorer</span>
+        </a>
+
+        <nav className="topnav" aria-label="Main">
+          {DESKTOP_TABS.map(([key, label]) => {
+            const href = pathFor(key);
+            const isCurrent = active === key;
+            return (
+              <a
+                key={key}
+                href={href}
+                onClick={(e) => linkClick(e, href)}
+                className="topnav-link"
+                data-testid={`nav-${key}`}
+                aria-current={isCurrent ? "page" : undefined}
+              >
+                <span>{label}</span>
+              </a>
+            );
+          })}
+        </nav>
+
+        <div className="topbar-spacer" />
+
+        <div className="topbar-actions">
           <button
             type="button"
             className="search-trigger"
             onClick={() => setSearchModalOpen(true)}
             data-testid="open-global-search"
-            aria-label="Search topics, methods, groups and people"
+            aria-label="Search entities, methods, organizations and papers"
             aria-keyshortcuts="Control+K Meta+K /"
           >
-            <Icon name="search" size={18} strokeWidth={1.8} />
-            <span className="search-placeholder">Search topics, methods, groups, people…</span>
+            <Icon name="search" size={16} strokeWidth={1.8} />
+            <span className="search-placeholder">Search entities…</span>
             <kbd aria-hidden="true">⌘K</kbd>
           </button>
-          <div className="topbar-spacer" />
+
+          <button
+            type="button"
+            className={`topbar-ask-btn ${askDrawerOpen || route.page === "ask" ? "is-active" : ""}`}
+            onClick={handleAskClick}
+            aria-expanded={route.page === "ask" ? true : askDrawerOpen}
+            data-testid="open-ask-drawer"
+          >
+            <Icon name="ask" size={16} strokeWidth={1.8} />
+            <span>Ask</span>
+          </button>
+
           <button
             type="button"
             className="icon-btn"
@@ -157,10 +176,89 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
             aria-label={darkMode ? "Switch to light theme" : "Switch to dark theme"}
             title={darkMode ? "Switch to light theme" : "Switch to dark theme"}
           >
-            <Icon name={darkMode ? "sun" : "moon"} size={19} strokeWidth={1.7} />
+            <Icon name={darkMode ? "sun" : "moon"} size={18} strokeWidth={1.7} />
           </button>
-        </header>
 
+          <div ref={overflowRef} className="topbar-overflow">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => setOverflowOpen((v) => !v)}
+              aria-expanded={overflowOpen}
+              aria-haspopup="menu"
+              aria-label="Workspace menu and v4 tools"
+              title="About and v4 tools"
+              data-testid="header-overflow-btn"
+            >
+              <Icon name="more" size={18} />
+            </button>
+            {overflowOpen && (
+              <div className="overflow-menu" role="menu" data-testid="header-overflow-menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="overflow-about"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    navigate(pathFor("about"));
+                  }}
+                >
+                  <Icon name="about" size={16} />
+                  <span>About &amp; provenance</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="overflow-release-v4"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    navigate(pathFor("network", "release"));
+                  }}
+                >
+                  <Icon name="network" size={16} />
+                  <span>Release v4 analysis</span>
+                </button>
+                <div className="overflow-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    setPathFinderOpen(true);
+                  }}
+                >
+                  <Icon name="send" size={16} />
+                  <span>Find paths</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    setCompareModalOpen(true);
+                  }}
+                >
+                  <Icon name="sliders" size={16} />
+                  <span>Compare entities</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOverflowOpen(false);
+                    setCaveatsModalOpen(true);
+                  }}
+                >
+                  <Icon name="warning" size={16} />
+                  <span>Data caveats</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <div className="shell-body">
         <main
           id="main-content"
           tabIndex={-1}
@@ -168,6 +266,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
         >
           {children}
         </main>
+        <AskDrawer />
       </div>
 
       <nav className="tabbar" aria-label="Main">
@@ -181,7 +280,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
               aria-current={active === key ? "page" : undefined}
               data-testid={`tabbar-${key}`}
             >
-              <Icon name={key} size={22} />
+              <Icon name={key} size={20} />
               <span>{label}</span>
             </a>
           );
@@ -192,30 +291,76 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
             aria-expanded={moreOpen}
             aria-haspopup="menu"
             aria-controls="more-sheet"
-            aria-current={MORE.some(([k]) => k === active) ? "page" : undefined}
+            aria-current={
+              ["communities", "network", "ask", "about"].includes(active) ? "page" : undefined
+            }
             onClick={() => setMoreOpen((v) => !v)}
             data-testid="tabbar-more"
           >
-            <Icon name="more" size={22} />
+            <Icon name="more" size={20} />
             <span>More</span>
           </button>
           {moreOpen && (
             <div className="more-sheet" id="more-sheet" role="menu">
-              {MORE.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    navigate(pathFor(key));
-                  }}
-                  aria-current={active === key ? "page" : undefined}
-                >
-                  <Icon name={key} />
-                  <span>{label}</span>
-                </button>
-              ))}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  navigate(pathFor("communities"));
+                }}
+                aria-current={active === "communities" ? "page" : undefined}
+              >
+                <Icon name="communities" />
+                <span>Communities</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  navigate(pathFor("network"));
+                }}
+                aria-current={active === "network" ? "page" : undefined}
+              >
+                <Icon name="network" />
+                <span>Network</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setAskDrawerOpen(true);
+                }}
+                aria-current={askDrawerOpen || active === "ask" ? "page" : undefined}
+              >
+                <Icon name="ask" />
+                <span>Ask graph</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  navigate(pathFor("network", "release"));
+                }}
+              >
+                <Icon name="trends" />
+                <span>Release v4 analysis</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMoreOpen(false);
+                  navigate(pathFor("about"));
+                }}
+                aria-current={active === "about" ? "page" : undefined}
+              >
+                <Icon name="about" />
+                <span>About</span>
+              </button>
             </div>
           )}
         </div>

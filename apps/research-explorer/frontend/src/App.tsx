@@ -5,6 +5,7 @@ import { AppShell } from "./components/shell/AppShell";
 import { explorerApi } from "./lib/api";
 import { exploreFocusHandler, queueExploreFocus } from "./lib/exploreBridge";
 import {
+  canonicalRedirectUrl,
   currentRoute,
   linkClick,
   navigate,
@@ -13,6 +14,7 @@ import {
   pathFor,
   pathForTab,
   tabForRoute,
+  titleForRoute,
   useRoute,
   type Route,
 } from "./lib/router";
@@ -22,7 +24,6 @@ import { DashboardOnly } from "./components/analytics/DashboardNavigation";
 
 const ExplorePage = React.lazy(() => import("./components/explore/ExplorePage").then((m) => ({ default: m.ExplorePage })));
 const AnalyticsView = React.lazy(() => import("./components/analytics/AnalyticsView").then((m) => ({ default: m.AnalyticsView })));
-const PulsePage = React.lazy(() => import("./components/navigator/PulsePage").then((m) => ({ default: m.PulsePage })));
 const TrendsPage = React.lazy(() => import("./components/navigator/TrendsPage").then((m) => ({ default: m.TrendsPage })));
 const SubjectPage = React.lazy(() => import("./components/navigator/SubjectPage").then((m) => ({ default: m.SubjectPage })));
 const GroupsPage = React.lazy(() => import("./components/navigator/GroupsPage").then((m) => ({ default: m.GroupsPage })));
@@ -31,8 +32,7 @@ const NetworkSciencePage = React.lazy(() => import("./components/navigator/Netwo
 const AskPage = React.lazy(() => import("./components/navigator/AskPage").then((m) => ({ default: m.AskPage })));
 const Node360Page = React.lazy(() => import("./components/navigator/Node360Page").then((m) => ({ default: m.Node360Page })));
 const AboutDataPage = React.lazy(() => import("./components/navigator/AboutDataPage").then((m) => ({ default: m.AboutDataPage })));
-const SearchCommandModal = React.lazy(() => import("./components/search/SearchCommandModal").then((m) => ({ default: m.SearchCommandModal })));
-const NavigatorSearchModal = React.lazy(() => import("./components/search/NavigatorSearchModal").then((m) => ({ default: m.NavigatorSearchModal })));
+const UnifiedSearchModal = React.lazy(() => import("./components/search/UnifiedSearchModal").then((m) => ({ default: m.UnifiedSearchModal })));
 const CaveatsModal = React.lazy(() => import("./components/modals/CaveatsModal").then((m) => ({ default: m.CaveatsModal })));
 
 /** Network has two views: the enriched graph's network science and the frozen v4 release analysis. */
@@ -75,8 +75,8 @@ function applyRouteToStore(r: Route) {
   const tab = tabForRoute(r);
   const patch: Partial<ReturnType<typeof useExplorerStore.getState>> = {};
   if (r.page === "topics" && r.param !== s.selectedSubjectId && r.param) patch.selectedSubjectId = r.param;
-  if (r.page === "groups" && r.param !== s.selectedGroupId) patch.selectedGroupId = r.param;
-  if (r.page === "map" && r.param !== s.selectedCommunityId) patch.selectedCommunityId = r.param;
+  if (r.page === "organizations" && r.param !== s.selectedGroupId) patch.selectedGroupId = r.param;
+  if (r.page === "communities" && r.param !== s.selectedCommunityId) patch.selectedCommunityId = r.param;
   if (r.page === "node" && r.param && r.param !== s.node360Id) patch.node360Id = r.param;
   if (Object.keys(patch).length) useExplorerStore.setState(patch);
   if (s.workspaceTab !== tab) s.setWorkspaceTab(tab);
@@ -89,20 +89,20 @@ function pathFromStore(r: Route): string | null {
   if (tabForRoute(r) === tab) {
     // Same page: follow id changes made inside a page (openSubject, openGroup, …).
     if (tab === "subjects" && s.selectedSubjectId && s.selectedSubjectId !== r.param) return pathFor("topics", s.selectedSubjectId);
-    if (tab === "groups" && (s.selectedGroupId || null) !== (r.param || null)) return pathFor("groups", s.selectedGroupId);
-    if (tab === "communities" && (s.selectedCommunityId || null) !== (r.param || null)) return pathFor("map", s.selectedCommunityId);
+    if (tab === "groups" && (s.selectedGroupId || null) !== (r.param || null)) return pathFor("organizations", s.selectedGroupId);
+    if (tab === "communities" && (s.selectedCommunityId || null) !== (r.param || null)) return pathFor("communities", s.selectedCommunityId);
     if (tab === "node360" && s.node360Id && s.node360Id !== r.param) return pathFor("node", s.node360Id);
     return null;
   }
-  if (tab === "pulse") return "/";
+  if (tab === "pulse") return "/trends";
   const path = pathForTab(tab, {
     subject: s.selectedSubjectId,
     group: s.selectedGroupId,
     community: s.selectedCommunityId,
     node: s.node360Id,
   });
-  // Moving between Explore sub-views keeps the Explorer's query string.
-  if (EXPLORE_TABS.has(tab) && r.page === "explore") return `${path}${r.search}`;
+  // Moving between Graph and Table sub-views keeps the Explorer's query string.
+  if (EXPLORE_TABS.has(tab) && r.page === "graph") return `${path}${r.search}`;
   return path;
 }
 
@@ -139,9 +139,18 @@ export const App: React.FC = () => {
     force((n) => n + 1); // charts read colours from CSS variables
   }, [darkMode]);
 
-  // Route → store on every navigation (Back and Forward included).
+  // Route → store + legacy path redirect + document title on every navigation.
   useLayoutEffect(() => {
+    const canon = canonicalRedirectUrl(window.location.pathname, window.location.search, window.location.hash);
+    if (canon) {
+      navigate(canon, { replace: true, keepScroll: true });
+      return;
+    }
     applyRouteToStore(route);
+  }, [route]);
+
+  useEffect(() => {
+    document.title = titleForRoute(route);
   }, [route]);
 
   // Store → route: pages and Explorer code still call openSubject / setWorkspaceTab.
@@ -199,7 +208,7 @@ export const App: React.FC = () => {
     const prev = lastPath.current;
     lastPath.current = key;
     if (prev === null || prev === key) return;
-    if (route.page === "ask" || route.page === "explore") return;
+    if (route.page === "ask" || route.page === "graph") return;
     document.getElementById("main-content")?.focus({ preventScroll: true });
   }, [route.page, route.param]);
 
@@ -209,14 +218,24 @@ export const App: React.FC = () => {
     staleTime: 300_000,
   });
 
-  const isExplore = route.page === "explore";
+  const isGraphWorkspace = route.page === "graph";
   const isRelease = route.page === "network" && route.param === "release";
-  const fullBleed = route.page === "ask" || isExplore || isRelease;
+  const fullBleed = route.page === "ask" || isGraphWorkspace || isRelease;
 
-  /** v4 dashboard drill-down: show a bounded neighbourhood in Explore. */
+  /** Drill-down: show a bounded neighbourhood in Graph. */
   const focusInGraph = (id: string, name?: string) => {
     const state = useExplorerStore.getState();
-    state.setViewMode(id.startsWith("researcher:") ? "researchers" : id.startsWith("organization:") ? "organizations" : "citations");
+    const isEnrichedSubject =
+      id.startsWith("method:") || id.startsWith("task:") || id.startsWith("dataset:");
+    state.setViewMode(
+      isEnrichedSubject
+        ? "heterogeneous"
+        : id.startsWith("researcher:")
+          ? "researchers"
+          : id.startsWith("organization:")
+            ? "organizations"
+            : "citations",
+    );
     state.resetFilters();
     state.setEdgeFilterMode("all");
     queueExploreFocus({ nodeId: id, name, replace: true });
@@ -227,8 +246,8 @@ export const App: React.FC = () => {
 
   let page: React.ReactNode;
   switch (route.page) {
-    case "pulse":
-      page = <PulsePage />;
+    case "graph":
+      page = <ExplorePage />;
       break;
     case "ask":
       page = <AskPage onOpenNode360={openNode360} />;
@@ -249,10 +268,10 @@ export const App: React.FC = () => {
         </div>
       );
       break;
-    case "groups":
+    case "organizations":
       page = <div className="view"><GroupsPage selectedGroupId={route.param} onSelectGroup={openGroup} onOpenNode360={openNode360} /></div>;
       break;
-    case "map":
+    case "communities":
       page = <div className="view"><CommunitiesPage selectedCommunityId={route.param} onSelectCommunity={openCommunity} onOpenNode360={openNode360} /></div>;
       break;
     case "network":
@@ -279,9 +298,6 @@ export const App: React.FC = () => {
           />
         </div>
       );
-      break;
-    case "explore":
-      page = <ExplorePage />;
       break;
     case "node":
       page = <div className="view"><Node360Page nodeId={route.param} onSelectNode={openNode360} onShowInExplore={focusInGraph} /></div>;
@@ -311,12 +327,15 @@ export const App: React.FC = () => {
         </AppShell>
       </div>
       <React.Suspense fallback={null}>
-        {searchModalOpen &&
-          (isExplore ? (
-            <SearchCommandModal onFocusNodeInGraph={(id, name) => exploreFocusHandler()?.(id, name)} />
-          ) : (
-            <NavigatorSearchModal />
-          ))}
+        {searchModalOpen && (
+          <UnifiedSearchModal
+            onFocusNodeInGraph={(id, name) =>
+              isGraphWorkspace && exploreFocusHandler()
+                ? exploreFocusHandler()?.(id, name)
+                : focusInGraph(id, name)
+            }
+          />
+        )}
         {caveatsModalOpen && <CaveatsModal summary={summaryQuery.data} />}
         {pathFinderOpen && <PathFinderModal />}
         {compareModalOpen && <CompareModal />}

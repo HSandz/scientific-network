@@ -52,6 +52,29 @@ const PATHS: Record<string, React.ReactNode> = {
       <path d="m15.5 8.5-2 5-5 2 2-5z" />
     </>
   ),
+  graph: (
+    <>
+      <circle cx="6" cy="12" r="2.2" />
+      <circle cx="18" cy="6" r="2.2" />
+      <circle cx="18" cy="18" r="2.2" />
+      <path d="M8 11 16 7M8 13l8 4M18 8.2v7.6" />
+    </>
+  ),
+  organizations: (
+    <>
+      <path d="M4 20V9l8-5 8 5v11" />
+      <path d="M9 20v-6h6v6" />
+    </>
+  ),
+  communities: (
+    <>
+      <circle cx="6" cy="7" r="2" />
+      <circle cx="17" cy="6" r="2" />
+      <circle cx="9" cy="16" r="2" />
+      <circle cx="18" cy="16" r="2" />
+      <circle cx="13" cy="11" r="1.5" />
+    </>
+  ),
   about: (
     <>
       <circle cx="12" cy="12" r="9" />

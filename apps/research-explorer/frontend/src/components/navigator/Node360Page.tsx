@@ -97,7 +97,7 @@ const Profile: React.FC<{ d: NodeProfileResponse; onSelectNode: (id: string) => 
   const evidence = new Map<string, number>();
   d.neighbors.forEach((n) => evidence.set(n.evidence_kind || "", (evidence.get(n.evidence_kind || "") || 0) + 1));
   const link = typeof props.official_url === "string" ? props.official_url : null;
-  const detailPage = SUBJECTS.includes(d.label) ? pathFor("topics", d.id) : d.label === "Organization" ? pathFor("groups", d.id) : null;
+  const detailPage = SUBJECTS.includes(d.label) ? pathFor("topics", d.id) : d.label === "Organization" ? pathFor("organizations", d.id) : null;
   const authorLine = paper ? paperMeta(paper) : "";
 
   return (

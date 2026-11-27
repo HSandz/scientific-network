@@ -159,7 +159,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
               <ul className="plain-list">
                 {d.top_orgs!.map((o) => (
                   <li key={o.id}>
-                    <button type="button" className="rowlink" onClick={() => navigate(pathFor("groups", o.id))}>
+                    <button type="button" className="rowlink" onClick={() => navigate(pathFor("organizations", o.id))}>
                       {orgName(o.name)}
                     </button>
                     {o.papers != null && <span className="muted">{plural(o.papers, "paper")}</span>}
@@ -320,7 +320,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
               aria-pressed={source === s.id}
               onClick={() => {
                 setSource(s.id);
-                if (selectedCommunityId) navigate(pathFor("map"));
+                if (selectedCommunityId) navigate(pathFor("communities"));
               }}
             >
               {s.label}
@@ -385,7 +385,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
             </>
           )}
         </div>
-        {selectedCommunityId && <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("map"))} onOpenNode360={onOpenNode360} />}
+        {selectedCommunityId && <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("communities"))} onOpenNode360={onOpenNode360} />}
       </div>
 
       {source === "N1" && rising.length > 0 && (

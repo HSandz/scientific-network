@@ -28,7 +28,7 @@ const KIND_WORD: Record<string, string> = {
 
 function targetFor(id: string, label: string): string {
   if (["Method", "Task", "Dataset", "Topic"].includes(label)) return pathFor("topics", id);
-  if (label === "Organization") return pathFor("groups", id);
+  if (label === "Organization") return pathFor("organizations", id);
   return pathFor("node", id);
 }
 
