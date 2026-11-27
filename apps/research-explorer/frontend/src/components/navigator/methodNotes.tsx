@@ -33,8 +33,8 @@ export const TrendsMethodNote: React.FC<{ yearTotals?: Record<string, number | n
           <b>Emerging</b>: barely present before 2023, then established.
         </li>
         <li>
-          <b>Stable</b>: no clear trend. When a stable subject's share still moved by at least {MIN_CHANGE_POINTS} points and by a factor of {GREW_RATIO}, it is labelled <b>Grew, not consistently</b> or{" "}
-          <b>Fell, not consistently</b>. That label is wording only; the analysis class stays Stable.
+          <b>Stable</b>: no clear trend. When a stable subject's share still moved by at least {MIN_CHANGE_POINTS} points and by a factor of {GREW_RATIO}, it is labelled <b>Net gain</b> or{" "}
+          <b>Net drop</b>. That label is display wording only; the statistical class stays Stable.
         </li>
       </ul>
       {extra && (

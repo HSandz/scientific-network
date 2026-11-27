@@ -155,13 +155,13 @@ export const InfoPopover: React.FC<{ label?: string; children: React.ReactNode; 
   );
 };
 
-/* ---------- "How this was measured" drawer ---------- */
+/* ---------- "Methods and caveats" drawer ---------- */
 export const MethodDrawer: React.FC<{
   title?: string;
   triggerLabel?: string;
   children: React.ReactNode;
   testId?: string;
-}> = ({ title = "How this was measured", triggerLabel = "How this was measured", children, testId }) => {
+}> = ({ title = "Methods and caveats", triggerLabel = "Methods and caveats", children, testId }) => {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   return (
@@ -228,17 +228,49 @@ export const LoadingLine: React.FC<{ children?: React.ReactNode }> = ({ children
   </p>
 );
 
-export const ErrorLine: React.FC<{ error: unknown; onRetry?: () => void }> = ({ error, onRetry }) => (
-  <p role="alert" className="error-line">
-    <Icon name="warning" size={18} />
-    <span>{error instanceof Error ? error.message : String(error)}</span>
-    {onRetry && (
-      <button type="button" className="textlink" onClick={onRetry}>
-        Try again
-      </button>
-    )}
-  </p>
-);
+export const ErrorLine: React.FC<{
+  error: unknown;
+  onRetry?: () => void;
+  backTo?: string;
+  backLabel?: string;
+}> = ({ error, onRetry, backTo, backLabel }) => {
+  const path = typeof window !== "undefined" ? window.location.pathname : "/";
+  const inferred =
+    path.startsWith("/topics/")
+      ? { to: "/topics", label: "Browse all topics" }
+      : path.startsWith("/organizations/")
+        ? { to: "/organizations", label: "All organizations" }
+        : path.startsWith("/communities/")
+          ? { to: "/communities", label: "All communities" }
+          : null;
+  const fallback = backTo
+    ? { to: backTo, label: backLabel || "Go back" }
+    : inferred;
+
+  return (
+    <div role="alert" className="error-line" data-testid="error-recovery">
+      <div className="error-line-msg">
+        <Icon name="warning" size={18} />
+        <span>{error instanceof Error ? error.message : String(error)}</span>
+      </div>
+      <div className="error-line-actions">
+        {onRetry && (
+          <button type="button" className="quiet-btn" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        {fallback && (
+          <AppLink to={fallback.to} className="quiet-btn">
+            {fallback.label}
+          </AppLink>
+        )}
+        <AppLink to="/" className="quiet-btn">
+          Return to Graph
+        </AppLink>
+      </div>
+    </div>
+  );
+};
 
 /** Bar with a quiet track, used for specialisation and rankings. */
 export const BarTrack: React.FC<{ value: number; max: number; label?: string }> = ({ value, max, label }) => (

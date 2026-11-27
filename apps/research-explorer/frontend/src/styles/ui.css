@@ -49,7 +49,15 @@ dialog.drawer li + li { margin-top: 4px; }
 .bar-track { background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 3px; height: 6px; }
 .note { color: var(--muted); font-size: 0.9375rem; margin-top: 12px; max-width: 64ch; }
 .loading-line { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: 24px 0; }
-.error-line { display: flex; align-items: center; gap: 10px; color: var(--negative); margin: 16px 0; flex-wrap: wrap; }
+.error-line {
+  display: flex; flex-direction: column; gap: 12px; margin: 16px 0; padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--negative) 40%, var(--rule));
+  border-radius: var(--r-md); background: var(--surface); color: var(--ink); max-width: 100%;
+}
+.error-line-msg { display: flex; align-items: flex-start; gap: 10px; color: var(--negative); font-weight: 500; }
+.error-line-msg svg { flex: none; margin-top: 2px; }
+.error-line-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.error-line-actions a { text-decoration: none; }
 .spin { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--rule); border-top-color: var(--ink); border-radius: 50%; animation: rtn-spin .8s linear infinite; flex: none; }
 @keyframes rtn-spin { to { transform: rotate(360deg); } }
 .chip-btn {

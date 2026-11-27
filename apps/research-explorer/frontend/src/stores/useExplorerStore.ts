@@ -367,7 +367,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
     },
     {
       id: "preset-ten-predicates",
-      name: "10-Predicate Knowledge Ecosystem",
+      name: "Core Research Ecosystem",
       graphVersionMode: "enriched",
   supportsEnriched: true,
   viewMode: "heterogeneous",

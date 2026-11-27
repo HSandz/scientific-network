@@ -338,9 +338,9 @@ const Turn: React.FC<{
 /* ---------- Welcome ---------- */
 const Welcome: React.FC<{ demos: AskDemoItem[]; onDemo: (d: AskDemoItem) => void }> = ({ demos, onDemo }) => (
   <div className="welcome">
-    <h1>What would you like to know?</h1>
+    <h1>Ask the research graph</h1>
     <p>
-      Ask about AAAI and IJCAI papers from 2021 to 2025. A small language model plans the steps, reads the knowledge graph, and writes an answer whose numbers are checked against the data.
+      Query AAAI and IJCAI papers from 2021 to 2025. A small language model plans traversal steps, queries the knowledge graph, and verifies cited figures against retrieved rows.
     </p>
     <div className="intent-groups">
       {INTENTS.map((g) => (
@@ -352,8 +352,8 @@ const Welcome: React.FC<{ demos: AskDemoItem[]; onDemo: (d: AskDemoItem) => void
           {g.items.map(([id, hint]) => {
             if (id === "pulse")
               return (
-                <button key={id} type="button" className="card-btn" onClick={() => navigate("/")}>
-                  What's heating up across all subjects?
+                <button key={id} type="button" className="card-btn" onClick={() => navigate("/trends")}>
+                  View 2021–2025 trend momentum leaderboard
                   <small>{hint}</small>
                 </button>
               );

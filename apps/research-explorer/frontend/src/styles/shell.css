@@ -401,7 +401,8 @@
 .explore-tool:hover, .explore-tool-icon:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--rule)); }
 .explore-tool.is-on, .explore-tool-icon.is-on { background: var(--sunken); }
 @media (max-width: 768px) {
-  .explore-toolbar { padding: 6px 10px; gap: 6px; }
+  .explore-toolbar { padding: 6px 10px; gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .explore-toolbar::-webkit-scrollbar { display: none; }
   .explore-version { display: none; }
   .explore-tool-icon { width: 44px; height: 44px; }
 }

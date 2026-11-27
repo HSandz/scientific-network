@@ -35,8 +35,8 @@ export const MOMENTUM_WORD: Record<DisplayMomentum, string> = {
   emerging: "Emerging",
   stable: "Stable",
   declining: "Declining",
-  "grew-unsteady": "Grew, not consistently",
-  "fell-unsteady": "Fell, not consistently",
+  "grew-unsteady": "Net gain",
+  "fell-unsteady": "Net drop",
 };
 
 function pct(x: number): string {
