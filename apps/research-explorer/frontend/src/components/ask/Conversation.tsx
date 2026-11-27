@@ -201,6 +201,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
             <p>
               13,617 main-track papers, 2021–2025. A small language model plans the steps, queries the graph, and its numbers are checked against the rows it retrieved.
             </p>
+            {docked && <p data-testid="dock-hint">Type a question, or choose “Ask about this” on a row. “Show on canvas” under an answer opens its walk in Ask.</p>}
             {!docked && composer}
             {demosQuery.isLoading ? (
               <p className="loading-line">

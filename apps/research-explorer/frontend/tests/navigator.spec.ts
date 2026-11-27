@@ -185,7 +185,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByTestId("trends-how")).toBeFocused();
   });
 
-  test("Topics (/topics): sortable table, Show in graph, subject profile & unknown ID recovery", async ({
+  test("Topics (/topics): sortable table, Show on canvas, subject profile & unknown ID recovery", async ({
     page,
   }) => {
     await open(page, "/topics", '[data-testid="topics-table"]');
@@ -204,7 +204,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     );
     await expect(page.getByTestId("page-subjects")).toContainText("not by a language model");
 
-    // Show in graph returns to canvas with focused center
+    // Show on canvas returns to canvas with focused center
     await page.getByTestId("show-in-graph-btn").click();
     await expect(page).toHaveURL("/explore");
     await expect(page.getByTestId("sigma-canvas-container")).toBeVisible();
@@ -216,7 +216,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page).toHaveURL("/topics");
   });
 
-  test("Organizations (/organizations) & Communities (/communities): detail, matrix & Show in graph", async ({
+  test("Organizations (/organizations) & Communities (/communities): detail, matrix & Show on canvas", async ({
     page,
   }) => {
     await open(page, "/organizations", '[data-testid="org-row"]');

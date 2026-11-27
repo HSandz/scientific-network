@@ -7,6 +7,7 @@ import { paperMeta, usePapers } from "../../lib/usePapers";
 import { MIN_ORG_PAPERS } from "../../config/display";
 import type { GroupDetailResponse, GroupsResponse } from "../../types/navigator";
 import { BarTrack, CopyIdButton, EntityDot, ErrorLine, InfoPopover, LoadingLine, MethodDrawer, PageHead, Section } from "../ui/primitives";
+import { EntityButtons } from "../ui/RowActions";
 import { GroupMatrix } from "./GroupMatrix";
 
 interface GroupsPageProps {
@@ -68,17 +69,7 @@ const Profile: React.FC<{ d: GroupDetailResponse; id: string; onSelectGroup: (id
         <div className="topic-kind">
           <EntityDot kind="Organization" />
           <span>Organization{country ? ` in ${country}` : ""}</span>
-          {onShowInGraph && (
-            <button
-              type="button"
-              className="chip-btn"
-              style={{ marginLeft: "auto" }}
-              onClick={() => onShowInGraph(id, name)}
-              data-testid="show-in-graph-btn"
-            >
-              Show in graph
-            </button>
-          )}
+          <EntityButtons entity={{ id, name, label: "Organization" }} onShowInGraph={onShowInGraph} />
         </div>
         <h2>{name}</h2>
         {specs.length > 0 && <p className="sub">Most concentrated on {specs.slice(0, 2).map((s) => subjectName(s.subject_name, s.kind).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())).join(" and ")}.</p>}
@@ -319,7 +310,7 @@ export const GroupsPage: React.FC<GroupsPageProps> = ({ selectedGroupId, onSelec
   };
 
   return (
-    <div data-testid="page-groups">
+    <div data-testid="page-groups" className="groups-page">
       <PageHead title="Organizations" sub="Specialisations, partner institutions, and shared papers across the corpus" />
       <div className="controls">
         <div className="seg groups-matrix-toggle" role="group" aria-label="View">

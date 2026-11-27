@@ -167,7 +167,7 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
         />
       </Section>
 
-      <Section id="quality" title="How accurate the added facts are" hint="Samples judged by AI evaluators, not by people. Intervals are 95% Wilson intervals: they cover sampling error, not evaluator error." testId="about-quality">
+      <Section id="quality" title="Accuracy of the added facts" hint="Samples judged by AI evaluators, not by people. Intervals are 95% Wilson intervals: they cover sampling error, not evaluator error." testId="about-quality">
         <Figures
           caption="Added facts judged correct"
           head={["What was checked", "Correct, of those decided", "95% interval", "If unclear counts as wrong"]}
@@ -190,7 +190,7 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
       </Section>
 
       {qa && (
-        <Section id="benchmark" title="How well Ask answers" testId="about-benchmark">
+        <Section id="benchmark" title="Ask evaluation results" testId="about-benchmark">
           <p className="prose">
             <b>The main score measures agreement with the graph, not truth.</b> Reference answers were computed from the graph itself, so a system that reads the graph has an advantage, and a correct answer taken from abstracts can score zero. The test has
             69 questions; 54 have factual answers.

@@ -260,7 +260,7 @@ th {
 /* Frozen scientific dashboard: one reading flow, chart-led findings, quiet chrome. */
 .analytics-dashboard { container-type: inline-size; scroll-padding-top: 80px; }
 .analytics-heading { max-width: 1680px; width: 100%; margin-inline: auto; padding: 24px clamp(16px, 2.5vw, 40px) 20px; display: flex; justify-content: space-between; gap: 24px; }
-.analytics-heading h1 { font-family: var(--sans); font-weight: 700; letter-spacing: -0.02em; }
+.analytics-heading h1 { font-family: var(--sans); font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
 .analytics-heading details { max-width: 340px; }
 .analytics-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 10px max(16px, calc((100% - 1680px) / 2 + clamp(16px, 2.5vw, 40px))); background: var(--ground); border-bottom: 1px solid var(--border); overflow-x: auto; }
 .analytics-nav button { flex-shrink: 0; font-size: 12px; min-height: 38px; }

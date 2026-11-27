@@ -7,6 +7,7 @@ import { fmtPct, momentumT, readPalette, rowHue, thermal } from "../../lib/therm
 import { displayMomentum, MIN_ORG_PAPERS, momentumSentence, MOMENTUM_WORD } from "../../config/display";
 import type { TrendRow } from "../../types/navigator";
 import { BarTrack, EntityDot, ErrorLine, InfoPopover, LoadingLine, MethodDrawer, MomentumChip, PageHead, Section } from "../ui/primitives";
+import { RowActions } from "../ui/RowActions";
 import { HeatCells, LineChart } from "../charts/charts";
 import { TrendsMethodNote } from "./methodNotes";
 
@@ -101,33 +102,20 @@ export const TrendsPage: React.FC<{
               <li key={r.id}>
                 <button type="button" className="board-name" onClick={() => navigate(pathFor("topics", r.id))}>
                   {name(r)}
+                  {on && (
+                    <span className="on-chart" style={{ background: thermal(tOf(r), p) }} title="On the chart">
+                      <span className="sr-only"> (on the chart)</span>
+                    </span>
+                  )}
                 </button>
                 <span className="board-change">
                   {fmtPct(shares[0] * 100)} → <b>{fmtPct(shares[shares.length - 1] * 100)}</b>
                 </span>
-                <div style={{ gridColumn: 2, gridRow: "1 / span 2", display: "flex", gap: 6, alignItems: "center" }}>
-                  <button
-                    type="button"
-                    className={`plot-toggle ${on ? "is-on" : ""}`}
-                    aria-pressed={on}
-                    aria-label={`${on ? "Remove" : "Add"} ${name(r)} ${on ? "from" : "to"} the chart`}
-                    onClick={() => toggle(r.id)}
-                    style={on ? { borderColor: thermal(tOf(r), p) } : undefined}
-                  >
-                    {on ? "On chart" : "Chart"}
-                  </button>
-                  {onShowInGraph && (
-                    <button
-                      type="button"
-                      className="plot-toggle"
-                      onClick={() => onShowInGraph(r.id, name(r))}
-                      title={`Show ${name(r)} in graph`}
-                      data-testid={`show-in-graph-${r.id}`}
-                    >
-                      Graph
-                    </button>
-                  )}
-                </div>
+                <RowActions
+                  entity={{ id: r.id, name: name(r), label: kind }}
+                  onShowInGraph={onShowInGraph}
+                  first={{ label: on ? "Remove from chart" : "Add to chart", run: () => toggle(r.id), testId: `chart-toggle-${r.id}` }}
+                />
               </li>
             );
           })}
@@ -141,7 +129,7 @@ export const TrendsPage: React.FC<{
   const pulseYears = (pulse.data?.years || [2021, 2022, 2023, 2024, 2025]).map(String);
 
   return (
-    <div data-testid="page-trends">
+    <div data-testid="page-trends" className="trends-page">
       <PageHead
         title="Research trends"
         sub="Annual share trajectories across AAAI and IJCAI (2021–2025)"
@@ -203,7 +191,7 @@ export const TrendsPage: React.FC<{
             <div className="ui-card" style={{ minWidth: 0 }}>
               <h2 style={{ fontSize: "var(--s1)", margin: 0 }}>Year-by-year share heat table</h2>
               <p className="note" style={{ marginTop: 4 }}>
-                Top {Math.min(25, data.heatmap.length)} {KINDS.find((k) => k[0] === kind)![1].toLowerCase()} in this slice. Click a row for its profile or compare trajectories on the chart.
+                Top {Math.min(25, data.heatmap.length)} {KINDS.find((k) => k[0] === kind)![1].toLowerCase()} in this slice. Select a row for its profile.
               </p>
               <div className="heat-table" data-chart-label="Trends heat map" data-chart-rendered="true" data-chart-point-count={data.heatmap.length * 5}>
                 <div className="heat-head" aria-hidden="true">
@@ -214,6 +202,7 @@ export const TrendsPage: React.FC<{
                     </span>
                   ))}
                   <span className="r">Momentum</span>
+                  <span />
                 </div>
                 {data.heatmap.slice(0, 25).map((h) => {
                   const r = byId.get(h.id);
@@ -221,7 +210,8 @@ export const TrendsPage: React.FC<{
                   const shares = h.years.map((y) => y.share);
                   const disp = displayMomentum(h.class, shares);
                   return (
-                    <button key={h.id} type="button" className="heat-row" onClick={() => navigate(pathFor("topics", h.id))} aria-label={`${name(h)}. ${momentumSentence(h.class, shares)}.`}>
+                    <div key={h.id} className="heat-line">
+                    <button type="button" className="heat-row" onClick={() => navigate(pathFor("topics", h.id))} aria-label={`${name(h)}. ${momentumSentence(h.class, shares)}.`}>
                       <span className="heat-name">
                         <EntityDot kind={kind} />
                         <span>{name(h)}</span>
@@ -231,6 +221,8 @@ export const TrendsPage: React.FC<{
                         <MomentumChip cls={h.class} t={t} label={MOMENTUM_WORD[disp]} title={momentumSentence(h.class, shares)} />
                       </span>
                     </button>
+                    <RowActions entity={{ id: h.id, name: name(h), label: kind }} onShowInGraph={onShowInGraph} />
+                    </div>
                   );
                 })}
               </div>

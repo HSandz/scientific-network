@@ -10,6 +10,7 @@ import { displayMomentum, MIN_RESEARCHER_PAPERS, momentumSentence, MOMENTUM_WORD
 import type { SubjectDetailResponse } from "../../types/navigator";
 import { LineChart } from "../charts/charts";
 import { AppLink, BarTrack, EntityDot, ErrorLine, InfoPopover, LoadingLine, MethodDrawer, MomentumChip, Section } from "../ui/primitives";
+import { EntityButtons } from "../ui/RowActions";
 import { TopicMethodNote } from "./methodNotes";
 import { TopicsIndex } from "./TopicsIndex";
 
@@ -124,17 +125,7 @@ const Detail: React.FC<{ d: SubjectDetailResponse; onSelectSubject: (id: string)
           <EntityDot kind={kind} />
           <span>{kind}</span>
           {trend && <MomentumChip cls={trend.class} t={t} label={MOMENTUM_WORD[displayMomentum(trend.class, shares)]} title={momentumSentence(trend.class, shares)} />}
-          {onShowInGraph && (
-            <button
-              type="button"
-              className="chip-btn"
-              style={{ marginLeft: "auto" }}
-              onClick={() => onShowInGraph(d.id, name)}
-              data-testid="show-in-graph-btn"
-            >
-              Show in graph
-            </button>
-          )}
+          <EntityButtons entity={{ id: d.id, name, label: kind }} onShowInGraph={onShowInGraph} />
         </div>
         <h1 data-testid="topic-headline">{trend && shares.length ? heroSentence(name, kind, trend.class, shares, fastest) : name}</h1>
         <p className="sub">
@@ -278,7 +269,7 @@ const Detail: React.FC<{ d: SubjectDetailResponse; onSelectSubject: (id: string)
       )}
 
       {d.description && (
-        <Section id="what" title="What it is">
+        <Section id="what" title="Description">
           <p className="prose">{d.description.text}</p>
           <p className="note">
             {d.description.source_kind === "wikipedia" ? (

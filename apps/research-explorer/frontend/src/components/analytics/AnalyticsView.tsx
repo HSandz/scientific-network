@@ -187,7 +187,7 @@ export const AnalyticsView: React.FC<{
             Analytics · AAAI + IJCAI · 2021–2025
           </p>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Explore the AI Research Network
+            Release v4 analysis
           </h1>
           <p className="text-sm text-muted mt-2">
             Evidence, collaboration and inferred research trends in one frozen
@@ -752,7 +752,7 @@ export const AnalyticsView: React.FC<{
               component; it does not display every member.
             </p>
           </Panel>
-          <Panel title="What do frozen researcher communities study?">
+          <Panel title="Topics of frozen researcher communities">
             <div className="community-figures">
               <div>
                 <RankedBars

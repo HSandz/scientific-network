@@ -302,7 +302,7 @@
 }
 .toolbar-popover { position: relative; display: inline-flex; min-width: 0; }
 .toolbar-popover-panel {
-  position: fixed; z-index: 60; max-width: calc(100vw - 16px); overflow-y: auto;
+  position: fixed; inset: auto; margin: 0; padding: 0; z-index: 60; max-width: calc(100vw - 16px); overflow-y: auto;
   background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); color: var(--ink);
 }

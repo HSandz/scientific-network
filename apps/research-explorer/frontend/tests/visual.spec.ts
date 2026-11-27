@@ -17,7 +17,7 @@ test("analytics overview desktop and mobile visual baseline", async ({
   await page.goto("/?tab=analytics");
   await expect(
     page.getByRole("heading", {
-      name: "Explore the AI Research Network",
+      name: "Release v4 analysis",
       exact: true,
     }),
   ).toBeInViewport();

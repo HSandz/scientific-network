@@ -36,7 +36,7 @@ test("seven sections coexist, anchors navigate and all figures use one cached an
   await expect(page.locator("[data-analytics-section]")).toHaveCount(7);
   await expect(
     page.getByRole("heading", {
-      name: "Explore the AI Research Network",
+      name: "Release v4 analysis",
       exact: true,
     }),
   ).toBeInViewport();

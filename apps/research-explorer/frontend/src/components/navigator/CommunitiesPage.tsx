@@ -10,6 +10,7 @@ import { paperMeta, usePapers } from "../../lib/usePapers";
 import { MIN_RESEARCHER_PAPERS } from "../../config/display";
 import type { CommunityNodeItem } from "../../types/navigator";
 import { EntityDot, ErrorLine, LoadingLine, MethodDrawer, PageHead, Section } from "../ui/primitives";
+import { RowActions } from "../ui/RowActions";
 import { Icon } from "../shell/icons";
 import { ClusterMap } from "./ClusterMap";
 
@@ -94,7 +95,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
             {plural(d.size, d.source === "N1" ? "researcher" : d.source === "N2" ? "organization" : "linked subject")}
           </p>
 
-          <h3>What it is about</h3>
+          <h3>Summary</h3>
           {d.summary ? (
             <>
               <p className="prose prose-sm">{cleanCommunityRefs(d.summary)}</p>
@@ -164,11 +165,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
                       {orgName(o.name)}
                     </button>
                     {o.papers != null && <span className="muted">{plural(o.papers, "paper")}</span>}
-                    {onShowInGraph && (
-                      <button type="button" className="textlink" style={{ fontSize: "0.75rem", marginLeft: 8 }} onClick={() => onShowInGraph(o.id, orgName(o.name))}>
-                        Show in graph
-                      </button>
-                    )}
+                    <RowActions entity={{ id: o.id, name: orgName(o.name), label: "Organization" }} onShowInGraph={onShowInGraph} />
                   </li>
                 ))}
               </ul>
@@ -192,11 +189,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
                         {r.name}
                       </button>
                       <span className="muted">{plural(r.papers, "paper")}</span>
-                      {onShowInGraph && (
-                        <button type="button" className="textlink" style={{ fontSize: "0.75rem", marginLeft: 8 }} onClick={() => onShowInGraph(r.id, r.name)}>
-                          Show in graph
-                        </button>
-                      )}
+                      <RowActions entity={{ id: r.id, name: r.name, label: "Researcher" }} onShowInGraph={onShowInGraph} />
                     </li>
                   ))}
                 </ul>
@@ -211,7 +204,7 @@ const Panel: React.FC<{ cid: string; onClose: () => void; onOpenNode360: (id: st
               <p>{d.hubs!.slice(0, 5).join(", ")}</p>
               {(d.brokers?.length || 0) > 0 && (
                 <>
-                  <h3>People who connect it to other clusters</h3>
+                  <h3>Bridging researchers</h3>
                   <p>{d.brokers!.slice(0, 5).join(", ")}</p>
                 </>
               )}
@@ -321,7 +314,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
 
   return (
     <div data-testid="page-communities">
-      <PageHead title="Map of research clusters" sub="Groups of subjects, people and organizations that belong together. Select one to read about it." />
+      <PageHead title="Research clusters" sub="Groups of subjects, people and organizations that belong together. Select one to read about it." />
       <div className="controls">
         <div className="seg seg-wrap" role="group" aria-label="Kind of cluster">
           {SOURCES.map((s) => (
@@ -349,6 +342,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
       {list.isLoading && <LoadingLine />}
       {list.isError && <ErrorLine error={list.error} onRetry={() => list.refetch()} />}
 
+      <div className="map-frame">
       <div className={`map-layout ${selectedCommunityId ? "has-panel" : ""}`}>
         <div className="map-main">
           {list.data && (
@@ -362,7 +356,7 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
                   </>
                 ) : null}
                 <span>
-                  Circle size shows {info.unit}. {items.length > shown.length ? `The ${shown.length} largest of ${items.length} are on the map; all are listed below.` : ""}
+                  Circle size shows {info.unit}. {items.length > shown.length ? `The ${shown.length} largest of ${items.length} are on the map; all are in the list.` : ""}
                 </span>
               </div>
               {shown.length ? (
@@ -377,9 +371,17 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
               ) : (
                 <p className="note">No cluster matches that filter.</p>
               )}
-              <details className="map-all">
-                <summary>All {items.length} clusters as a list</summary>
-                <ul className="plain-list">
+            </>
+          )}
+        </div>
+        <div className="map-side">
+          {selectedCommunityId ? (
+            <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("communities"))} onOpenNode360={onOpenNode360} onShowInGraph={onShowInGraph} />
+          ) : (
+            list.data && (
+              <section className="map-list ui-card" aria-labelledby="map-list-h" data-testid="community-list">
+                <h2 id="map-list-h">All {items.length} clusters</h2>
+                <ul className="plain-list" tabIndex={0} aria-labelledby="map-list-h">
                   {items.map((it) => (
                     <li key={it.id}>
                       <button type="button" className="rowlink" onClick={() => onSelectCommunity(it.id)}>
@@ -392,11 +394,11 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
                     </li>
                   ))}
                 </ul>
-              </details>
-            </>
+              </section>
+            )
           )}
         </div>
-        {selectedCommunityId && <Panel cid={selectedCommunityId} onClose={() => navigate(pathFor("communities"))} onOpenNode360={onOpenNode360} onShowInGraph={onShowInGraph} />}
+      </div>
       </div>
 
       {source === "N1" && rising.length > 0 && (

@@ -6,6 +6,7 @@ import { subjectName } from "../../lib/names";
 import { fmtPct, momentumT, readPalette, rowHue } from "../../lib/thermal";
 import { displayMomentum, momentumSentence, MOMENTUM_WORD } from "../../config/display";
 import { HeatCells } from "../charts/charts";
+import { RowActions } from "../ui/RowActions";
 import { EntityDot, ErrorLine, LoadingLine, MomentumChip, PageHead } from "../ui/primitives";
 
 const KINDS: Array<[string, string]> = [
@@ -120,7 +121,9 @@ export const TopicsIndex: React.FC<{
                       Momentum <SortIcon col="cagr" />
                     </button>
                   </th>
-                  {onShowInGraph && <th className="num">Graph</th>}
+                  <th className="actions">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -155,18 +158,9 @@ export const TopicsIndex: React.FC<{
                           title={momentumSentence(s.class, shares)}
                         />
                       </td>
-                      {onShowInGraph && (
-                        <td className="num">
-                          <button
-                            type="button"
-                            className="quiet-btn"
-                            onClick={() => onShowInGraph(s.id, subjectName(s.name, s.kind))}
-                            data-testid={`show-in-graph-${s.id}`}
-                          >
-                            Show in graph
-                          </button>
-                        </td>
-                      )}
+                      <td className="actions">
+                        <RowActions entity={{ id: s.id, name: subjectName(s.name, s.kind), label: s.kind }} onShowInGraph={onShowInGraph} />
+                      </td>
                     </tr>
                   );
                 })}

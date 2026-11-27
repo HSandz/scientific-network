@@ -20,7 +20,7 @@ export const GroupMatrix: React.FC<{ data: GroupsResponse; onSelectGroup: (id: s
 
   return (
     <>
-      <Section id="matrix" title="Who specialises in which topic" hint="The largest organizations in this selection against the 12 topics they publish on most. 1× is average.">
+      <Section id="matrix" title="Topic specialisation" hint="The largest organizations in this selection against the 12 topics they publish on most. 1× is average.">
         {orgs.length ? (
           <>
             <div className="matrix-legend">

@@ -9,6 +9,7 @@ import { displayMomentum, momentumSentence, MOMENTUM_WORD } from "../../config/d
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import type { NodeProfileResponse } from "../../types/navigator";
 import { CopyIdButton, EntityDot, ErrorLine, LoadingLine, MomentumChip, PageHead, Section } from "../ui/primitives";
+import { EntityButtons } from "../ui/RowActions";
 import { countryName } from "./GroupsPage";
 import { YearBars } from "./YearBars";
 
@@ -123,11 +124,7 @@ const Profile: React.FC<{ d: NodeProfileResponse; onSelectNode: (id: string) => 
               Read at the publisher
             </a>
           )}
-          {EXPLORABLE.includes(d.label) && (
-            <button type="button" className="chip-btn" onClick={() => onShowInExplore(d.id, d.name)} data-testid="show-in-graph-btn">
-              Show in graph
-            </button>
-          )}
+          {EXPLORABLE.includes(d.label) && <EntityButtons entity={{ id: d.id, name: d.name, label: d.label }} onShowInGraph={onShowInExplore} />}
         </div>
       </header>
 
@@ -185,7 +182,7 @@ const Profile: React.FC<{ d: NodeProfileResponse; onSelectNode: (id: string) => 
       )}
 
       {d.description && d.description.source_kind !== "template_from_graph_metadata" && (
-        <Section id="what" title="What it is">
+        <Section id="what" title="Description">
           <p className="prose">{d.description.text}</p>
           <p className="note">
             {d.description.source_kind === "wikipedia" ? (
@@ -237,7 +234,7 @@ const Profile: React.FC<{ d: NodeProfileResponse; onSelectNode: (id: string) => 
       )}
 
       {d.neighbors.length > 0 && (
-        <Section id="evidence" title="How these connections are known">
+        <Section id="evidence" title="Evidence for these connections">
           <ul className="plain-list">
             {[...evidence.entries()].map(([kind, n]) => (
               <li key={kind}>

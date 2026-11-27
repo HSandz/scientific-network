@@ -33,7 +33,11 @@ export const ToolbarPopover: React.FC<{
   }, [align]);
 
   useLayoutEffect(() => {
-    if (open) place();
+    if (!open) return;
+    // The top layer: no ancestor's overflow, containment or stacking can clip or move the panel.
+    const box = panel.current;
+    if (box?.showPopover && !box.matches(":popover-open")) box.showPopover();
+    place();
   });
   useEffect(() => {
     if (!open) return;
@@ -52,10 +56,12 @@ export const ToolbarPopover: React.FC<{
     document.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", key, true);
     window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       document.removeEventListener("pointerdown", outside);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
     };
   }, [open, place]);
 
@@ -78,7 +84,7 @@ export const ToolbarPopover: React.FC<{
         {button}
       </button>
       {open && (
-        <div ref={panel} id={id} role="group" aria-label={panelLabel} className="toolbar-popover-panel">
+        <div ref={panel} id={id} {...({ popover: "manual" } as object)} role="group" aria-label={panelLabel} className="toolbar-popover-panel">
           {children(close)}
         </div>
       )}

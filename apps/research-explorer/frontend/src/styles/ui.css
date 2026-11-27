@@ -1,5 +1,5 @@
 /* ---------- Shared page bits: unified sans heading scale, single card/table/button grammar ---------- */
-.page-head h1 { font-family: var(--sans); font-size: clamp(1.65rem, 2.2vw, 2.2rem); line-height: 1.15; letter-spacing: -0.02em; max-width: 36ch; font-weight: 700; margin: 0; text-wrap: balance; }
+.page-head h1 { font-family: var(--sans); font-size: 1.75rem; line-height: 1.15; letter-spacing: -0.02em; max-width: 36ch; font-weight: 700; margin: 0; text-wrap: balance; }
 .page-head .sub { color: var(--muted); margin-top: 6px; font-size: var(--s1); }
 .lede { font-family: var(--sans); font-size: 1.0625rem; line-height: 1.55; max-width: 72ch; margin-top: 12px; color: var(--ink); }
 .section { margin-top: 44px; }
