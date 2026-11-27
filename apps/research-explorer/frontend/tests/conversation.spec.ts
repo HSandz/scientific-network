@@ -85,11 +85,11 @@ test("settings popover sends the chosen mode and cache setting; Escape closes it
   const sent = await script(page, [reply([["final", answer("Done.")]])]);
   await home(page);
   await page.getByTestId("ask-settings").click();
-  await expect(page.getByRole("dialog", { name: "Answer settings" })).toContainText("Use recorded answers when available");
+  await expect(page.getByRole("group", { name: "Answer settings" })).toContainText("Use recorded answers when available");
   await page.getByRole("radiogroup", { name: "How to search" }).getByText("Global").click();
   await page.getByTestId("ask-use-cache").uncheck();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Answer settings" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Answer settings" })).toHaveCount(0);
   await expect(page.getByTestId("ask-settings")).toBeFocused();
   await send(page, "What is here?");
   await expect(page.getByTestId("ask-answer-text")).toContainText("Done.");
@@ -265,4 +265,65 @@ test("below 1440 the dock starts folded; / opens it and focuses the question box
   await page.getByTestId("brand-home").focus();
   await page.keyboard.press("/");
   await expect(page.getByTestId("ask-dock").getByTestId("ask-input")).toBeFocused();
+});
+
+test("Enter that confirms an input-method conversion does not send, also as Safari reports it", async ({ page }) => {
+  const sent = await script(page, [reply([["final", answer("Done.")]])]);
+  await home(page);
+  const box = page.getByTestId("ask-input");
+  await box.fill("図の方法");
+  // Safari delivers compositionend first: isComposing is already false and only keyCode 229 remains.
+  for (const init of [{ isComposing: true }, { keyCode: 229 }])
+    await box.evaluate((el, extra) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...extra })), init);
+  await expect(page.getByTestId("ask-turn")).toHaveCount(0);
+  await expect(box).toHaveValue("図の方法");
+  await box.press("Enter");
+  await expect(page.getByTestId("ask-answer-text")).toContainText("Done.");
+  expect(sent).toHaveLength(1);
+});
+
+test("popups close when keyboard focus leaves them, and picking a thread keeps focus", async ({ page }) => {
+  await script(page, [reply([["final", answer("Done.")]])]);
+  await home(page);
+  const settings = page.getByRole("group", { name: "Answer settings" });
+  await page.getByTestId("ask-settings").click();
+  await expect(settings).toBeVisible();
+  await page.getByTestId("ask-input").focus();
+  await expect(settings).toHaveCount(0);
+  await send(page, "Only question");
+  await expect(page.getByTestId("ask-answer-text")).toContainText("Done.");
+  await page.getByTestId("ask-threads").click();
+  await page.getByTestId("ask-new-thread").focus();
+  await expect(page.getByTestId("ask-thread-list")).toHaveCount(0);
+  await page.getByTestId("ask-threads").press("Enter");
+  await page.getByTestId("ask-thread-item").press("Enter");
+  await expect(page.getByTestId("ask-thread-list")).toHaveCount(0);
+  await expect(page.getByTestId("ask-threads")).toBeFocused();
+});
+
+test("a saved thread opens at its latest question", async ({ page }) => {
+  const long = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a long answer.`).join("\n\n");
+  await script(page, [reply([["final", answer(long)]])]);
+  await home(page);
+  for (const [i, q] of ["First question", "Second question"].entries()) {
+    await send(page, q);
+    await expect(page.getByTestId("ask-turn")).toHaveCount(i + 1);
+    await expect(page.getByTestId("ask-submit")).toBeVisible();
+  }
+  const latest = () => page.getByTestId("ask-turn").last().locator(".msg-user");
+  await page.reload();
+  await expect(latest()).toBeInViewport({ timeout: 20_000 });
+  await page.getByTestId("nav-trends").click();
+  await expect(page.getByTestId("ask-dock").getByTestId("ask-turn")).toHaveCount(2);
+  await expect(latest()).toBeInViewport();
+});
+
+test("Escape closes the overlaying dock even when focus is on the page behind it", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/trends");
+  await page.getByTestId("open-ask-dock").click({ timeout: 20_000 });
+  await expect(page.getByTestId("ask-dock")).toBeVisible();
+  await page.getByTestId("nav-trends").focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("ask-dock")).toHaveCount(0);
 });

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAskSession } from "../../lib/askSession";
 import { useConversations } from "../../lib/conversations";
@@ -67,6 +67,8 @@ const ThreadMenu: React.FC<{ title: string; onPick: (id: string) => void }> = ({
                     type="button"
                     aria-current={c.id === threadId ? "true" : undefined}
                     onClick={() => {
+                      // This button leaves with the list, so focus goes back to the one that opened it.
+                      ref.current?.querySelector<HTMLElement>("[aria-expanded]")?.focus();
                       setOpen(false);
                       onPick(c.id);
                     }}
@@ -119,6 +121,15 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
     if (mine.status === "running") setAnnounce(mine.steps.length ? `Step ${mine.steps.length} done` : mine.planArrived ? "Plan ready" : "Reading the question");
     else setAnnounce(mine.status === "error" ? "The answer was not finished." : mine.status === "ambiguous" ? "The question needs a choice." : "The answer is ready.");
   }, [mine?.status, mine?.steps.length, mine?.planArrived]);
+
+  // A thread that is opened, here or in the dock, starts at its latest question.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const turnNodes = el.querySelectorAll<HTMLElement>('[data-testid="ask-turn"]');
+    const latest = turnNodes[turnNodes.length - 1];
+    el.scrollTop = latest ? latest.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 12 : 0;
+  }, [threadId]);
 
   // Keep the newest content in view while it streams, unless the person has scrolled away.
   useEffect(() => {

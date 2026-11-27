@@ -1,4 +1,4 @@
-import React, { Suspense, useRef } from "react";
+import React, { Suspense, useEffect, useRef } from "react";
 import { useAskSession } from "../../lib/askSession";
 import { navigate, pathFor, useRoute, type Route } from "../../lib/router";
 import { Icon } from "../shell/icons";
@@ -8,6 +8,8 @@ const Conversation = React.lazy(() => import("./Conversation").then((m) => ({ de
 /** Pages with room and reason for an open conversation on a wide screen. */
 const OPEN_BY_DEFAULT = new Set(["trends", "topics", "organizations", "communities"]);
 const WIDE = 1440;
+/** Widths where the open dock lies over the page (see ask.css). */
+const OVERLAY = "(min-width: 769px) and (max-width: 1199px)";
 
 export function isDockOpen(route: Route, pref: "open" | "closed" | null, exploreOpen: boolean): boolean {
   if (route.page === "explore") return exploreOpen;
@@ -32,13 +34,27 @@ export const AskDock: React.FC = () => {
   const exploreOpen = useAskSession((s) => s.exploreDockOpen);
   const running = useAskSession((s) => s.live?.status === "running");
   const rail = useRef<HTMLButtonElement>(null);
-  if (route.page === "ask") return null;
-  const open = isDockOpen(route, pref, exploreOpen);
-  const side = route.page === "explore" ? "is-left" : "is-right";
+  const open = route.page !== "ask" && isDockOpen(route, pref, exploreOpen);
   const collapse = () => {
     setDockOpen(route, false);
     requestAnimationFrame(() => rail.current?.focus());
   };
+
+  // While the dock covers part of the page, Escape closes it from the page too. Dialogs keep their own Escape.
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      const target = e.target as Element;
+      if (e.key !== "Escape" || e.defaultPrevented || !window.matchMedia(OVERLAY).matches) return;
+      if (target.closest?.('.ask-dock, [role="dialog"], dialog') || document.querySelector('[aria-modal="true"], dialog:modal')) return;
+      collapse();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  });
+
+  if (route.page === "ask") return null;
+  const side = route.page === "explore" ? "is-left" : "is-right";
 
   if (!open)
     return (

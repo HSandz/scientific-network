@@ -1,6 +1,6 @@
 # Current status
 
-**Updated:** 2026-11-27 ([WORK-2026-11-27-004](work-log/2026-11-27-004-chat-first-phase-3.md))
+**Updated:** 2026-11-27 ([WORK-2026-11-27-005](work-log/2026-11-27-005-phase-3-web-guidance-check.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -10,7 +10,7 @@
 - [x] **Network analysis & GraphRAG (S1–S3, K2–K3):** `analysis-final-exam-v2`, `rag-v1` (228 reports), `qa-eval-v1` (69 test questions, final, unchanged), `k1-answer`; all figures AI-assessed.
 - [x] **Local close-out & licences:** fallbacks, warm-up, re-cached demos, MIT + CC BY 4.0.
 - [x] **Graph-first Explorer + Navigator merge:** single unified app (`/` enriched graph default + `?graph=v4|enriched` switch, persistent Ask drawer with canvas walk highlight, 1,680 px analysis tabs, Trends+Pulse, declarative copy). Checks on 2026-11-27: `pytest` 796 passed / 1 skipped, backend 30/30 + 9/9 integration, Navigator Playwright 8/8 (`7690` + live LLM), v4 + contracts 54/54 (`7689`, 17 baselines regenerated), build passed.
-- [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md), [mock-ups](design/chat-first/README.md)): Phases 0–3 done (stale-API guards; tokens, shell, routes; one conversation on `/` and docked elsewhere). Phases 4–8 not started: the canvas on `/` is still the earlier evidence panel. Latest checks: pytest 796/1 skipped, contracts 17/17, Navigator + guards 14/14, conversation 12/12 (`7690`, run separately); v4 suites (`7689`) not run since Phase 0.
+- [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md), [mock-ups](design/chat-first/README.md)): Phases 0–3 done (stale-API guards; tokens, shell, routes; one conversation on `/` and docked elsewhere). Phases 4–8 not started: the canvas on `/` is still the earlier evidence panel. Latest checks: pytest 796/1 skipped, contracts 17/17, Navigator + guards 14/14, conversation 16/16 (`7690`, run separately); v4 suites (`7689`) not run since Phase 0.
 - [ ] **GitHub data release & deployment:** [`data-v1` draft](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) publish pending; hosted Navigator awaits approval.
 - [ ] **Final deliverables (M5–M6):** arXiv report, slides, demo fallback video, Q&A sheet.
 

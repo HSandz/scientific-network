@@ -26,7 +26,7 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
         <span>Settings</span>
       </button>
       {open && (
-        <div className="adv-menu" id={menuId} role="dialog" aria-label="Answer settings">
+        <div className="adv-menu" id={menuId} role="group" aria-label="Answer settings">
           <fieldset>
             <legend>How to search</legend>
             <div className="seg" role="radiogroup" aria-label="How to search">
@@ -90,10 +90,10 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            send();
-          }
+          if (e.key !== "Enter" || e.shiftKey) return;
+          e.preventDefault();
+          // An Enter that confirms an input-method conversion is not a send. Safari reports it only as key code 229.
+          if (!e.nativeEvent.isComposing && e.keyCode !== 229) send();
         }}
         placeholder={followUp ? "Ask a follow-up question" : "Ask about methods, organizations or trends"}
         data-testid="ask-input"
