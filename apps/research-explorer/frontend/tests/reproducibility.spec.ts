@@ -33,7 +33,8 @@ async function ready(page: Page) {
     { timeout: 20000 },
   );
   await expect(page.getByTestId("displayed-counts")).toContainText(
-    /Displayed: [1-9][\d,]* nodes/,
+    /[1-9][\d,]* nodes/,
+    { timeout: 15000 },
   );
 }
 

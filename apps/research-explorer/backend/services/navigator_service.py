@@ -818,6 +818,11 @@ class NavigatorService:
                 ppr_method_note = "Precomputed in analysis-final-exam-v2 (N4, damping=0.85)."
                 break
         if ppr_entry is None:
+            if trend is None and (
+                not subject_id.startswith(("topic:", "method:", "task:", "dataset:"))
+                or (self._has_live_neo4j() and self.repo.get_node_by_id(subject_id) is None)
+            ):
+                return None
             on_demand = self._get_toolset().compute_subject_ppr(subject_id, kind=subject_kind)
             if on_demand is not None:
                 ppr_entry = on_demand

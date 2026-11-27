@@ -671,8 +671,9 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
           className="w-full h-full cursor-grab active:cursor-grabbing"
         />
 
-        {/* Floating top-left status & scope pill */}
-        <div className="pointer-events-none absolute top-3 left-4 z-20 flex flex-col items-start gap-2 max-w-[calc(100%-2rem)]">
+        {/* Floating top-left status & top-right action controls in one wrapping overlay row */}
+        <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex flex-wrap items-start justify-between gap-2">
+          <div className="flex flex-col items-start gap-2 min-w-0 max-w-full">
           {graphViewScope.kind !== "overview" && (
             <div
               data-testid="canvas-scope-banner"
@@ -710,7 +711,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               title={viewData?.relation ? `${viewData.title} (${viewData.relation})` : undefined}
               className="text-xs font-semibold text-ink truncate max-w-[240px]"
             >
-              {viewData?.title || "Knowledge Graph"}
+              {(viewData?.title || "Knowledge Graph").replace(/^Mode [A-D]\s*[—-]\s*/, "")}
             </h1>
             <span
               data-testid="displayed-counts"
@@ -765,10 +766,17 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               </button>
             </div>
           )}
-        </div>
 
-        {/* Floating top-right selection, edge visibility & camera controls */}
-        <div className="pointer-events-none hidden md:flex items-center gap-2 absolute top-3 right-4 z-20">
+          <div
+            data-focus-label-summary
+            data-testid="dense-neighborhood-badge"
+            hidden
+            className="pointer-events-none w-fit max-w-full bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] px-2.5 py-1 text-[11px] text-muted shadow-sm"
+          />
+          </div>
+
+          {/* Floating top-right selection, edge visibility & camera controls */}
+          <div className="hidden md:flex flex-wrap items-center justify-end gap-2 ml-auto">
           {selectedNode && (
             <div className="pointer-events-auto flex items-center gap-1.5 bg-surface/95 backdrop-blur-sm border border-border rounded-[6px] p-1 shadow-sm">
               <button
@@ -877,10 +885,8 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
               <Focus className="w-3.5 h-3.5" />
             </button>
           </div>
+          </div>
         </div>
-
-        <div data-focus-label-summary data-testid="dense-neighborhood-badge" hidden
-          className="pointer-events-none absolute top-16 left-4 right-4 z-20 w-fit max-w-[calc(100%-2rem)] bg-surface border border-border rounded-[6px] px-2.5 py-1 text-[11px] text-muted" />
 
         <svg
           ref={laneOverlayRef}

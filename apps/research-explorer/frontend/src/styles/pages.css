@@ -106,7 +106,7 @@
 }
 @media (max-width: 480px) {
   .heat-head, .heat-row { grid-template-columns: minmax(0, 1fr) repeat(5, 19px); column-gap: 2px; }
-  .control-grow { min-width: 0; width: 100%; max-width: 100%; }
+  .control-grow { flex: 1 0 100%; min-width: 0; width: 100%; max-width: 100%; }
   .leadlist li { grid-template-columns: minmax(0, 1fr) 52px 42px; gap: 6px; }
   .yearbars ol { gap: 6px; }
 }

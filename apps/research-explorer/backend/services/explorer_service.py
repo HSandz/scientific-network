@@ -1605,7 +1605,12 @@ class ExplorerService:
         paper_filter_presets = ("researcher_paper_topic", "methods_tasks_datasets", "paper_methods_evaluation")
         if narrowed_papers and preset not in paper_filter_presets:
             from fastapi import HTTPException
-            raise HTTPException(status_code=422, detail="Paper-specific year/venue/topic filters require a paper-focused preset. Select one or reset these filters.")
+            detail = (
+                "Paper-specific year/venue/topic filters require 'Researcher → Paper → Topic'. Select it or reset these filters."
+                if v4_only
+                else "Paper-specific year/venue/topic filters require 'Researcher → Paper → Topic' or a paper-focused enriched preset. Select one or reset these filters."
+            )
+            raise HTTPException(status_code=422, detail=detail)
         # Mode D: Heterogeneous knowledge graph
         try:
             if relations:

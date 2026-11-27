@@ -221,14 +221,22 @@ export const App: React.FC = () => {
   });
 
   useEffect(() => {
-    if (typeof summaryQuery.data?.supports_enriched === "boolean") {
-      syncCapabilities(summaryQuery.data.supports_enriched);
+    if (summaryQuery.data) {
+      syncCapabilities(Boolean(summaryQuery.data.supports_enriched));
     }
-  }, [summaryQuery.data?.supports_enriched, syncCapabilities]);
+  }, [summaryQuery.data, syncCapabilities]);
 
   const isGraphWorkspace = route.page === "graph";
   const isRelease = route.page === "network" && route.param === "release";
   const fullBleed = route.page === "ask" || isGraphWorkspace || isRelease;
+
+  const releaseSummaryQuery = useQuery({
+    queryKey: ["graph-summary", "v4"],
+    queryFn: () => explorerApi.getSummary("v4"),
+    enabled: isRelease || route.page === "about" || route.page === "network",
+    staleTime: 300_000,
+  });
+  const releaseSummary = releaseSummaryQuery.data || summaryQuery.data;
 
   /** Drill-down: show a bounded neighbourhood in Graph. */
   const focusInGraph = (id: string, name?: string) => {
@@ -292,9 +300,9 @@ export const App: React.FC = () => {
       page = isRelease ? (
         <div className="release-wrap">
         {/* Saved views, sharing, paths, compare and caveats stay reachable from the v4 analysis. */}
-        <ExploreToolbar summary={summaryQuery.data} displayedNodes={[]} displayedEdges={[]} leading={<NetworkViews current="release" />} />
+        <ExploreToolbar summary={releaseSummary} displayedNodes={[]} displayedEdges={[]} leading={<NetworkViews current="release" />} />
         <AnalyticsView
-          summary={summaryQuery.data}
+          summary={releaseSummary}
           onFocusNodeInGraph={focusInGraph}
         />
         </div>
@@ -305,7 +313,7 @@ export const App: React.FC = () => {
             releaseSections={
               <React.Suspense fallback={fallback}>
                 <DashboardOnly.Provider value={RELEASE_ONLY_SECTIONS}>
-                  <AnalyticsView summary={summaryQuery.data} onFocusNodeInGraph={focusInGraph} />
+                  <AnalyticsView summary={releaseSummary} onFocusNodeInGraph={focusInGraph} />
                 </DashboardOnly.Provider>
               </React.Suspense>
             }
@@ -323,7 +331,7 @@ export const App: React.FC = () => {
             releaseQuality={
               <React.Suspense fallback={fallback}>
                 <DashboardOnly.Provider value={ABOUT_RELEASE_SECTIONS}>
-                  <AnalyticsView summary={summaryQuery.data} onFocusNodeInGraph={focusInGraph} />
+                  <AnalyticsView summary={releaseSummary} onFocusNodeInGraph={focusInGraph} />
                 </DashboardOnly.Provider>
               </React.Suspense>
             }

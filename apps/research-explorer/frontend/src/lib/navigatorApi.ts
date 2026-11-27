@@ -36,7 +36,9 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch {
       /* ignore */
     }
-    throw new Error(detail);
+    const err = new Error(detail) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   return res.json() as Promise<T>;
 }

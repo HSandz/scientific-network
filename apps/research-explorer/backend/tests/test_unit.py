@@ -618,3 +618,104 @@ def test_comparison_counts_precede_preview_and_single_dual_affiliation_is_not_sh
     assert body['comparison_sets']['papers']['shared']['shown'] == 30
     assert body['comparison_sets']['papers']['shared']['truncated'] is True
     assert body['comparison_sets']['neighbors']['shared']['total'] == 130
+
+
+class EnrichedCapableFakeRepo(FakeNeo4jRepository):
+    """Mock repository simulating the enriched database (50,144 nodes)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.nodes["method:Q1"] = {"id": "method:Q1", "name": "Diffusion models", "_label": "Method"}
+        self.nodes["organization:I_ENRICH_ONLY"] = {
+            "id": "organization:I_ENRICH_ONLY",
+            "name": "Parent Org Wrapper",
+            "_label": "Organization",
+            "layer": "enrichment",
+        }
+        self.enrichment_edge = {
+            **self.sample_edge,
+            "edge_id": "edge:e1",
+            "relation": "USES_METHOD",
+            "source": "paper:aaai:2021:17325",
+            "target": "method:Q1",
+            "source_name": "Informer",
+            "target_name": "Diffusion models",
+            "source_label": "Paper",
+            "target_label": "Method",
+            "evidence_kind": "extracted",
+            "graph_version": "enriched-cb371912e308",
+        }
+
+    def verify_inventory(self, *, use_cache: bool = True) -> dict:
+        inv = super().verify_inventory(use_cache=use_cache)
+        return {
+            **inv,
+            "endpoint": "bolt://127.0.0.1:7690",
+            "expected_graph_version": "enriched-cb371912e308",
+            "observed_graph_versions": ["enriched-cb371912e308"],
+            "graph_mode": "enriched",
+            "supports_enriched": True,
+            "nodes_by_label": {**inv["nodes_by_label"], "Organization": 2312, "Method": 500, "Task": 300, "Dataset": 200},
+            "edges_by_relation": {**inv["edges_by_relation"], "USES_METHOD": 1000},
+            "total_nodes": 50144,
+            "total_edges": 242048,
+        }
+
+    def get_v4_layer_counts(self, *, use_cache: bool = True) -> dict:
+        inv = super().verify_inventory(use_cache=use_cache)
+        return {
+            "nodes_by_label": inv["nodes_by_label"],
+            "edges_by_relation": inv["edges_by_relation"],
+            "total_nodes": 47875,
+            "total_edges": 225731,
+        }
+
+    def get_heterogeneous_subgraph(self, *, v4_only: bool = False, **_kwargs):
+        if v4_only:
+            nodes = [n for n in self.nodes.values() if n["_label"] != "Method" and n.get("layer") != "enrichment"]
+            return nodes, [self.sample_edge]
+        return list(self.nodes.values()), [self.sample_edge, self.enrichment_edge]
+
+
+def test_graph_mode_parameter_filters_enriched_and_locks_on_v4_only():
+    cfg = load_settings()
+    store = ArtifactStore(
+        summary_path=cfg.summary_artifact_path,
+        analysis_path=cfg.analysis_artifact_path,
+        network_views_path=cfg.network_views_path,
+        audit_results_path=cfg.audit_results_path,
+        graph_artifact_path=Path("/nonexistent/graph.json"),
+    )
+    enriched_client = TestClient(create_app(cfg, repo=EnrichedCapableFakeRepo(), store=store, background_warmup=False))
+
+    # Default on enriched backend is enriched mode; graph=v4 filters enrichment nodes & edges
+    sum_enriched = enriched_client.get("/api/graph/summary").json()
+    assert sum_enriched["graph_mode"] == "enriched"
+    assert sum_enriched["supports_enriched"] is True
+    assert sum_enriched["total_nodes"] == 49140
+    assert "Method" in sum_enriched["nodes_by_label"]
+
+    sum_v4 = enriched_client.get("/api/graph/summary", params={"graph": "v4"}).json()
+    assert sum_v4["graph_mode"] == "v4"
+    assert sum_v4["supports_enriched"] is True
+    assert sum_v4["total_nodes"] == 47875
+    assert "Method" not in sum_v4["nodes_by_label"]
+
+    view_enr = enriched_client.get("/api/views/heterogeneous", params={"preset": "methods_tasks_datasets", "graph": "enriched"}).json()
+    assert view_enr["graph_mode"] == "enriched"
+    assert any(n["label"] == "Method" for n in view_enr["nodes"])
+
+    view_v4 = enriched_client.get("/api/views/heterogeneous", params={"preset": "methods_tasks_datasets", "graph": "v4"}).json()
+    assert view_v4["graph_mode"] == "v4"
+    assert all(n["label"] in {"Researcher", "Paper", "Organization", "Topic", "Venue"} for n in view_v4["nodes"])
+    assert not any(n["id"] == "organization:I_ENRICH_ONLY" for n in view_v4["nodes"])
+
+    # Pure v4 backend rejects enriched mode and locks cleanly to v4
+    v4_only_client = TestClient(create_app(cfg, repo=FakeNeo4jRepository(), store=store, background_warmup=False))
+    locked_sum = v4_only_client.get("/api/graph/summary", params={"graph": "enriched"}).json()
+    assert locked_sum["graph_mode"] == "v4"
+    assert locked_sum["supports_enriched"] is False
+    locked_view = v4_only_client.get("/api/views/heterogeneous", params={"preset": "methods_tasks_datasets", "graph": "enriched"}).json()
+    assert locked_view["graph_mode"] == "v4"
+    assert locked_view["applied_filters"]["preset"] == "topic_taxonomy_ecosystem"
+

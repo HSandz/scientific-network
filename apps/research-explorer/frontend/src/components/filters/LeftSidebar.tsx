@@ -168,13 +168,14 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [leftSidebarOpen, setLeftSidebarOpen]);
 
+  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
+  const visibleNodeLabels = graphVersionMode === "enriched" ? ALL_NODE_LABELS : V4_NODE_LABELS;
+  const visibleRelations = graphVersionMode === "enriched" ? ALL_RELATIONS : V4_RELATIONS;
+
   if (!leftSidebarOpen) return null;
 
   const activeMode =
     PROJECTION_MODES.find((m) => m.id === viewMode) || PROJECTION_MODES[0];
-  const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
-  const visibleNodeLabels = graphVersionMode === "enriched" ? ALL_NODE_LABELS : V4_NODE_LABELS;
-  const visibleRelations = graphVersionMode === "enriched" ? ALL_RELATIONS : V4_RELATIONS;
 
   const activeFilterTags: Array<{ label: string; onClear: () => void }> = [];
   if (filters.communityId) {

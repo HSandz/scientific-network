@@ -47,7 +47,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       edges: [],
     };
 
-    await page.route("**/api/graph/summary", (route) => route.fulfill({ json: summary }));
+    await page.route("**/api/graph/summary*", (route) => route.fulfill({ json: summary }));
     await page.route("**/api/views/heterogeneous**", async (route) => {
       requests.push(new URL(route.request().url()).searchParams);
       await route.fulfill({ json: view });
@@ -87,9 +87,11 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       /release-d3c788c3114a/,
       { timeout: 15_000 }
     );
+    await expect(page.getByTestId("v4-switch")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("v4-switch")).toBeDisabled();
 
-    // Fresh visits select the first sidebar projection: Knowledge graph.
-    const projections = page.getByRole("radiogroup", { name: "Network projection" });
+    // Fresh visits select the first projection: Knowledge graph.
+    const projections = page.getByRole("radiogroup", { name: "Projection switcher" });
     await expect(projections.getByRole("radio")).toHaveCount(4);
     const orderedModes = ["heterogeneous", "organizations", "researchers", "citations"];
     for (const [index, mode] of orderedModes.entries()) {

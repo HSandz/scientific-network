@@ -149,7 +149,7 @@ for (const mode of [
     const canvas = page.getByTestId("sigma-canvas-container");
     await expect(canvas).toHaveAttribute("data-label-band", "overview");
     await expect(page.getByTestId("displayed-counts")).toContainText(
-      /Displayed: [1-9]/,
+      /[1-9][\d,]* nodes/,
     );
     await expect(canvas).toHaveAttribute("data-label-boxes", "[]");
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
@@ -280,7 +280,7 @@ test("missing derived artifacts retain safe visible sections", async ({
   const data = await response.json();
   data.explorer_derived = null;
   data.quality.affiliation_coverage = null;
-  await page.route("**/api/graph/summary", async (route) => {
+  await page.route("**/api/graph/summary*", async (route) => {
     const response = await route.fetch();
     const summary = await response.json();
     summary.quality.affiliation_coverage = null;

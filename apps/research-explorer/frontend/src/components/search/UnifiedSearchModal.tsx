@@ -165,6 +165,7 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
       if (activeIndex >= 0 && activeIndex < results.length) {
         e.preventDefault();
         const item = results[activeIndex];
+        selectNode(item.id, item.name);
         onFocusNodeInGraph(item.id, item.name);
         setOpen(false);
       } else if (query.trim() && results.length === 0 && !coreQuery.isLoading) {

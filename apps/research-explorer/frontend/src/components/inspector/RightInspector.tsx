@@ -22,6 +22,7 @@ import {
 import { explorerApi } from "../../lib/api";
 import { LABEL_COLORS, PREDICATE_R_CODE, getNodeColor } from "../../lib/colors";
 import { navigatorApi } from "../../lib/navigatorApi";
+import { usePapers } from "../../lib/usePapers";
 import { orgName, subjectName } from "../../lib/names";
 import { navigate, pathFor } from "../../lib/router";
 import { displayMomentum, MOMENTUM_WORD } from "../../config/display";
@@ -229,6 +230,16 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     retry: false,
   });
 
+  const richPaperIds = useMemo(
+    () =>
+      [
+        ...(groupProfileQuery.data?.top_papers || []).slice(0, 3).map((p) => p.paper_id),
+        ...(node360Query.data?.papers || []).slice(0, 3).map((p) => p.paper_id),
+      ],
+    [groupProfileQuery.data, node360Query.data],
+  );
+  const richPapersQuery = usePapers(richPaperIds);
+
   const edgeEvidenceQuery = useQuery({
     queryKey: ["edge-evidence", selectedEdgeId],
     queryFn: ({ signal }) =>
@@ -314,16 +325,6 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
       <aside
         data-testid="right-inspector"
-        role={
-          typeof window !== "undefined" && window.innerWidth < 1024
-            ? "dialog"
-            : undefined
-        }
-        aria-modal={
-          typeof window !== "undefined" && window.innerWidth < 1024
-            ? "true"
-            : undefined
-        }
         aria-label="Entity and relationship evidence inspector"
         className="absolute inset-y-0 right-0 z-40 w-[400px] max-w-[100vw] lg:static lg:w-[392px] border-l border-border bg-surface flex flex-col h-full shrink-0 overflow-y-auto"
       >
@@ -675,7 +676,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                                       onClick={() => navigate(pathFor("node", p.paper_id))}
                                       className="text-left text-ink hover:underline line-clamp-2"
                                     >
-                                      {p.paper_id} ({p.year ?? "—"})
+                                      {richPapersQuery.data?.[p.paper_id]?.title || p.paper_id} ({p.year ?? "—"})
                                     </button>
                                   </li>
                                 ))}
@@ -714,7 +715,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                                       onClick={() => navigate(pathFor("node", p.paper_id))}
                                       className="text-left text-ink hover:underline line-clamp-2"
                                     >
-                                      {p.paper_id} ({p.year ?? "—"})
+                                      {richPapersQuery.data?.[p.paper_id]?.title || p.paper_id} ({p.year ?? "—"})
                                     </button>
                                   </li>
                                 ))}

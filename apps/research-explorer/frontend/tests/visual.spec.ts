@@ -34,7 +34,7 @@ test("graph fit-view and close-view visual baselines", async ({ page }) => {
   await page.goto("/?mode=heterogeneous");
   const canvas = page.getByTestId("sigma-canvas-container");
   await expect(page.getByTestId("displayed-counts")).toContainText(
-    /Displayed: [1-9]/,
+    /[1-9][\d,]* nodes/,
   );
   await expect(canvas).toHaveAttribute("data-label-band", "overview");
   await expect(page).toHaveScreenshot("graph-overview.png", {

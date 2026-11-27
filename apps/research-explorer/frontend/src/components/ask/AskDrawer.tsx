@@ -13,9 +13,9 @@ import { turnFromResult, useAskTurn, type AskMode, type TurnView } from "../ask/
 import { Icon } from "../shell/icons";
 
 const FALLBACK_PROMPTS = [
-  "Which methods grew fastest as a share of AAAI and IJCAI papers from 2021 to 2025?",
-  "Which organizations collaborate most closely with Stanford University?",
+  "Which organizations collaborating with Tsinghua University increased their share of large-language-model papers after 2022?",
   "How are MIT and Stanford connected across topics?",
+  "Which datasets are used in papers that apply Diffusion models?",
 ];
 
 const DrawerAnswerBlocks: React.FC<{ blocks: Block[] }> = ({ blocks }) => {

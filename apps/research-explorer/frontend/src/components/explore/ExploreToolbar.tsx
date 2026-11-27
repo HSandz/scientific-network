@@ -25,10 +25,10 @@ import {
 } from "../../types/explorer";
 
 const PROJECTION_TABS: Array<{ id: ViewMode; label: string }> = [
-  { id: "researchers", label: "Researchers" },
-  { id: "organizations", label: "Orgs" },
-  { id: "citations", label: "Citations" },
   { id: "heterogeneous", label: "Knowledge Graph" },
+  { id: "organizations", label: "Orgs" },
+  { id: "researchers", label: "Researchers" },
+  { id: "citations", label: "Citations" },
 ];
 
 const LAYOUT_OPTIONS: Array<{ id: LayoutMode; label: string }> = [
@@ -230,7 +230,7 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
 
       {workspaceTab === "graph" && (
         <>
-          <div className="seg hidden md:inline-flex" role="radiogroup" aria-label="Network projection">
+          <div className="seg hidden md:inline-flex" role="radiogroup" aria-label="Projection switcher">
             {PROJECTION_TABS.map((m) => (
               <button
                 key={m.id}
