@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { Block, TurnPresentation } from "../../lib/askModel";
 import { userMessage } from "../../lib/errors";
 import { orgName } from "../../lib/names";
@@ -6,6 +6,8 @@ import { AskMethodNote } from "../navigator/methodNotes";
 import { Icon } from "../shell/icons";
 import { MethodDrawer } from "../ui/primitives";
 import { INTERRUPTED, STOPPED, type TurnView } from "./askRun";
+
+type Marks = { blocks: number[]; nonce: number } | null;
 
 const MODEL_LINE = "Written by a 4-billion-parameter language model from the graph";
 
@@ -18,7 +20,14 @@ export function failureText(error: string | null): string {
   return "The answer could not be finished.";
 }
 
-const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: (n: number) => void }> = ({ blocks, streaming, onFootnote }) => {
+const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: (n: number) => void; onCite: (n: number | null) => void; marks: Marks }> = ({ blocks, streaming, onFootnote, onCite, marks }) => {
+  const root = useRef<HTMLDivElement>(null);
+  // A node picked on the canvas: bring the first sentence that cites it into view.
+  useEffect(() => {
+    if (!marks?.blocks.length) return;
+    root.current?.querySelector(`[data-block="${marks.blocks[0]}"]`)?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [marks?.nonce]);
+  const marked = (i: number) => (marks?.blocks.includes(i) ? "is-marked" : undefined);
   const out: React.ReactNode[] = [];
   let list: React.ReactNode[] = [];
   const flush = (k: number) => {
@@ -32,7 +41,18 @@ const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: 
       typeof s === "string" ? (
         <React.Fragment key={i}>{s}</React.Fragment>
       ) : "fn" in s ? (
-        <button key={i} type="button" className="fn" aria-label={`Source ${s.fn}`} onClick={() => onFootnote(s.fn)} data-testid="answer-footnote">
+        <button
+          key={i}
+          type="button"
+          className="fn"
+          aria-label={`Source ${s.fn}`}
+          onClick={() => onFootnote(s.fn)}
+          onMouseEnter={() => onCite(s.fn)}
+          onMouseLeave={() => onCite(null)}
+          onFocus={() => onCite(s.fn)}
+          onBlur={() => onCite(null)}
+          data-testid="answer-footnote"
+        >
           {s.fn}
         </button>
       ) : (
@@ -40,15 +60,24 @@ const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: 
       ),
     );
   blocks.forEach((b, i) => {
-    if (b.type === "li") list.push(<li key={i}>{renderSegs(b)}</li>);
+    if (b.type === "li")
+      list.push(
+        <li key={i} data-block={i} className={marked(i)}>
+          {renderSegs(b)}
+        </li>,
+      );
     else {
       flush(i);
-      out.push(<p key={i}>{renderSegs(b)}</p>);
+      out.push(
+        <p key={i} data-block={i} className={marked(i)}>
+          {renderSegs(b)}
+        </p>,
+      );
     }
   });
   flush(blocks.length);
   return (
-    <div className="answer" data-testid="ask-answer-text">
+    <div className="answer" data-testid="ask-answer-text" ref={root}>
       {out}
       {streaming && <span className="caret" aria-hidden="true" />}
     </div>
@@ -73,6 +102,9 @@ export interface TurnProps {
   latency: number | null;
   onSelect: () => void;
   onFootnote: (n: number) => void;
+  /** A citation is pointed at or focused (null when it is left). */
+  onCite: (n: number | null) => void;
+  marks: Marks;
   /** A new question in this thread. */
   onAsk: (question: string) => void;
   /** The same question with a choice made: a candidate researcher, or the other kind of subject. */
@@ -82,7 +114,7 @@ export interface TurnProps {
   evidenceAction: { label: string; testId: string; className?: string; run: () => void } | null;
 }
 
-export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onAsk, onChoose, onRetry, evidenceAction }) => {
+export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onCite, marks, onAsk, onChoose, onRetry, evidenceAction }) => {
   const running = turn.status === "running";
   const stepFailed = turn.steps.some((s) => s.error);
   // Open while it runs, folded once answered, unless the person has chosen.
@@ -161,7 +193,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </div>
       )}
 
-      {turn.answer && turn.status !== "ambiguous" && <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} />}
+      {turn.answer && turn.status !== "ambiguous" && <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} onCite={onCite} marks={marks} />}
 
       {turn.status === "error" && (
         <>

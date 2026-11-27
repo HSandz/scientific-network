@@ -282,3 +282,9 @@
   background: var(--pill-negative-bg);
   color: var(--pill-negative-ink);
 }
+
+/* The inspector is a card over the canvas edge on wide screens, not a third column. */
+@media (min-width: 1024px) {
+  .inspector-card { top: 12px; right: 12px; bottom: 12px; width: 360px; border: 1px solid var(--rule); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
+  .explore-page .has-inspector [data-canvas-toolbar] { right: 384px; }
+}

@@ -1,0 +1,197 @@
+/**
+ * The canvas follows the answer. The recorded demo runs against the real API; states that cannot
+ * be asked for on demand replace only POST /api/ask. Same servers as navigator.spec.ts (Bolt 7690).
+ */
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+const sse = (events: Array<[string, unknown]>) => events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+const reply = (events: Array<[string, unknown]>) => (route: Route) => route.fulfill({ status: 200, contentType: "text/event-stream", body: sse(events) });
+
+const nodes = (page: Page) => page.getByTestId("walk-node");
+const status = (page: Page) => page.getByTestId("walk-status");
+
+async function home(page: Page) {
+  await page.goto("/");
+  await expect(page.getByTestId("page-ask").getByTestId("ask-input")).toBeVisible({ timeout: 20_000 });
+}
+async function runDemo(page: Page) {
+  await home(page);
+  await page.getByTestId("demo-btn-demo-01-worked-example").click();
+}
+async function finished(page: Page) {
+  await expect(page.getByTestId("faithfulness-badge")).toBeVisible({ timeout: 40_000 });
+  await expect(status(page)).toContainText("Walk complete");
+}
+
+/** Every node is named on the canvas, and its tooltip and accessible name carry the full name. */
+async function expectAllNamed(page: Page) {
+  const bad = await nodes(page).evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const shown = el.querySelector(".walk-text")?.textContent?.trim();
+        return !shown || !el.getAttribute("title") || !el.getAttribute("aria-label") || getComputedStyle(el.querySelector(".walk-name")!).visibility === "hidden";
+      })
+      .map((el) => el.getAttribute("data-node-id")),
+  );
+  expect(bad).toEqual([]);
+}
+
+test("the cached demo grows on the canvas before the answer finishes, with every node named", async ({ page }) => {
+  await runDemo(page);
+  // Step 1: the strongest 30 of 100 collaborators and the question's organization.
+  await expect(nodes(page)).toHaveCount(31, { timeout: 20_000 });
+  await expect(status(page)).toContainText("Step 1 of 2 · 100 collaborators found, 30 strongest shown");
+  await expect(page.getByTestId("faithfulness-badge")).toHaveCount(0);
+  await expectAllNamed(page);
+  await finished(page);
+  await expect(nodes(page)).toHaveCount(37);
+  await expect(status(page)).toContainText("37 nodes · 15 ranked results");
+  await expectAllNamed(page);
+  // The spoken name begins with the visible one.
+  const mismatched = await nodes(page).evaluateAll((els) =>
+    els.filter((el) => !el.getAttribute("aria-label")!.startsWith(el.querySelector(".walk-text")!.textContent!)).map((el) => el.getAttribute("aria-label")),
+  );
+  expect(mismatched).toEqual([]);
+
+  // Real predicates stay real; links Ask drew are marked as such and are never RELATED_TO.
+  const edges = await page.locator("line.walk-edge").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-edge-kind")}:${el.getAttribute("data-relation")}`));
+  expect(new Set(edges)).toEqual(new Set(["graph:COLLABORATED_WITH", "walk:"]));
+  await expect(page.getByTestId("walk-key")).toContainText("Ask walk (not a graph edge)");
+});
+
+test("keyboard focus opens a cut-off name in full", async ({ page }) => {
+  await runDemo(page);
+  await finished(page);
+  const node = page.locator('[data-testid="walk-node"][aria-label^="Tsinghua Shenzhen International"]');
+  const text = node.locator(".walk-text");
+  const cut = () => text.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(await cut()).toBe(true);
+  await node.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(node).toBeFocused();
+  await expect.poll(cut).toBe(false);
+});
+
+test("pointing at or focusing a citation highlights what it names on the canvas", async ({ page }) => {
+  await runDemo(page);
+  await finished(page);
+  const cited = page.locator('[data-testid="walk-node"][data-cited]');
+  await expect(cited).toHaveCount(0);
+  const second = page.getByTestId("answer-footnote").nth(1);
+  await second.hover();
+  await expect(cited.first()).toHaveAttribute("aria-label", /Beijing National Research Center/);
+  await expect(status(page)).toContainText("citation 2");
+  await page.mouse.move(1, 450);
+  await expect(cited).toHaveCount(0);
+  await second.focus();
+  await expect(cited).not.toHaveCount(0);
+});
+
+test("a canvas node opens the card over the canvas, marks citing sentences and can be asked about", async ({ page }) => {
+  await runDemo(page);
+  await finished(page);
+  const canvas = page.getByTestId("walk-viewport");
+  const width = (await canvas.boundingBox())!.width;
+  const node = page.locator('[data-testid="walk-node"][aria-label^="Beijing National Research Center"]');
+  await node.click();
+  const card = page.getByTestId("right-inspector");
+  await expect(card.getByTestId("inspector-node-name")).toContainText("Beijing National Research Center");
+  // A card over the edge: the canvas keeps its width.
+  expect((await canvas.boundingBox())!.width).toBe(width);
+  await expect(page.locator(".answer .is-marked")).not.toHaveCount(0);
+  await expect(card.getByTestId("inspector-graph-version")).toHaveText("organization_collaboration");
+  await expect(card.getByTestId("inspector-open-full-page")).toBeVisible();
+  await expect(card).not.toContainText(/validation error|Traceback|pydantic/i);
+  await expect(card).not.toContainText("Full PageRank");
+
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
+  await expect(node).toBeFocused();
+
+  await node.press("Enter");
+  await card.getByTestId("inspector-ask-about").click();
+  await expect(page.getByTestId("ask-chip")).toContainText("Beijing National Research Center");
+  await expect(page.getByTestId("ask-input")).toBeFocused();
+
+  const sent: Array<{ question: string; resolved_overrides?: Record<string, string> }> = [];
+  await page.route("**/api/ask", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await reply([["final", { answer: "Done.", plan: [], steps: [], linked: [], citations: [], faithfulness: { passed: true, errors: [] } }]])(route);
+  });
+  await page.getByTestId("ask-input").fill("Who does it work with?");
+  await page.getByTestId("ask-input").press("Enter");
+  await expect(page.getByTestId("ask-chip")).toHaveCount(0);
+  await expect.poll(() => sent.length).toBe(1);
+  const [name, id] = Object.entries(sent[0].resolved_overrides!)[0];
+  expect(sent[0].question).toBe(`About ${name}: Who does it work with?`);
+  expect(id).toMatch(/^organization:/);
+});
+
+test("Open walk in Explore dashes Ask's links and names every node; Back to explore restores", async ({ page }) => {
+  await runDemo(page);
+  await finished(page);
+  await page.getByTestId("evidence-show-walk-in-graph").click();
+  await expect(page).toHaveURL("/explore");
+  await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
+  const overlay = page.locator('path[role="button"][data-edge-id^="walk:"]');
+  await expect(overlay).toHaveCount(15, { timeout: 20_000 });
+  await expect(overlay.first()).toHaveAttribute("stroke-dasharray", "5 5");
+  await expect(overlay.first()).toHaveAttribute("aria-label", /Ask walk; not a graph edge/);
+  await expect(page.locator('path[aria-label*="RELATED_TO"]')).toHaveCount(0);
+  await expect(page.locator("[data-focus-label-summary]")).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(document.querySelector<HTMLElement>("[data-rendered-labels]")?.dataset.renderedLabels || "[]").length))
+    .toBe(37);
+
+  await page.getByTestId("nav-ask").click();
+  await page.getByTestId("canvas-back-to-explore").click();
+  await expect(page).toHaveURL("/explore");
+  await expect(page.getByTestId("canvas-scope-banner")).toHaveCount(0);
+});
+
+test("ambiguous names show the candidates on the canvas beside the choices", async ({ page }) => {
+  await page.route(
+    "**/api/ask",
+    reply([
+      [
+        "ambiguous",
+        {
+          answer: "",
+          plan: [],
+          steps: [],
+          linked: [],
+          ambiguous: [{ slot: "Wei Zhang", query: "Wei Zhang", candidates: [{ id: "researcher:test:one", name: "Wei Zhang", paper_count: 12 }, { id: "researcher:test:two", name: "Wei Zhang", paper_count: 3 }] }],
+        },
+      ],
+    ]),
+  );
+  await home(page);
+  await page.getByTestId("ask-input").fill("What does Wei Zhang work on?");
+  await page.getByTestId("ask-input").press("Enter");
+  await expect(nodes(page)).toHaveCount(2);
+  await expect(page.getByTestId("ask-subgraph")).toHaveAttribute("data-graph-mode", "candidates");
+  await expect(page.locator("line.walk-edge")).toHaveCount(0);
+  await expect(status(page)).toContainText("2 researchers could be meant");
+});
+
+test("after an error the canvas keeps what arrived", async ({ page }) => {
+  const rows = ["Alpha Lab", "Beta Institute"].map((name, i) => ({ id: `organization:test:${i}`, name, label: "Organization", paper_count: 5 - i }));
+  await page.route(
+    "**/api/ask",
+    reply([
+      ["parsed", { linked: [{ query: "Gamma University", id: "organization:test:g", name: "Gamma University", label: "Organization", slot: "organization" }] }],
+      ["plan", { plan: [{ tool: "neighbors", args: { start: "organization:test:g", relation: "COLLABORATED_WITH" } }, { tool: "aggregate", args: {} }] }],
+      ["step", { step: 1, tool: "neighbors", args: { start: "organization:test:g" }, rows, row_count: 2 }],
+      ["error", { error: "boom" }],
+    ]),
+  );
+  await home(page);
+  await page.getByTestId("ask-input").fill("A failing question");
+  await page.getByTestId("ask-input").press("Enter");
+  await expect(page.getByTestId("ask-retry")).toBeVisible();
+  await expect(nodes(page)).not.toHaveCount(0);
+  await expect(status(page)).toContainText("Showing what arrived up to step 1");
+});

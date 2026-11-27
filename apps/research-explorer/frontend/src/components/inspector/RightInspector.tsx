@@ -26,6 +26,8 @@ import { navigatorApi } from "../../lib/navigatorApi";
 import { usePapers } from "../../lib/usePapers";
 import { orgName, subjectName } from "../../lib/names";
 import { navigate, pathFor } from "../../lib/router";
+import { askAboutEntity } from "../ask/askAbout";
+import { useHealth } from "../shell/StaleApiNotice";
 import { displayMomentum, MOMENTUM_WORD } from "../../config/display";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import {
@@ -44,7 +46,12 @@ interface RightInspectorProps {
     exploreAll?: boolean,
   ) => void;
   isExpanding: boolean;
+  /** A selection kept by the caller (the Ask canvas), in place of Explore's own. */
+  controller?: Partial<ReturnType<typeof useExplorerStore.getState>>;
 }
+
+/** Links Ask drew that are not stored in the graph, so there is no evidence to fetch. */
+const isWalkOnly = (edgeId: string | null) => Boolean(edgeId?.startsWith("walk:"));
 
 const EVIDENCE_PILL_STYLE: Record<
   EvidenceKind,
@@ -76,6 +83,10 @@ const EVIDENCE_PILL_STYLE: Record<
   },
   aggregated: {
     label: "Aggregated (E8)",
+    pillClass: "ledger-pill",
+  },
+  ask_walk: {
+    label: "Ask walk (not a graph edge)",
     pillClass: "ledger-pill",
   },
 };
@@ -162,7 +173,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   displayedEdges,
   onExpandNode,
   isExpanding,
+  controller,
 }) => {
+  const explorer = useExplorerStore();
+  const health = useHealth();
   const {
     rightSidebarOpen,
     setRightSidebarOpen,
@@ -181,7 +195,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     setWorkspaceTab,
     viewMode,
     graphVersionMode,
-  } = useExplorerStore();
+  } = { ...explorer, ...controller };
 
   const [copyFallback, setCopyFallback] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
@@ -245,7 +259,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     queryKey: ["edge-evidence", selectedEdgeId],
     queryFn: ({ signal }) =>
       explorerApi.getEdgeEvidence(selectedEdgeId!, signal),
-    enabled: Boolean(selectedEdgeId),
+    enabled: Boolean(selectedEdgeId) && !isWalkOnly(selectedEdgeId),
   });
 
   // Calculate authoritative visible metrics from displayedEdges
@@ -302,6 +316,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   if (!rightSidebarOpen) return null;
 
+  const observed = health.data?.observed_graph_versions?.[0] || health.data?.expected_graph_version || "";
+  const graphVersion = graphVersionMode === "v4" && health.data?.graph_mode === "enriched" ? "release-v4 view" : observed;
+
   const displayedNodeObj = displayedNodes.find((n) => n.id === selectedNodeId);
 
   const handleCopy = async (text: string) => {
@@ -326,8 +343,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
       <aside
         data-testid="right-inspector"
+        data-label-obstacle
         aria-label="Entity and relationship evidence inspector"
-        className="absolute inset-y-0 right-0 z-40 w-[400px] max-w-[100vw] lg:static lg:w-[392px] border-l border-border bg-surface flex flex-col h-full shrink-0 overflow-y-auto"
+        className="inspector-card absolute inset-y-0 right-0 z-40 w-[400px] max-w-[100vw] border-l border-border bg-surface flex flex-col h-full overflow-y-auto"
       >
         {/* Top Navigation & Return Bar */}
         <div className="px-4 sm:px-5 py-2.5 lg:py-3 border-b border-border flex items-center justify-between bg-surface sticky top-0 z-10">
@@ -468,16 +486,24 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   <div className="grid grid-cols-2 gap-2 pt-1">
                     <button
                       type="button"
+                      onClick={() => askAboutEntity({ id: nodeQuery.data.node.id, name: nodeQuery.data.node.name, label: nodeQuery.data.node.label })}
+                      data-testid="inspector-ask-about"
+                      className="col-span-2 btn btn-primary"
+                    >
+                      Ask about this
+                    </button>
+                    <button
+                      type="button"
                       disabled={isExpanding}
                       onClick={() => {
                         setWorkspaceTab("graph");
                         onExpandNode(nodeQuery.data.node.id, false);
                       }}
                       data-testid="inspector-expand-neighbors"
-                      className="ledger-btn ledger-btn-primary h-[32px] text-xs"
+                      className="ledger-btn h-[32px] text-xs"
                       title="Expand 1 hop within active network projection"
                     >
-                      <Share2 className="w-3.5 h-3.5" />
+                      <Share2 className="w-3.5 h-3.5 text-muted" />
                       <span>Expand +1 hop</span>
                     </button>
 
@@ -731,21 +757,23 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 <section className="p-3.5 rounded-[8px] bg-ground border border-border space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-ink">
-                      Overview & centrality metrics
+                      {nodeQuery.data.node.full_metrics ? "Centrality metrics" : "Graph links"}
                     </span>
-                    <span className="font-mono text-faint">
-                      {nodeQuery.data.node.full_metrics?.projection ||
-                        "release-v4"}
+                    <span className="font-mono text-faint" data-testid="inspector-graph-version">
+                      {nodeQuery.data.node.full_metrics?.projection || graphVersion}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2.5 rounded-[6px] bg-surface border border-border">
-                      <div className="text-muted">Full-projection score</div>
-                      <div className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
-                        {nodeQuery.data.node.score.toFixed(3)}
+                    {/* The score ranks a node within a computed projection; without one it means nothing. */}
+                    {nodeQuery.data.node.full_metrics && (
+                      <div className="p-2.5 rounded-[6px] bg-surface border border-border">
+                        <div className="text-muted">Full-projection score</div>
+                        <div className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
+                          {nodeQuery.data.node.score.toFixed(3)}
+                        </div>
                       </div>
-                    </div>
+                    )}
                     <div className="p-2.5 rounded-[6px] bg-surface border border-border">
                       <div className="text-muted">Total DB incident edges</div>
                       <div className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
@@ -767,12 +795,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         </div>
                       )}
 
-                    {nodeQuery.data.node.full_metrics?.pagerank !== undefined &&
-                      nodeQuery.data.node.full_metrics?.pagerank !== null && (
+                    {/* Projections that do not compute PageRank store it as exactly zero. */}
+                    {(nodeQuery.data.node.full_metrics?.pagerank ?? 0) > 0 && (
                         <div className="p-2.5 rounded-[6px] bg-surface border border-border">
                           <div className="text-muted">Full PageRank</div>
                           <div className="mt-0.5 font-medium text-ink tabular-nums">
-                            {nodeQuery.data.node.full_metrics.pagerank.toFixed(
+                            {nodeQuery.data.node.full_metrics!.pagerank!.toFixed(
                               6,
                             )}
                           </div>
@@ -1261,6 +1289,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               </>
             )}
           </div>
+        )}
+
+        {selectedEdgeId && isWalkOnly(selectedEdgeId) && (
+          <p className="px-5 py-4 text-xs text-muted" data-testid="walk-only-edge">
+            Ask drew this link to show how it reached the answer. It is not a link stored in the graph, so there is no evidence record for it.
+          </p>
         )}
 
         {/* ========================================================= */}

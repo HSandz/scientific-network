@@ -1,6 +1,6 @@
 # Current status
 
-**Updated:** 2026-11-27 ([WORK-2026-11-27-005](work-log/2026-11-27-005-phase-3-web-guidance-check.md))
+**Updated:** 2026-11-27 ([WORK-2026-11-27-006](work-log/2026-11-27-006-chat-first-phase-4.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -10,13 +10,13 @@
 - [x] **Network analysis & GraphRAG (S1–S3, K2–K3):** `analysis-final-exam-v2`, `rag-v1` (228 reports), `qa-eval-v1` (69 test questions, final, unchanged), `k1-answer`; all figures AI-assessed.
 - [x] **Local close-out & licences:** fallbacks, warm-up, re-cached demos, MIT + CC BY 4.0.
 - [x] **Graph-first Explorer + Navigator merge:** single unified app (`/` enriched graph default + `?graph=v4|enriched` switch, persistent Ask drawer with canvas walk highlight, 1,680 px analysis tabs, Trends+Pulse, declarative copy). Checks on 2026-11-27: `pytest` 796 passed / 1 skipped, backend 30/30 + 9/9 integration, Navigator Playwright 8/8 (`7690` + live LLM), v4 + contracts 54/54 (`7689`, 17 baselines regenerated), build passed.
-- [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md), [mock-ups](design/chat-first/README.md)): Phases 0–3 done (stale-API guards; tokens, shell, routes; one conversation on `/` and docked elsewhere). Phases 4–8 not started: the canvas on `/` is still the earlier evidence panel. Latest checks: pytest 796/1 skipped, contracts 17/17, Navigator + guards 14/14, conversation 16/16 (`7690`, run separately); v4 suites (`7689`) not run since Phase 0.
+- [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md), [mock-ups](design/chat-first/README.md)): Phases 0–4 done (stale-API guards; tokens, shell, routes; one conversation; canvas that follows the answer). Phases 5–8 not started. Latest checks (`7690`): pytest 796/1 skipped, contracts 17/17, canvas 7/7, conversation 16/16, Navigator 9/9 and guards 5/5 (run separately because of the API rate limit); v4 suites (`7689`) not run since Phase 0, and Explore label code has changed.
 - [ ] **GitHub data release & deployment:** [`data-v1` draft](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) publish pending; hosted Navigator awaits approval.
 - [ ] **Final deliverables (M5–M6):** arXiv report, slides, demo fallback video, Q&A sheet.
 
 ## Open items and next step
 
-0. **Redesign Phase 4** (live canvas). Mock-up decisions 2–6 can still change. Restart any API started before `92952a0`.
+0. **Redesign Phase 5** (Explore). Before closing the redesign, run the v4 suites on `7689`. Restart any API started before `92952a0`.
 1. **Decide on organization attribution:** Ask's tools and the benchmark reference queries count papers through `AFFILIATED_WITH`→`AUTHORED`, not the per-paper triples. Frozen scores unchanged; disclosed in the app and README.
 2. **Hosted SLM & deployment:** approve hosting ([plan](../ops/azure/navigator-deployment.md)); include the organization index in the artifact bundle and keep the fallback for real paths.
 3. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A; publish `data-v1` after team review.

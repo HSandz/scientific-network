@@ -22,6 +22,8 @@ type Label = {
 const intersects = (a: Rect, b: Rect) =>
   a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
 
+const WALK_NAMES_ALL = 60;
+
 /** Plan in priority order, paint through Sigma's normal label callback. Hover draws rings only.
  * This avoids Sigma's insertion-order forced dispatch giving routine labels priority over focus.
  * No graph mutation, extra canvas, per-node DOM or camera-frame React updates are needed.
@@ -59,6 +61,8 @@ export function createCustomSigmaRenderers(
         : [],
     );
     const interacting = Boolean(focus || endpoints.size);
+    // An Ask walk names every node: it is small, and the names are the point of it.
+    const nameAll = state.graphViewScope.kind === "walk" && graph.order <= WALK_NAMES_ALL;
     const candidates: {
       id: string;
       x: number;
@@ -89,7 +93,7 @@ export function createCustomSigmaRenderers(
             : neighbors.has(id)
               ? "neighbor"
               : "routine";
-      if (interacting && kind === "routine") return;
+      if (interacting && !nameAll && kind === "routine") return;
       candidates.push({
         id,
         ...p,
@@ -127,19 +131,19 @@ export function createCustomSigmaRenderers(
         });
       });
     for (const node of candidates) {
-      if (node.kind === "routine" && routineCount >= routineBudget) continue;
-      if (node.kind === "neighbor" && neighborCount >= focusBudget) continue;
+      if (!nameAll && node.kind === "routine" && routineCount >= routineBudget) continue;
+      if (!nameAll && node.kind === "neighbor" && neighborCount >= focusBudget) continue;
       const text = truncateCanvasLabel(
         String(
           graph.getNodeAttribute(node.id, "fullLabel") ||
             graph.getNodeAttribute(node.id, "label"),
         ),
-        node.kind === "focus" ? 48 : 32,
+        node.kind === "focus" ? 48 : nameAll ? 26 : 32,
       );
       const w = context.measureText(text).width + 8,
         h = fontSize + 6,
         gap = node.radius + 4;
-      const positions = (interacting ? [0, 16, 40, 72] : [0]).flatMap(
+      const positions = (interacting || nameAll ? [0, 16, 40, 72] : [0]).flatMap(
         (offset) => {
           const distance = gap + offset;
           return [
@@ -157,7 +161,7 @@ export function createCustomSigmaRenderers(
       // Focus precedence: the hovered/selected node is always labelled. If every slot touches a
       // neighbour's disc (a dense star around a hub), a second pass lets the focus label overlap node
       // discs while still respecting the canvas bounds, reserved overlays and placed labels.
-      const passes = node.kind === "focus" ? [true, false] : [true];
+      const passes = node.kind === "focus" || nameAll ? [true, false] : [true];
       let placed = false;
       for (const avoidNodeDiscs of passes) {
       if (placed) break;
@@ -212,7 +216,7 @@ export function createCustomSigmaRenderers(
     container.dataset.labelBoxes = "[]";
     container.dataset.renderedLabels = "[]";
     container.dataset.focusNode = focus || "";
-    container.dataset.focusNeighborCount = String(neighbors.size);
+    container.dataset.focusNeighborCount = String(nameAll ? 0 : neighbors.size);
     container.dataset.labelPlacementMs = String(performance.now() - started);
   };
   const drawLabel = (

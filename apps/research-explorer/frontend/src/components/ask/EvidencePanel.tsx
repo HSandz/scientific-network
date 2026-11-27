@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { ChartSpec, Footnote, GraphModel, StepTable } from "../../lib/askModel";
+import type { ChartSpec, Footnote, GNode, GraphModel, StepTable } from "../../lib/askModel";
 import { formatCell, graphModelToCanvasSubgraph } from "../../lib/askModel";
+import { useHealth } from "../shell/StaleApiNotice";
 import type { EvidenceTab } from "../../lib/askSession";
 import { navigate } from "../../lib/router";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import { paperMeta, usePapers } from "../../lib/usePapers";
 import { readPalette } from "../../lib/thermal";
 import { BarList, Dumbbell, LineChart } from "../charts/charts";
-import { EmptyGraphArt, EvidenceGraph } from "./EvidenceGraph";
+import { WalkCanvas } from "./WalkCanvas";
 import { EntityDot } from "../ui/primitives";
 
 const TABS: EvidenceTab[] = ["Graph", "Chart", "Table", "Papers"];
@@ -22,6 +23,18 @@ export interface EvidenceData {
   footnotes: Footnote[];
   resultPaperIds: string[];
   citedPaperIds: string[];
+  targets: Record<number, string[]>;
+}
+
+/** What the canvas shows about the answer it belongs to. */
+export interface CanvasState {
+  running: boolean;
+  status: string;
+  /** The citation being pointed at, if it belongs to this answer. */
+  citedNumber: number | null;
+  selectedId: string | null;
+  onPick: (node: GNode | null) => void;
+  rightInset: number;
 }
 
 const unitFormat = (u: string) => (v: number) =>
@@ -32,7 +45,25 @@ export const EvidencePanel: React.FC<{
   tab: EvidenceTab;
   onTab: (t: EvidenceTab) => void;
   flash: { footnote: number; nonce: number } | null;
-}> = ({ data, tab, onTab, flash }) => {
+  canvas: CanvasState;
+  /** The inspector card, over the canvas edge. */
+  overlay?: React.ReactNode;
+}> = ({ data, tab, onTab, flash, canvas, overlay }) => {
+  const health = useHealth();
+  const cited = (canvas.citedNumber != null && data?.targets[canvas.citedNumber]) || [];
+  const graphTab = tab === "Graph" && !!data?.graph;
+  /** Load the walk into Explore, where it can be expanded and each graph link inspected. */
+  const openInExplore = () => {
+    const version = health.data?.observed_graph_versions?.[0] || health.data?.expected_graph_version || "";
+    const sub = graphModelToCanvasSubgraph(data!.graph!, version);
+    useExplorerStore.getState().enterWalkView(sub.title, sub.nodes, sub.edges, sub.centerId);
+    navigate("/explore");
+  };
+  const backToExplore = () => {
+    const store = useExplorerStore.getState();
+    if (store.graphViewScope.kind === "walk") store.restorePriorGraphScope();
+    navigate("/explore");
+  };
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const counts: Record<EvidenceTab, string> = {
     Graph: data?.graph ? String(data.graph.nodes.length) : "",
@@ -51,7 +82,7 @@ export const EvidencePanel: React.FC<{
   return (
     <section className="evidence" aria-label="Evidence" data-testid="ask-evidence">
       <div className="ev-head">
-        <h2>Evidence</h2>
+        <h2 className="sr-only">Evidence</h2>
         <div className="tabs" role="tablist" aria-label="Evidence views">
           {TABS.map((t, i) => (
             <button
@@ -74,51 +105,79 @@ export const EvidencePanel: React.FC<{
             </button>
           ))}
         </div>
-      </div>
-      <div className="ev-body" id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={0}>
-        {!data ? (
-          <div className="ev-empty">
-            <EmptyGraphArt />
-            <p>The graph walk, charts, result rows and cited papers for an answer appear here.</p>
+        {data && (
+          <div className="ev-actions">
+            <button type="button" className="btn btn-ghost" onClick={backToExplore} data-testid="canvas-back-to-explore">
+              Back to explore
+            </button>
+            {data.graph && data.graph.edges.length > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={openInExplore} data-testid="evidence-show-walk-in-graph">
+                Open walk in Explore
+              </button>
+            )}
           </div>
-        ) : tab === "Graph" ? (
-          data.graph ? (
-            <>
-              <div className="ev-walk-bar">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => {
-                    const sub = graphModelToCanvasSubgraph(data.graph!);
-                    useExplorerStore
-                      .getState()
-                      .enterWalkView(sub.title, sub.nodes, sub.edges, sub.centerId);
-                    navigate("/explore");
-                  }}
-                  data-testid="evidence-show-walk-in-graph"
-                >
-                  Show this walk in the graph
-                </button>
-              </div>
-              <EvidenceGraph model={data.graph} revealed={data.revealed} done={data.done} />
-            </>
-          ) : (
+        )}
+      </div>
+      <div className="ev-stage">
+        <div className={`ev-body ${graphTab ? "is-canvas" : ""}`} id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={graphTab ? -1 : 0}>
+          {!data ? (
             <div className="ev-empty">
               <EmptyGraphArt />
-              <p>{data.graphEmptyReason}</p>
+              <p>The graph walk, charts, result rows and cited papers for an answer appear here.</p>
             </div>
-          )
-        ) : tab === "Chart" ? (
-          <EvidenceChart spec={data.chart} />
-        ) : tab === "Table" ? (
-          <EvidenceTables tables={data.tables} />
-        ) : (
-          <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flash} />
-        )}
+          ) : tab === "Graph" ? (
+            data.graph ? (
+              <WalkCanvas
+                model={data.graph}
+                revealed={data.revealed}
+                running={canvas.running}
+                cited={cited}
+                citedNumber={canvas.citedNumber}
+                selectedId={canvas.selectedId}
+                onPick={canvas.onPick}
+                rightInset={canvas.rightInset}
+                status={canvas.status}
+              />
+            ) : (
+              <div className="ev-empty">
+                <EmptyGraphArt />
+                <p>{data.graphEmptyReason}</p>
+                <p className="walk-status is-inline" data-testid="walk-status">
+                  {canvas.running && <span className="spin" aria-hidden="true" />}
+                  <span>{canvas.status}</span>
+                </p>
+              </div>
+            )
+          ) : tab === "Chart" ? (
+            <EvidenceChart spec={data.chart} />
+          ) : tab === "Table" ? (
+            <EvidenceTables tables={data.tables} />
+          ) : (
+            <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flash} cited={canvas.citedNumber} />
+          )}
+        </div>
+        {overlay}
       </div>
     </section>
   );
 };
+
+const EmptyGraphArt: React.FC = () => (
+  <svg viewBox="0 0 120 80" aria-hidden="true" className="ev-empty-art">
+    <g stroke="var(--rule)" strokeWidth="1.5">
+      <line x1="20" y1="40" x2="60" y2="20" />
+      <line x1="60" y1="20" x2="100" y2="34" />
+      <line x1="60" y1="20" x2="64" y2="62" />
+      <line x1="20" y1="40" x2="64" y2="62" />
+    </g>
+    <g fill="var(--surface)" stroke="var(--decor)" strokeWidth="1.5">
+      <circle cx="20" cy="40" r="6" />
+      <circle cx="60" cy="20" r="8" />
+      <circle cx="100" cy="34" r="5" />
+      <circle cx="64" cy="62" r="5" />
+    </g>
+  </svg>
+);
 
 const EvidenceChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
   if (spec.kind === "none")
@@ -229,7 +288,7 @@ const EvidenceTables: React.FC<{ tables: StepTable[] }> = ({ tables }) => {
   );
 };
 
-const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]; flash: { footnote: number; nonce: number } | null }> = ({ footnotes, resultPaperIds, flash }) => {
+const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]; flash: { footnote: number; nonce: number } | null; cited: number | null }> = ({ footnotes, resultPaperIds, flash, cited: pointed }) => {
   const cited = useMemo(() => [...new Set(footnotes.flatMap((f) => f.papers))], [footnotes]);
   const others = useMemo(() => resultPaperIds.filter((id) => !cited.includes(id)), [resultPaperIds, cited]);
   const papers = usePapers([...cited, ...others.slice(0, 12)]);
@@ -270,7 +329,7 @@ const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]
       ) : (
         <ol className="cites" data-testid="ask-citations">
           {footnotes.map((f) => (
-            <li key={f.n} id={`fn-${f.n}`} tabIndex={-1}>
+            <li key={f.n} id={`fn-${f.n}`} tabIndex={-1} className={pointed === f.n ? "is-cited" : undefined}>
               <span className="num">{f.n}</span>
               <div>
                 <div className="lab">{f.label}</div>

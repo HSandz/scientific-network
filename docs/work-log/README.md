@@ -7,6 +7,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-27-006 — Chat-first redesign, Phase 4](2026-11-27-006-chat-first-phase-4.md): the canvas follows the answer (walk view, honest link types, citation linking, inspector card with "Ask about this"); canvas 7/7, conversation 16/16, Navigator 9/9 and guards 5/5 run separately, contracts 17/17, pytest 796 passed / 1 skipped; v4 suites not run.
 - [WORK-2026-11-27-005 — Phase 3 web-guidance check](2026-11-27-005-phase-3-web-guidance-check.md): five guides applied to the conversation (input-method Enter, popup focus, latest question on open, Escape on the overlaying dock); conversation 16/16, Navigator + guards 14/14, contracts 17/17, pytest 796 passed / 1 skipped; v4 suites and Safari not run.
 - [WORK-2026-11-27-004 — Chat-first redesign, Phase 3](2026-11-27-004-chat-first-phase-3.md): one conversation component on `/` and in a dock, replacing the drawer and old Ask page; runs survive navigation, stop/retry and stream-error faults fixed; pytest 796 passed / 1 skipped, contracts 17/17, Navigator + guards 14/14 and conversation 12/12 (7690); v4 suites not run.
 - [WORK-2026-11-27-003 — Chat-first redesign, Phase 2](2026-11-27-003-chat-first-phase-2.md): visual-system tokens (one sans family, theme-aware canvas palette), Ask at `/` and graph at `/explore` with redirects, new header and phone bar; pytest 796 passed / 1 skipped, contracts 17/17, Navigator + guards 14/14 (7690); v4 suites not run.

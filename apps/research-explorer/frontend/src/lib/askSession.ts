@@ -43,6 +43,13 @@ export function turnFromStored(st: StoredTurn): TurnView {
   return { ...base, status: "error", error: st.error || INTERRUPTED, result: null, overrides: st.overrides };
 }
 
+/** An entity the next question is about, put in the question box by "Ask about this". */
+export interface AskChip {
+  id: string;
+  name: string;
+  label: string;
+}
+
 interface AskOptions {
   mode?: AskMode;
   overrides?: Record<string, string>;
@@ -67,7 +74,15 @@ interface AskSession {
   /** The Explore canvas keeps the conversation folded away until it is asked for. */
   exploreDockOpen: boolean;
   wantsFocus: boolean;
+  chip: AskChip | null;
+  /** The citation being pointed at or focused, so the canvas can show what it names. */
+  cite: { turnId: string; footnote: number } | null;
+  /** The sentences that cite the node last picked on the canvas. */
+  marks: { turnId: string; blocks: number[]; nonce: number } | null;
 
+  setChip: (chip: AskChip | null) => void;
+  setCite: (cite: { turnId: string; footnote: number } | null) => void;
+  setMarks: (turnId: string, blocks: number[]) => void;
   openThread: (id: string | null) => void;
   ask: (question: string, options?: AskOptions) => string | null;
   stop: () => void;
@@ -110,10 +125,17 @@ export const useAskSession = create<AskSession>((set, get) => {
     dockPref: readDockPref(),
     exploreDockOpen: false,
     wantsFocus: false,
+    chip: null,
+    cite: null,
+    marks: null,
+
+    setChip: (chip) => set({ chip }),
+    setCite: (cite) => set({ cite }),
+    setMarks: (turnId, blocks) => set((s) => ({ marks: { turnId, blocks, nonce: (s.marks?.nonce || 0) + 1 } })),
 
     openThread: (id) => {
       if (id === get().threadId) return;
-      set({ threadId: id, selectedTurnId: null, tabTouched: false, flash: null });
+      set({ threadId: id, selectedTurnId: null, tabTouched: false, flash: null, cite: null, marks: null });
     },
 
     ask: (question, options = {}) => {
@@ -125,7 +147,8 @@ export const useAskSession = create<AskSession>((set, get) => {
       const threadId = known ? (current as string) : newId("c");
       const turn: TurnView = { ...emptyTurn(options.turnId || newId("t"), text, options.mode || get().mode), overrides: options.overrides };
       store(threadId, turn);
-      set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tabTouched: false, flash: null });
+      // A new question opens on the canvas, where its walk will grow.
+      set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tab: "Graph", tabTouched: false, flash: null, cite: null, marks: null });
       // A chosen candidate changes the question's meaning, so it never replays a recording.
       run = startRun(
         turn,
@@ -144,7 +167,7 @@ export const useAskSession = create<AskSession>((set, get) => {
     setMode: (mode) => set({ mode }),
     setUseCache: (useCache) => set({ useCache }),
     selectTurn: (id) => {
-      if (id !== get().selectedTurnId) set({ selectedTurnId: id, tabTouched: false, flash: null });
+      if (id !== get().selectedTurnId) set({ selectedTurnId: id, tabTouched: false, flash: null, marks: null });
     },
     setTab: (tab, byPerson = true) => set(byPerson ? { tab, tabTouched: true } : { tab }),
     showEvidence: (turnId, tab, footnote) =>

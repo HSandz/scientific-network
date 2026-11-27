@@ -54,6 +54,16 @@ interface SigmaGraphCanvasProps {
   isExpanding: boolean;
 }
 
+/** Links Ask drew to explain a walk are not stored in the graph. */
+const isStoredEdge = (edge: { edge_id: string }) => !edge.edge_id.startsWith("walk:");
+
+/** Edges drawn in the SVG layer: parallel ones, and Ask's links, which must be dashed. */
+function overlayGroups(edges: Parameters<typeof parallelGroups>[0]) {
+  const groups = parallelGroups(edges);
+  const grouped = new Set(groups.flat().map((e) => e.edge_id));
+  return [...groups, ...edges.filter((e) => !isStoredEdge(e) && !grouped.has(e.edge_id)).map((e) => [e])];
+}
+
 export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
   viewData,
   nodes,
@@ -124,8 +134,8 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
   edgeMapRef.current = edgeById;
   const previousLayout = useRef(layoutMode);
   const laneOverlayRef = useRef<SVGSVGElement | null>(null);
-  const groupsRef = useRef(parallelGroups(edges));
-  groupsRef.current = parallelGroups(edges);
+  const groupsRef = useRef(overlayGroups(edges));
+  groupsRef.current = overlayGroups(edges);
   const reducedMotion = () =>
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const activeFocusNodeId =
@@ -334,7 +344,11 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             );
             path.setAttribute(
               "stroke-dasharray",
-              edge.evidence_kind === "inferred_topic"
+              edge.relation === "COOCCURS_IN_PAPERS"
+                ? "1.5 4"
+                : edge.evidence_kind === "ask_walk"
+                  ? "5 5"
+                  : edge.evidence_kind === "inferred_topic"
                 ? "5 4"
                 : edge.evidence_kind === "curated_taxonomy"
                   ? "2 3"
@@ -346,7 +360,10 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
             path.setAttribute("tabindex", "0");
             path.setAttribute("role", "button");
             path.dataset.edgeId = edge.edge_id;
-            const description = `${edge.source_name || edge.source} ${edge.directed ? "→" : "↔"} ${edge.relation} ${edge.target_name || edge.target}; ${edge.evidence_kind}; ${edge.support_count} supports; ${edge.edge_id}`;
+            const ends = `${edge.source_name || edge.source} ${edge.directed ? "→" : "↔"}`;
+            const description = isStoredEdge(edge)
+              ? `${ends} ${edge.relation} ${edge.target_name || edge.target}; ${edge.evidence_kind}; ${edge.support_count} supports; ${edge.edge_id}`
+              : `${ends} ${edge.target_name || edge.target}; ${edge.relation === "COOCCURS_IN_PAPERS" ? "appear in the same papers" : "Ask walk"}; not a graph edge`;
             path.setAttribute("aria-label", description);
             const title = document.createElementNS(ns, "title");
             title.textContent = description;
@@ -507,6 +524,8 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
 
     const tokens = getThemeTokens(darkMode);
     const customRenderers = createCustomSigmaRenderers(darkMode, () => sigmaRef.current);
+    // A walk is fitted clear of the floating toolbar, so no node sits where its name cannot go.
+    sigma.setSetting("stagePadding", useExplorerStore.getState().graphViewScope.kind === "walk" ? 80 : 30);
     sigma.setSetting("labelColor", { color: tokens.labelInk });
     sigma.setSetting("defaultDrawNodeLabel", customRenderers.drawLabel);
     sigma.setSetting("defaultDrawNodeHover", customRenderers.drawHover);
@@ -539,7 +558,10 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
         res.highlighted = isCenter || isEndpoint;
         res.zIndex = isCenter ? 25 : isNeighbor ? 12 : 1;
 
-        if (!isNeighbor) {
+        if (!isNeighbor && useExplorerStore.getState().graphViewScope.kind === "walk") {
+          res.color = tokens.dimmedNode;
+          res.forceLabel = true;
+        } else if (!isNeighbor) {
           res.color = tokens.dimmedNode;
           res.label = "";
           res.forceLabel = false;
@@ -683,7 +705,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
         />
 
         {/* Floating top-left status & top-right action controls in one wrapping overlay row */}
-        <div className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex flex-wrap items-start justify-between gap-2">
+        <div data-canvas-toolbar className="pointer-events-none absolute top-3 left-4 right-4 z-20 flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-col items-start gap-2 min-w-0 max-w-full">
           {graphViewScope.kind !== "overview" && (
             <div

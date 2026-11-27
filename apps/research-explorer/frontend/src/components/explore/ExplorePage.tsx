@@ -438,7 +438,7 @@ export const ExplorePage: React.FC = () => {
           {capabilityConflict}
         </p>
       )}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative z-0">
+      <div className={`flex-1 flex min-h-0 overflow-hidden relative z-0 ${rightSidebarOpen ? "has-inspector" : ""}`}>
         {workspaceTab === "graph" && (
           <LeftSidebar summary={summaryQuery.data} availableCommunities={viewQuery.data?.available_communities || []} />
         )}
@@ -455,7 +455,7 @@ export const ExplorePage: React.FC = () => {
                 nodes={effectiveGraph.nodes}
                 edges={effectiveGraph.edges}
                 rawEdgesCount={effectiveGraph.rawEdges.length}
-                isLoading={viewQuery.isLoading}
+                isLoading={graphViewScope.kind !== "walk" && viewQuery.isLoading}
                 error={viewQuery.error as Error | null}
                 onRetry={() => {
                   void viewQuery.refetch();

@@ -26,7 +26,10 @@ export type RelationType =
   | "EVALUATED_ON"
   | "PART_OF"
   | "MEMBER_OF"
-  | "RELATED_TO";
+  | "RELATED_TO"
+  /* Links of an Ask walk that are not graph predicates; only the walk loaded from Ask has them. */
+  | "COOCCURS_IN_PAPERS"
+  | "ASK_WALK";
 
 export type EvidenceKind =
   | "observed"
@@ -35,7 +38,8 @@ export type EvidenceKind =
   | "derived"
   | "extracted"
   | "wikidata"
-  | "aggregated";
+  | "aggregated"
+  | "ask_walk";
 
 export type ViewMode = "researchers" | "organizations" | "citations" | "heterogeneous";
 

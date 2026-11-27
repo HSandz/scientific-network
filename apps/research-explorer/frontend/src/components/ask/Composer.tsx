@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAskSession } from "../../lib/askSession";
 import { Icon } from "../shell/icons";
+import { EntityDot } from "../ui/primitives";
 import type { AskMode } from "./askRun";
 import { useDismiss } from "./useDismiss";
 
@@ -51,13 +52,15 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
 };
 
 /** The question box. Its one button sends, and stops the answer while one is being written. */
-export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: boolean; onSend: (question: string) => void }> = ({ idPrefix, followUp, running, onSend }) => {
+export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: boolean; onSend: (question: string, overrides?: Record<string, string>) => void }> = ({ idPrefix, followUp, running, onSend }) => {
   const draft = useAskSession((s) => s.draft);
   const setDraft = useAskSession((s) => s.setDraft);
   const stop = useAskSession((s) => s.stop);
   const wantsFocus = useAskSession((s) => s.wantsFocus);
   const setWantsFocus = useAskSession((s) => s.setWantsFocus);
   const box = useRef<HTMLTextAreaElement>(null);
+  const chip = useAskSession((s) => s.chip);
+  const setChip = useAskSession((s) => s.setChip);
 
   useEffect(() => {
     if (!wantsFocus) return;
@@ -67,9 +70,16 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
 
   const send = () => {
     if (running || !draft.trim()) return;
-    const question = draft;
+    let question = draft.trim();
+    let overrides: Record<string, string> | undefined;
+    if (chip) {
+      // The server ties a chosen entity to its name in the question, so the question must say it.
+      if (!question.toLowerCase().includes(chip.name.toLowerCase())) question = `About ${chip.name}: ${question}`;
+      overrides = { [chip.name]: chip.id };
+      setChip(null);
+    }
     setDraft("");
-    onSend(question);
+    onSend(question, overrides);
   };
 
   return (
@@ -80,6 +90,15 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
         send();
       }}
     >
+      {chip && (
+        <div className="composer-chip" data-testid="ask-chip">
+          <EntityDot kind={chip.label} />
+          <span title={`${chip.name} (${chip.label})`}>{chip.name}</span>
+          <button type="button" aria-label={`Remove ${chip.name}`} onClick={() => setChip(null)}>
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      )}
       <label className="sr-only" htmlFor={`${idPrefix}-input`}>
         Your question
       </label>
@@ -95,7 +114,7 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
           // An Enter that confirms an input-method conversion is not a send. Safari reports it only as key code 229.
           if (!e.nativeEvent.isComposing && e.keyCode !== 229) send();
         }}
-        placeholder={followUp ? "Ask a follow-up question" : "Ask about methods, organizations or trends"}
+        placeholder={chip ? `Ask about this ${chip.label.toLowerCase()}` : followUp ? "Ask a follow-up question" : "Ask about methods, organizations or trends"}
         data-testid="ask-input"
       />
       <div className="composer-row">

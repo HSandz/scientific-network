@@ -108,6 +108,8 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
   const openThread = useAskSession((s) => s.openThread);
   const selectTurn = useAskSession((s) => s.selectTurn);
   const setWantsFocus = useAskSession((s) => s.setWantsFocus);
+  const setCite = useAskSession((s) => s.setCite);
+  const marks = useAskSession((s) => s.marks);
   const demosQuery = useQuery({ queryKey: ["nav-ask-demos"], queryFn: ({ signal }) => navigatorApi.getAskDemos(signal), staleTime: 300_000 });
   const demos = demosQuery.data?.demos || [];
   const scroller = useRef<HTMLDivElement>(null);
@@ -158,7 +160,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
     return demo?.latency_seconds ?? recorded ?? null;
   };
 
-  const composer = <Composer idPrefix={idPrefix} followUp={!empty} running={running} onSend={(q) => send(q)} />;
+  const composer = <Composer idPrefix={idPrefix} followUp={!empty} running={running} onSend={(q, overrides) => send(q, { overrides })} />;
 
   return (
     <div className={`convo ${empty ? "is-empty" : ""}`} data-testid="conversation">
@@ -228,6 +230,8 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
               latency={latencyFor(t.question, t.fromCache, t.elapsedSeconds, (t.result as any)?.latency_s)}
               onSelect={() => selectTurn(t.id)}
               onFootnote={(n) => onOpenEvidence(t.id, n)}
+              onCite={(n) => setCite(n == null ? null : { turnId: t.id, footnote: n })}
+              marks={marks?.turnId === t.id ? marks : null}
               onAsk={(q) => send(q)}
               onChoose={(slot, id) => send(t.question, { mode: t.mode, overrides: { ...t.overrides, [slot]: id } })}
               onRetry={() => send(t.question, { mode: t.mode, overrides: t.overrides, turnId: t.id })}

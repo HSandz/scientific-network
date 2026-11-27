@@ -188,6 +188,8 @@ export const PREDICATE_R_CODE: Record<RelationType, string> = {
   PART_OF: "E6",
   MEMBER_OF: "E7",
   RELATED_TO: "E8",
+  COOCCURS_IN_PAPERS: "Ask",
+  ASK_WALK: "Ask",
 };
 
 export function hashString(str: string): number {

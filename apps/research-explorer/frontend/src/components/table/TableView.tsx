@@ -65,6 +65,7 @@ const EVIDENCE_PILL: Record<EvidenceKind, { label: string; className: string }> 
   extracted: { label: "Extracted", className: "ledger-pill" },
   wikidata: { label: "Wikidata", className: "ledger-pill" },
   aggregated: { label: "Aggregated", className: "ledger-pill" },
+  ask_walk: { label: "Ask walk", className: "ledger-pill" },
 };
 
 function useTableField<K extends keyof TableWorkspaceState>(key: K): [TableWorkspaceState[K], React.Dispatch<React.SetStateAction<TableWorkspaceState[K]>>] {

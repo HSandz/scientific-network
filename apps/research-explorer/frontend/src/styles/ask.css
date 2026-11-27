@@ -56,6 +56,7 @@
 .answer p + p, .answer p + ul, .answer ul + p { margin-top: 12px; }
 .answer ul { margin: 10px 0 0; padding-left: 20px; list-style: disc; }
 .answer li::marker { color: var(--muted); }
+.answer .is-marked { background: var(--subtle); border-radius: 4px; box-shadow: -6px 0 0 var(--subtle), -8px 0 0 var(--ink), 6px 0 0 var(--subtle); }
 .answer li + li { margin-top: 4px; }
 .fn {
   display: inline-block; min-width: 18px; height: 18px; padding: 0 4px; margin-left: 3px; vertical-align: 1px; line-height: 18px; text-align: center;
@@ -93,6 +94,10 @@
 }
 .composer textarea:focus, .composer textarea:focus-visible { outline: none; }
 .composer textarea::placeholder { color: var(--muted); }
+.composer-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; background: var(--subtle); border-radius: 999px; padding: 3px 4px 3px 10px; margin-bottom: 8px; font-size: var(--fs-13); }
+.composer-chip span:not([aria-hidden]) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer-chip button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; flex: none; }
+.composer-chip button:hover { background: var(--active); }
 .composer-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .composer-hint { color: var(--muted); font-size: var(--fs-12); }
 .send { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; }
@@ -137,33 +142,85 @@
 
 .evidence-wrap { display: flex; min-height: 0; }
 .evidence { display: flex; flex-direction: column; min-height: 0; background: var(--surface); flex: 1; min-width: 0; }
-.ev-head { display: flex; align-items: center; gap: 16px; padding: 14px 24px 0; border-bottom: 1px solid var(--rule); }
-.ev-head h2 { font-size: var(--s0); font-weight: 700; margin: 0 auto 0 0; padding-bottom: 12px; }
+.ev-head { display: flex; align-items: center; flex-wrap: wrap; column-gap: 16px; padding: 10px 16px 0; border-bottom: 1px solid var(--rule); }
+.ev-actions { display: flex; gap: 8px; margin-left: auto; padding-bottom: 8px; }
 .tabs { display: flex; gap: 4px; }
 .tab { border: 0; background: none; padding: 8px 12px 12px; cursor: pointer; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
 .tab:disabled { cursor: default; }
 .tab .n { color: var(--muted); font-weight: 400; margin-left: 6px; }
+/* The canvas pane: the views, with the inspector card lying over its right edge. */
+.ev-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ev-body { flex: 1; overflow-y: auto; padding: 20px 24px 24px; min-height: 0; }
+.ev-body.is-canvas { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .ev-body:focus-visible { outline-offset: -2px; }
 .ev-caption { color: var(--ink); max-width: 62ch; margin: 0; }
 .ev-empty { color: var(--muted); max-width: 44ch; margin: 16vh auto 0; text-align: center; }
 .ev-empty-art { width: 120px; height: 80px; display: block; margin: 0 auto 14px; }
-.graph-wrap { position: relative; margin-top: 10px; overflow-x: auto; }
-.graph-wrap svg { width: 100%; height: auto; display: block; }
-.ev-edge { transition: stroke-dashoffset .65s ease-out; }
-.ev-node { transition: opacity .45s ease-out; cursor: default; outline: none; }
-.ev-node[role="link"] { cursor: pointer; }
-.ev-node:focus-visible circle { stroke: var(--focus); stroke-width: 3; }
-.node-label { font-family: var(--sans); font-size: 13px; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 6px; stroke-linejoin: round; }
-.node-label.strong { font-weight: 700; font-size: 14px; }
-.graph-tip { position: absolute; left: 8px; bottom: 8px; background: var(--ink); color: var(--paper); padding: 6px 10px; border-radius: 6px; font-size: 0.8125rem; pointer-events: none; }
-.g-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
-.g-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.ring-swatch { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--heat); display: inline-block; }
-.hopbar { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 0.875rem; margin-top: 12px; }
-.hopbar i { width: 22px; height: 4px; border-radius: 2px; background: var(--rule); display: inline-block; transition: background .3s; }
-.hopbar i.on { background: var(--ink); }
+
+/* The walk: links below, Sigma's dots, then names as buttons. */
+.walk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.walk-viewport { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.walk-stage { position: relative; overflow: hidden; }
+.walk-lines, .walk-sigma, .walk-labels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.walk-lines { pointer-events: none; }
+/* Taller than the canvas: dragging and the wheel scroll the page instead of the camera. */
+.walk-stage.is-scrolling .walk-sigma { pointer-events: none; }
+.walk-labels { pointer-events: none; overflow: hidden; }
+.walk-edge { stroke: var(--control); stroke-opacity: .6; transition: stroke-opacity .2s; }
+.walk-edge.is-walk { stroke: var(--muted); stroke-dasharray: 5 5; }
+.walk-edge.is-cooccur { stroke-dasharray: 1.5 4; stroke-linecap: round; stroke-opacity: .85; }
+.walk-edge.is-hot { stroke: var(--ink); stroke-opacity: 1; }
+.walk-edge.is-faded { stroke-opacity: .18; }
+/* Stacked, every link runs down the same margin: keep them quiet until one is pointed at. */
+.walk-stage.is-stacked .walk-edge:not(.is-hot) { stroke-opacity: .2; stroke-width: 1; }
+.walk-ring { fill: none; stroke: var(--heat); stroke-width: 2.5; }
+.walk-ring.is-hot { stroke: var(--ink); }
+.walk-node {
+  --d: calc(var(--r) * 2 + 10px);
+  position: absolute; left: calc(var(--d) / -2); top: calc(var(--d) / -2); width: var(--d); height: var(--d); padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--ink); cursor: pointer; pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .walk-node { animation: rtn-appear .24s ease-out; }
+}
+@keyframes rtn-appear { from { opacity: 0; } to { opacity: 1; } }
+.walk-node:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* A cut-off name opens in full under the pointer or keyboard focus: a tooltip alone never reaches the keyboard. */
+.walk-node:hover, .walk-node:focus-visible { z-index: 2; }
+.walk-node:hover .walk-name, .walk-node:focus-visible .walk-name { max-width: max(var(--w), 260px); }
+.walk-node:hover .walk-text, .walk-node:focus-visible .walk-text { white-space: normal; overflow: visible; }
+.walk-name {
+  position: absolute; pointer-events: auto; display: flex; align-items: baseline; gap: 6px; max-width: var(--w); white-space: nowrap;
+  font-size: var(--fs-13); line-height: 17px; text-align: left;
+}
+/* A halo, so links never cross out the letters. */
+.walk-text, .walk-value { background: color-mix(in srgb, var(--surface) 84%, transparent); border-radius: 3px; padding: 0 2px; }
+.walk-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.walk-value { flex: none; font-variant-numeric: tabular-nums; }
+.walk-node.side-right .walk-name { left: calc(50% + var(--r) + 6px); top: calc(50% - 8.5px); width: max-content; }
+.walk-node.side-left .walk-name { right: calc(50% + var(--r) + 6px); top: calc(50% - 8.5px); width: max-content; }
+.walk-node.side-above .walk-name { bottom: calc(50% + var(--r) + 8px); left: 50%; transform: translateX(-50%); width: max-content; }
+.walk-node.side-below .walk-name { top: calc(50% + var(--r) + 8px); left: 50%; transform: translateX(-50%); width: max-content; }
+.walk-node.is-strong .walk-name { font-weight: 700; font-size: var(--fs-14); }
+.walk-node.is-strong.side-left .walk-name, .walk-node.is-strong.side-below .walk-name { white-space: normal; }
+.walk-node.is-strong.side-left .walk-name { top: calc(50% - 17px); text-align: right; justify-content: flex-end; }
+.walk-node.is-strong.side-below .walk-name { text-align: center; justify-content: center; flex-wrap: wrap; width: var(--w); }
+.walk-node.is-dim .walk-name { color: var(--muted); opacity: .7; }
+.walk-node.is-cited .walk-text, .walk-node.is-selected .walk-text, .walk-node:hover .walk-text, .walk-node:focus-visible .walk-text { background: var(--ink); color: var(--surface); }
+.walk-status { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 16px; font-size: var(--fs-13); font-variant-numeric: tabular-nums; border-top: 1px solid var(--rule); flex: none; }
+.walk-status.is-inline { justify-content: center; border: 0; color: var(--ink); }
+.walk-status .spin { flex: none; }
+.walk-key { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 16px 2px; color: var(--muted); font-size: var(--fs-12); flex: none; }
+.walk-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.walk-line { width: 20px; border-top: 2px solid var(--control); }
+.walk-line.is-walk { border-top: 2px dashed var(--muted); }
+.walk-line.is-cooccur { border-top: 3px dotted var(--control); }
+.walk-ringkey { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--heat); display: inline-block; }
+.walk-caption { margin: 0; padding: 2px 16px 10px; color: var(--muted); font-size: var(--fs-12); flex: none; }
+@media (prefers-reduced-motion: reduce) {
+  .walk-edge { transition: none; }
+}
 .seg-steps { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg-steps button { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 0.875rem; text-align: left; }
 .seg-steps button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
@@ -171,6 +228,7 @@
 .table-scroll table.data th { position: sticky; top: -20px; }
 .cites { list-style: none; padding: 0; margin: 12px 0 0; }
 .cites > li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 12px 8px; border-radius: 8px; outline: none; }
+.cites > li.is-cited { background: var(--subtle); box-shadow: inset 3px 0 0 var(--ink); }
 .cites .num { font-weight: 700; }
 .cites .lab { font-weight: 700; }
 .cites .meta-line { color: var(--muted); font-size: 0.875rem; margin-top: 2px; }
@@ -188,7 +246,11 @@
   .ask:has(.convo.is-empty) .evidence-wrap { display: none; }
   .ask:has(.convo.is-empty) { grid-template-rows: 1fr; align-content: stretch; }
   .convo-scroll { overflow: visible; }
-  .evidence { border-top: 1px solid var(--rule); min-height: 560px; }
+  .evidence { border-top: 1px solid var(--rule); min-height: 620px; }
+  /* Stacked under the conversation, the page scrolls: the walk keeps its own height. */
+  .ev-body.is-canvas { overflow: visible; }
+  .walk { min-height: 560px; }
+  .walk-viewport { overflow: visible; flex: none; min-height: 440px; }
   /* The shadow fills the margin, so scrolled text never shows around the pinned box. */
   .convo:not(.is-empty) .composer { position: sticky; bottom: 0; z-index: 10; margin: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -8px 12px var(--surface); }
   .main-content--bleed { overflow-y: auto; display: block; }
@@ -203,10 +265,8 @@
   .welcome h1 { font-size: var(--fs-20); }
   .composer-hint { display: none; }
   .composer textarea { min-height: 1.4em; }
-  .ev-head { padding: 12px 16px 0; flex-wrap: wrap; gap: 0; }
-  .ev-head h2 { width: 100%; padding-bottom: 4px; }
+  .ev-head { padding: 8px 12px 0; gap: 0; }
+  .ev-actions { width: 100%; margin: 0; padding: 8px 0; }
   .tab { padding: 8px 10px 10px; }
   .ev-body { padding: 16px; }
 }
-
-.ev-walk-bar { display: flex; justify-content: flex-end; margin-bottom: 10px; }
