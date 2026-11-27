@@ -36,6 +36,7 @@ from ..models.schemas import (
     LabelSpecItem,
     NeighborhoodResponse,
     NodeDetailResponse,
+    OverviewResponse,
     PathRequest,
     PathResponse,
     PredicateSpecItem,
@@ -45,6 +46,7 @@ from ..models.schemas import (
     TableNodesResponse,
 )
 from ..repositories.artifact_store import ArtifactStore
+from . import overview
 from ..repositories.neo4j_repo import (
     Neo4jRepository,
     SYMMETRIC_RELATIONS,
@@ -164,6 +166,7 @@ class ExplorerService:
     def __init__(self, repo: Neo4jRepository, store: ArtifactStore) -> None:
         self.repo = repo
         self.store = store
+        self._overview_cache: dict[tuple[int, int], OverviewResponse] = {}
 
     def get_health(self) -> HealthResponse:
         inv = self.repo.verify_inventory(use_cache=False)
@@ -463,6 +466,43 @@ class ExplorerService:
         if graph == "v4":
             return "v4", True
         return "enriched", True
+
+    def get_overview(self, *, methods: int = overview.MAX_METHODS, tasks_per_method: int = overview.TASKS_PER_METHOD) -> OverviewResponse:
+        """The connected overview of methods, tasks and datasets (enriched graph only)."""
+        from fastapi import HTTPException
+
+        effective, _ = self._resolve_graph_mode(None)
+        if effective != "enriched":
+            raise HTTPException(status_code=404, detail="This overview needs the enriched graph.")
+        key = (methods, tasks_per_method)
+        cached = self._overview_cache.get(key)
+        if cached is None:
+            top = self.repo.run_read(overview.TOP_METHODS_QUERY, {"limit": methods})
+            ids = [row["id"] for row in top]
+            subjects = self.repo.run_read(overview.SUBJECT_QUERY, {"ids": ids, "min_shared": overview.MIN_SHARED_SUBJECT})
+            pairs = self.repo.run_read(overview.METHOD_PAIR_QUERY, {"ids": ids, "min_shared": overview.MIN_SHARED_METHODS})
+            nodes, links = overview.select_overview(top, subjects, pairs, tasks_per_method=tasks_per_method)
+            counts = {r["id"]: r["papers"] for r in self.repo.run_read(overview.PAPER_COUNT_QUERY, {"ids": [n["id"] for n in nodes]})}
+            for node in nodes:
+                node["papers"] = counts.get(node["id"], node["papers"])
+            cached = OverviewResponse(
+                graph_version=EXPECTED_ENRICHED_GRAPH_VERSION,
+                full_node_count=EXPECTED_ENRICHED_TOTAL_NODES,
+                full_edge_count=EXPECTED_ENRICHED_TOTAL_EDGES,
+                link_meaning="Papers that mention both. Not a link stored in the graph.",
+                evidence_note="Method, task and dataset mentions are extracted by a language model and AI-assessed.",
+                thresholds={
+                    "methods": methods,
+                    "tasks_per_method": tasks_per_method,
+                    "datasets_per_method": overview.DATASETS_PER_METHOD,
+                    "min_shared_subject": overview.MIN_SHARED_SUBJECT,
+                    "min_shared_methods": overview.MIN_SHARED_METHODS,
+                },
+                nodes=nodes,
+                links=links,
+            )
+            self._overview_cache[key] = cached
+        return cached
 
     def get_summary(self, *, graph: str | None = None) -> GraphSummaryResponse:
         inv = self.repo.verify_inventory(use_cache=True)

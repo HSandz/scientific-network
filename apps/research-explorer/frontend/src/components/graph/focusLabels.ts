@@ -1,3 +1,4 @@
+import { showsOverview } from "../../lib/subjectOverview";
 import type Sigma from "sigma";
 import {
   focusLabelBudget,
@@ -18,11 +19,15 @@ type Label = {
   y: number;
   anchorX: number;
   anchorY: number;
+  leader?: boolean;
 };
 const intersects = (a: Rect, b: Rect) =>
   a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
 
 const WALK_NAMES_ALL = 60;
+/** Highest-degree names shown at fit view in the core ecosystem. */
+const HUB_NAMES = 25;
+const HUB_NAMES_NARROW = 8;
 
 /** Plan in priority order, paint through Sigma's normal label callback. Hover draws rings only.
  * This avoids Sigma's insertion-order forced dispatch giving routine labels priority over focus.
@@ -49,7 +54,13 @@ export function createCustomSigmaRenderers(
       state = useExplorerStore.getState();
     const { width, height } = sigma.getDimensions();
     band = zoomBand(sigma.getCamera().ratio, band);
-    const routineBudget = labelBudget(band, width, height);
+    // The two default views name their busiest nodes even at fit view; other views keep the policy.
+    const hubs =
+      band === "overview" &&
+      state.viewMode === "heterogeneous" &&
+      state.graphViewScope.kind === "overview" &&
+      state.filters.preset === "topic_taxonomy_ecosystem";
+    const routineBudget = hubs ? (width < 640 ? HUB_NAMES_NARROW : HUB_NAMES) : labelBudget(band, width, height);
     const focusBudget = focusLabelBudget(band, width, height);
     const focus = state.hoveredNodeId || state.selectedNodeId;
     const neighbors = new Set(
@@ -61,8 +72,10 @@ export function createCustomSigmaRenderers(
         : [],
     );
     const interacting = Boolean(focus || endpoints.size);
-    // An Ask walk names every node: it is small, and the names are the point of it.
-    const nameAll = state.graphViewScope.kind === "walk" && graph.order <= WALK_NAMES_ALL;
+    // An Ask walk and the subject overview name every node: both are small, and the names are the point.
+    const overview = showsOverview(state) && graph.order <= WALK_NAMES_ALL;
+    const nameAll =
+      overview || (state.graphViewScope.kind === "walk" && graph.order <= WALK_NAMES_ALL);
     const candidates: {
       id: string;
       x: number;
@@ -107,6 +120,8 @@ export function createCustomSigmaRenderers(
     candidates.sort(
       (a, b) => b.priority - a.priority || a.id.localeCompare(b.id),
     );
+    // At fit view only the hubs themselves are candidates: a quiet node at the edge must not take a hub's place.
+    const hubIds = new Set(hubs ? candidates.slice(0, routineBudget).map((c) => c.id) : []);
     const context = sigma.getCanvases().labels.getContext("2d");
     if (!context) return;
     const fontSize = sigma.getSetting("labelSize");
@@ -132,18 +147,21 @@ export function createCustomSigmaRenderers(
       });
     for (const node of candidates) {
       if (!nameAll && node.kind === "routine" && routineCount >= routineBudget) continue;
+      const hub = hubs && node.kind === "routine";
+      if (hub && !hubIds.has(node.id)) continue;
       if (!nameAll && node.kind === "neighbor" && neighborCount >= focusBudget) continue;
-      const text = truncateCanvasLabel(
-        String(
-          graph.getNodeAttribute(node.id, "fullLabel") ||
-            graph.getNodeAttribute(node.id, "label"),
-        ),
-        node.kind === "focus" ? 48 : nameAll ? 26 : 32,
+      const name = String(
+        graph.getNodeAttribute(node.id, "fullLabel") ||
+          graph.getNodeAttribute(node.id, "label"),
       );
-      const w = context.measureText(text).width + 8,
-        h = fontSize + 6,
+      // The overview tries a shorter name before it moves one away from its dot.
+      const lengths = overview
+        ? width < 640 ? [20, 14, 10] : [28, 18, 12]
+        : [node.kind === "focus" ? 48 : nameAll ? 26 : 32];
+      const h = fontSize + 6,
         gap = node.radius + 4;
-      const positions = (interacting || nameAll ? [0, 16, 40, 72] : [0]).flatMap(
+      const offsets = overview ? [0, 10] : hub ? [0, 18, 36] : interacting || nameAll ? [0, 16, 40, 72] : [0];
+      const slots = (w: number) => offsets.flatMap(
         (offset) => {
           const distance = gap + offset;
           return [
@@ -161,8 +179,13 @@ export function createCustomSigmaRenderers(
       // Focus precedence: the hovered/selected node is always labelled. If every slot touches a
       // neighbour's disc (a dense star around a hub), a second pass lets the focus label overlap node
       // discs while still respecting the canvas bounds, reserved overlays and placed labels.
-      const passes = node.kind === "focus" || nameAll ? [true, false] : [true];
+      const passes = node.kind === "focus" || hub || (nameAll && !overview) ? [true, false] : [true];
       let placed = false;
+      for (const limit of lengths) {
+      if (placed) break;
+      const text = truncateCanvasLabel(name, limit);
+      const w = context.measureText(text).width + 8;
+      const positions = slots(w);
       for (const avoidNodeDiscs of passes) {
       if (placed) break;
       for (const [x, y] of positions) {
@@ -201,11 +224,14 @@ export function createCustomSigmaRenderers(
           y,
           anchorX: node.x,
           anchorY: node.y,
+          // A name moved off its dot is tied back to it with a line.
+          leader: node.kind !== "routine" || (hub && Math.hypot(Math.max(rect.x1 - node.x, 0, node.x - rect.x2), Math.max(rect.y1 - node.y, 0, node.y - rect.y2)) > node.radius + 12),
         });
         if (node.kind === "neighbor") neighborCount++;
         if (node.kind === "routine") routineCount++;
         placed = true;
         break;
+      }
       }
       }
     }
@@ -243,7 +269,7 @@ export function createCustomSigmaRenderers(
       label.rect.y1,
       Math.min(label.anchorY, label.rect.y2),
     );
-    if (label.kind !== "routine") {
+    if (label.leader) {
       context.beginPath();
       context.moveTo(label.anchorX, label.anchorY);
       context.lineTo(nearestX, nearestY);
@@ -308,6 +334,11 @@ export function createCustomSigmaRenderers(
             sigma.getGraph().hasNode(container.dataset.focusNode || "") &&
             sigma.getGraph().areNeighbors(l.id, container.dataset.focusNode!)),
       ).length;
+    const named = container.parentElement?.querySelector<HTMLElement>("[data-named-count]");
+    if (named) {
+      named.hidden = Boolean(total);
+      named.textContent = `${labels.length.toLocaleString()} named at this zoom`;
+    }
     const notice = container.parentElement?.querySelector<HTMLElement>(
       "[data-focus-label-summary]",
     );

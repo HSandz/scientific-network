@@ -6,6 +6,7 @@ import {
   ViewSpec,
 } from "../lib/viewSpec";
 import { create } from "zustand";
+import { OVERVIEW_PRESET } from "../lib/subjectOverview";
 import {
   EdgeFilterMode,
   GraphEdge,
@@ -101,11 +102,6 @@ function getInitialDarkMode(): boolean {
   return isDark;
 }
 
-function getInitialLeftSidebarOpen(): boolean {
-  if (typeof window === "undefined") return true;
-  return window.innerWidth >= 1024;
-}
-
 function canKeepBothDesktopRails(): boolean {
   if (typeof window === "undefined") return true;
   return window.innerWidth >= 1264;
@@ -136,6 +132,7 @@ const ENRICHED_ONLY_RELATIONS = new Set<RelationType>([
   "RELATED_TO",
 ]);
 const ENRICHED_ONLY_PRESETS = new Set([
+  OVERVIEW_PRESET,
   "methods_tasks_datasets",
   "organizations_and_methods",
   "paper_methods_evaluation",
@@ -155,7 +152,7 @@ const DEFAULT_FILTERS: ExplorerFilters = {
   minWeight: 0,
   includeIsolates: false,
   includeTopics: false,
-  preset: "methods_tasks_datasets",
+  preset: OVERVIEW_PRESET,
   nodeLabels: [...V4_LABELS, "Method", "Task", "Dataset"],
   relations: [
     ...V4_RELATIONS,
@@ -191,6 +188,8 @@ interface ExplorerState {
   // Exploration mode & filters
   graphVersionMode: "enriched" | "v4";
   supportsEnriched: boolean;
+  /** The enriched-only slice that switching to v4 replaced. */
+  presetBeforeV4: string | null;
   /** Why the graph version is uncertain; shown on the canvas. */
   capabilityConflict: string | null;
   viewMode: ViewMode;
@@ -303,7 +302,8 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   selectedGroupId: null,
   selectedCommunityId: null,
   node360Id: null,
-  leftSidebarOpen: getInitialLeftSidebarOpen(),
+  /** The filter panel slides over the canvas, so it starts closed. */
+  leftSidebarOpen: false,
   rightSidebarOpen: false,
   canvasExpanded: false,
   layoutMode: "seeded",
@@ -311,6 +311,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
 
   graphVersionMode: "enriched",
   supportsEnriched: true,
+  presetBeforeV4: null,
   capabilityConflict: null,
   viewMode: "heterogeneous",
   filters: { ...DEFAULT_FILTERS, limit: 120 },
@@ -442,9 +443,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
   setCanvasExpanded: (canvasExpanded) =>
     set((state) => ({
       canvasExpanded,
-      leftSidebarOpen:
-        !canvasExpanded &&
-        (typeof window === "undefined" || window.innerWidth >= 1024),
+      leftSidebarOpen: canvasExpanded ? false : state.leftSidebarOpen,
       rightSidebarOpen:
         !canvasExpanded &&
         Boolean(state.selectedNodeId || state.selectedEdgeId),
@@ -468,6 +467,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
           /^(method|task|dataset):/.test(state.selectedNodeId);
         return {
           graphVersionMode: "v4",
+          presetBeforeV4: nextPreset === state.filters.preset ? null : state.filters.preset,
           filters: {
             ...state.filters,
             preset: nextPreset,
@@ -489,8 +489,12 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
           extraEdges: [],
         };
       }
+      // Coming back restores the slice v4 had to replace, unless another was chosen since.
+      const restore = state.presetBeforeV4 && state.filters.preset === "topic_taxonomy_ecosystem";
       return {
         graphVersionMode: "enriched",
+        presetBeforeV4: null,
+        filters: restore ? { ...state.filters, preset: state.presetBeforeV4! } : state.filters,
         extraNodes: [],
         extraEdges: [],
       };
@@ -663,13 +667,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
       selectedNodeId: null,
       selectedEdgeId: null,
       rightSidebarOpen: false,
-      leftSidebarOpen:
-        state.workspaceTab === "graph" &&
-        !state.canvasExpanded &&
-        typeof window !== "undefined" &&
-        window.innerWidth >= 1024
-          ? true
-          : state.leftSidebarOpen,
+      leftSidebarOpen: state.leftSidebarOpen,
     })),
 
   setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),

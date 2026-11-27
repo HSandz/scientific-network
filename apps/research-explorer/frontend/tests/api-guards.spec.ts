@@ -48,12 +48,14 @@ test("a summary without supports_enriched does not switch the canvas to v4", asy
   });
   const views: string[] = [];
   page.on("request", (r) => {
-    if (r.url().includes("/api/views/")) views.push(r.url());
+    // The default view loads from the overview, every other view from /views.
+    if (r.url().includes("/api/views/") || r.url().includes("/api/graph/overview")) views.push(r.url());
   });
   await page.goto("/explore");
   await expect(page.getByTestId("graph-version-conflict")).toContainText("The graph version was not switched.");
   await expect.poll(() => views.length).toBeGreaterThan(0);
   expect(views.filter((url) => url.includes("graph=v4"))).toEqual([]);
+  await expect(page.getByTestId("v4-switch")).toHaveAttribute("aria-checked", "false");
 });
 
 test("the inspector never renders validation text", async ({ page }) => {

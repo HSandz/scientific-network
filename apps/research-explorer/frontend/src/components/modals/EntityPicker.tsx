@@ -161,6 +161,8 @@ export const EntityPicker: React.FC<EntityPickerProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Keys pressed while an input method is composing belong to it, not to the list.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (!open) {
       if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
         e.preventDefault();

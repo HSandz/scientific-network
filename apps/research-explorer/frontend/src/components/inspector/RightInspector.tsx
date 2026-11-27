@@ -1,3 +1,4 @@
+import { isOverviewEdge } from "../../lib/subjectOverview";
 import React, { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -50,8 +51,9 @@ interface RightInspectorProps {
   controller?: Partial<ReturnType<typeof useExplorerStore.getState>>;
 }
 
-/** Links Ask drew that are not stored in the graph, so there is no evidence to fetch. */
+/** Lines Ask or the overview drew that are not stored in the graph, so there is no evidence to fetch. */
 const isWalkOnly = (edgeId: string | null) => Boolean(edgeId?.startsWith("walk:"));
+const isDrawnOnly = (edgeId: string | null) => isWalkOnly(edgeId) || Boolean(edgeId && isOverviewEdge(edgeId));
 
 const EVIDENCE_PILL_STYLE: Record<
   EvidenceKind,
@@ -259,7 +261,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
     queryKey: ["edge-evidence", selectedEdgeId],
     queryFn: ({ signal }) =>
       explorerApi.getEdgeEvidence(selectedEdgeId!, signal),
-    enabled: Boolean(selectedEdgeId) && !isWalkOnly(selectedEdgeId),
+    enabled: Boolean(selectedEdgeId) && !isDrawnOnly(selectedEdgeId),
   });
 
   // Calculate authoritative visible metrics from displayedEdges
@@ -1297,10 +1299,27 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           </p>
         )}
 
+        {selectedEdgeId && isOverviewEdge(selectedEdgeId) && (() => {
+          const line = displayedEdges.find((e) => e.edge_id === selectedEdgeId);
+          return (
+            <div className="px-5 py-4 space-y-3 text-sm" data-testid="overview-edge">
+              {line && (
+                <p className="text-ink">
+                  <strong>{line.source_name}</strong> and <strong>{line.target_name}</strong> are mentioned together in{" "}
+                  <strong className="tabular-nums">{line.support_count.toLocaleString()}</strong> papers.
+                </p>
+              )}
+              <p className="text-xs text-muted">
+                This line is a count made for the overview. It is not a link stored in the graph, so there is no evidence record for it. Method, task and dataset mentions are extracted by a model and AI-assessed.
+              </p>
+            </div>
+          );
+        })()}
+
         {/* ========================================================= */}
         {/* EDGE & EVIDENCE INSPECTOR VIEW (MODE E)                   */}
         {/* ========================================================= */}
-        {selectedEdgeId && (
+        {selectedEdgeId && !isDrawnOnly(selectedEdgeId) && (
           <div
             data-testid="edge-evidence-panel"
             className="px-5 py-4 space-y-4"

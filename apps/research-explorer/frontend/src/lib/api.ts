@@ -4,6 +4,7 @@ import {
   GraphEdge,
   GraphSummaryResponse,
   GraphViewResponse,
+  OverviewResponse,
   HealthResponse,
   NeighborhoodResponse,
   NodeDetailResponse,
@@ -100,6 +101,9 @@ export const explorerApi = {
       `/search${toQueryString(params)}`,
       { signal }
     ),
+
+  getOverview: (params: { methods: number; tasks_per_method: number }, signal?: AbortSignal) =>
+    fetchJson<OverviewResponse>(`/graph/overview${toQueryString(params)}`, { signal }),
 
   getNodeDetail: (nodeId: string, signal?: AbortSignal, graph?: "v4" | "enriched") =>
     fetchJson<NodeDetailResponse>(

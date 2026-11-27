@@ -26,5 +26,28 @@ export async function openReleaseAnalysis(page: Page) {
 
 export async function openExploreGraph(page: Page) {
   await openFromNav(page, "explore");
-  await page.getByTestId("tab-graph").click();
+  await openExploreTab(page, "graph");
+}
+
+/** Graph and Table sit in the toolbar, or under … on phones. */
+export async function openExploreTab(page: Page, tab: "graph" | "table") {
+  const button = page.getByTestId(`tab-${tab}`);
+  if (await button.isVisible()) return button.click();
+  await page.getByTestId("open-export-menu").click();
+  await button.click();
+  await page.keyboard.press("Escape");
+}
+
+/** The four projections are in the view menu, the first control of the Explore toolbar. */
+export async function pickProjection(page: Page, mode: "heterogeneous" | "organizations" | "researchers" | "citations") {
+  await page.getByTestId("open-view-menu").click();
+  await page.getByTestId(`mode-${mode}`).click();
+  await page.keyboard.press("Escape");
+}
+
+/** The filter panel slides over the canvas and starts closed. */
+export async function openFilters(page: Page) {
+  const panel = page.getByTestId("left-sidebar");
+  if (!(await panel.isVisible())) await page.getByTestId("toggle-left-sidebar").click();
+  await panel.waitFor();
 }

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { OVERVIEW_PRESET } from "../../lib/subjectOverview";
 import {
   Users,
   Building2,
@@ -15,6 +16,7 @@ import { useExplorerStore } from "../../stores/useExplorerStore";
 import {
   GraphSummaryResponse,
   CommunityOption,
+  EdgeFilterMode,
   NodeLabel,
   RelationType,
   ViewMode,
@@ -158,15 +160,35 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     });
   };
 
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const edgeFilterMode = useExplorerStore((s) => s.edgeFilterMode);
+  const setEdgeFilterMode = useExplorerStore((s) => s.setEdgeFilterMode);
+
+  /** Closing from inside the panel hands focus back to the button that opens it. */
+  const closePanel = () => {
+    setLeftSidebarOpen(false);
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>('[data-testid="toggle-left-sidebar"]')?.focus(),
+    );
+  };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && leftSidebarOpen) {
-        setLeftSidebarOpen(false);
-      }
+      if (e.key !== "Escape" || !leftSidebarOpen || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]:not([data-testid="left-sidebar"]), dialog:modal')) return;
+      closePanel();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [leftSidebarOpen, setLeftSidebarOpen]);
+
+  // Focus moves into the panel when it is opened.
+  useEffect(() => {
+    if (leftSidebarOpen) closeButton.current?.focus({ preventScroll: true });
+  }, [leftSidebarOpen]);
+
+  const subjectOverview =
+    viewMode === "heterogeneous" && filters.preset === OVERVIEW_PRESET;
 
   const graphVersionMode = useExplorerStore((s) => s.graphVersionMode);
   const visibleNodeLabels = graphVersionMode === "enriched" ? ALL_NODE_LABELS : V4_NODE_LABELS;
@@ -268,10 +290,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       {/* Backdrop for tablet and phone drawer */}
       <div
         className="absolute inset-0 bg-black/50 z-30 lg:hidden"
-        onClick={() => setLeftSidebarOpen(false)}
+        onClick={() => closePanel()}
         aria-hidden="true"
       />
 
+      {/* The panel slides over the canvas; it never takes a column from it. */}
       <aside
         data-testid="left-sidebar"
         role={
@@ -285,21 +308,19 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             : undefined
         }
         aria-label="Graph projection and scope filters"
-        className="absolute inset-y-0 left-0 z-40 w-[300px] max-w-[90vw] lg:static lg:w-[272px] shrink-0 bg-surface border-r border-border flex flex-col h-full overflow-y-auto select-none"
+        className="filter-panel absolute inset-y-0 left-0 z-40 w-[300px] max-w-[90vw] bg-surface border-r border-border flex flex-col overflow-y-auto select-none"
       >
-        {/* Mobile/Tablet drawer header */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-border lg:hidden">
-          <span className="text-sm font-semibold text-ink">
-            Projection & filters
-          </span>
+        <div className="sticky top-0 z-10 bg-surface flex items-center justify-between px-5 py-2.5 border-b border-border">
+          <span className="text-sm font-semibold text-ink">Filters</span>
           <button
+            ref={closeButton}
             type="button"
-            onClick={() => setLeftSidebarOpen(false)}
+            onClick={() => closePanel()}
             data-testid="close-left-sidebar"
-            className="ledger-btn min-h-[44px] px-3 text-[13px]"
+            className="ledger-btn min-h-[44px] lg:min-h-[32px] px-3 text-[13px]"
           >
             <X className="w-4 h-4" />
-            <span>Return to graph</span>
+            <span>Close</span>
           </button>
         </div>
 
@@ -582,8 +603,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               >
                 {graphVersionMode === "enriched" && (
                   <>
-                    <option value="methods_tasks_datasets">
+                    <option value={OVERVIEW_PRESET}>
                       Methods, tasks and datasets
+                    </option>
+                    <option value="methods_tasks_datasets">
+                      Papers with methods, tasks and datasets
                     </option>
                     <option value="organizations_and_methods">
                       Organizations and methods
@@ -643,8 +667,36 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
           )}
 
-          {/* Subgraph Node Cap */}
+          {/* What is drawn of the loaded slice. */}
           <div>
+            <label htmlFor="filter-links-shown" className="block text-[13px] font-medium text-ink mb-1.5">
+              Links shown
+            </label>
+            <select
+              id="filter-links-shown"
+              value={edgeFilterMode}
+              onChange={(e) => setEdgeFilterMode(e.target.value as EdgeFilterMode)}
+              data-testid="canvas-edge-filter"
+              className="w-full ledger-input text-[13px]"
+            >
+              <option value="all">All links in this view</option>
+              <option value="strong" disabled={viewMode === "citations"}>
+                {viewMode === "citations"
+                  ? "Repeated collaborations (not for citations)"
+                  : "Repeated collaborations (2 or more papers)"}
+              </option>
+              <option value="connected">Hide unlinked nodes</option>
+            </select>
+          </div>
+
+          {subjectOverview && (
+            <p className="text-xs text-muted" data-testid="overview-filter-note">
+              The overview is a fixed summary. A venue or year filter, or a custom set of types, opens a knowledge graph slice instead.
+            </p>
+          )}
+
+          {/* Subgraph Node Cap */}
+          {!subjectOverview && <div>
             <div className="flex items-center justify-between text-[13px] mb-1">
               <label
                 htmlFor="filter-node-limit"
@@ -667,7 +719,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               data-testid="filter-node-limit"
               className="w-full accent-[var(--text)] cursor-pointer"
             />
-          </div>
+          </div>}
         </div>
 
         {/* 3. Progressive Disclosure: Advanced Parameters & Schema Slice */}

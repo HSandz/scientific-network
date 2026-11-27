@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { openExploreGraph, openReleaseAnalysis } from "./helpers/nav";
+import { openExploreGraph, openFilters, openReleaseAnalysis, pickProjection } from "./helpers/nav";
 import path from "path";
 
 const ARTIFACT_DIR =
@@ -53,6 +53,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       await route.fulfill({ json: view });
     });
     await page.goto("/explore");
+    await openFilters(page);
     await expect(page.getByTestId("filter-preset")).toHaveValue("topic_taxonomy_ecosystem");
 
     await page.getByTestId("filter-venue").selectOption("venue:ijcai");
@@ -91,6 +92,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     await expect(page.getByTestId("v4-switch")).toBeDisabled();
 
     // Fresh visits select the first projection: Knowledge graph.
+    await page.getByTestId("open-view-menu").click();
     const projections = page.getByRole("radiogroup", { name: "Projection switcher" });
     await expect(projections.getByRole("radio")).toHaveCount(4);
     const orderedModes = ["heterogeneous", "organizations", "researchers", "citations"];
@@ -98,10 +100,11 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
       await expect(projections.getByRole("radio").nth(index)).toHaveAttribute("data-testid", `mode-${mode}`);
     }
     await expect(page.getByTestId("mode-heterogeneous")).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("Escape");
     await expect(page.getByTestId("projection-title")).toContainText("Heterogeneous Knowledge Graph");
     await expect(page.getByTestId("full-projection-counts")).toContainText("47,875");
 
-    await page.getByTestId("mode-researchers").click();
+    await pickProjection(page, "researchers");
     // Verify Mode A (Researcher Collaboration) loads with full projection count 32,189
     await expect(page.getByTestId("projection-title")).toContainText(
       "Researcher Collaboration"
@@ -116,7 +119,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     });
 
     // Switch to Mode B (Organization Collaboration)
-    await page.getByTestId("mode-organizations").click();
+    await pickProjection(page, "organizations");
     await expect(page.getByTestId("projection-title")).toContainText(
       "Organization Collaboration"
     );
@@ -125,7 +128,9 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     );
 
     // Filter Cross-Sector Only in Mode B
+    await openFilters(page);
     await page.getByTestId("filter-cross-sector").check();
+    await page.getByTestId("close-left-sidebar").click();
     await expect(page.getByTestId("displayed-counts")).toBeVisible();
 
     await page.screenshot({
@@ -133,7 +138,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     });
 
     // Switch to Mode C (Within-Corpus Citation Network)
-    await page.getByTestId("mode-citations").click();
+    await pickProjection(page, "citations");
     await expect(page.getByTestId("projection-title")).toContainText(
       "Citation Network"
     );
@@ -146,7 +151,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     });
 
     // Switch to Mode D (Heterogeneous Knowledge Graph)
-    await page.getByTestId("mode-heterogeneous").click();
+    await pickProjection(page, "heterogeneous");
     await expect(page.getByTestId("projection-title")).toContainText(
       "Heterogeneous Knowledge Graph"
     );
@@ -300,6 +305,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     await page.keyboard.press("Escape");
 
     // Open Caveats Modal and verify unified denominators and gate status
+    await page.getByTestId("open-export-menu").click();
     await page.getByTestId("open-caveats-modal").click();
     await expect(page.getByTestId("caveats-modal")).toBeVisible();
     await expect(page.getByTestId("caveats-modal")).toHaveAttribute("role", "dialog");
@@ -458,10 +464,11 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     await expect(page.getByTestId("full-projection-counts")).toContainText("32,189");
 
     // 3. Filter verification: Strong links filter in Citations mode
-    await page.getByTestId("mode-citations").click();
+    await pickProjection(page, "citations");
     await expect(page.getByTestId("projection-title")).toContainText("Citation Network");
 
     // Citations mode canvas-edge-filter should have Strong links disabled
+    await openFilters(page);
     const strongOption = page.locator('select[data-testid="canvas-edge-filter"] option[value="strong"]');
     await expect(strongOption).toBeDisabled();
 

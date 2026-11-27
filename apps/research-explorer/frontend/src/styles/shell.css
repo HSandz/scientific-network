@@ -218,7 +218,7 @@
 }
 .explore-toolbar .seg button { white-space: nowrap; }
 .explore-toolbar-spacer { flex: 1; min-width: 4px; }
-.explore-version { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
+.explore-version { color: var(--muted); font-size: 0.8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .explore-tool, .explore-tool-icon {
   display: inline-flex; align-items: center; gap: 6px; height: 34px; border-radius: var(--r-sm); border: 1px solid var(--rule); background: var(--surface);
   color: var(--ink); font-size: 0.875rem; cursor: pointer; white-space: nowrap; flex: none;
@@ -228,8 +228,7 @@
 .explore-tool:hover, .explore-tool-icon:hover { border-color: color-mix(in srgb, var(--ink) 35%, var(--rule)); }
 .explore-tool.is-on, .explore-tool-icon.is-on { background: var(--sunken); }
 @media (max-width: 768px) {
-  .explore-toolbar { padding: 6px 10px; gap: 6px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
-  .explore-toolbar::-webkit-scrollbar { display: none; }
+  .explore-toolbar { padding: 6px 10px; gap: 6px; max-width: 100%; }
   .explore-version { display: none; }
   .explore-tool-icon { width: 44px; height: 44px; }
 }
@@ -285,6 +284,83 @@
 
 /* The inspector is a card over the canvas edge on wide screens, not a third column. */
 @media (min-width: 1024px) {
-  .inspector-card { top: 12px; right: 12px; bottom: 12px; width: 360px; border: 1px solid var(--rule); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
-  .explore-page .has-inspector [data-canvas-toolbar] { right: 384px; }
+  /* Doubled class: the panel's own width and inset utilities load later. */
+  .inspector-card.inspector-card { top: 12px; right: 12px; bottom: 12px; width: 360px; border: 1px solid var(--rule); border-radius: var(--r-lg); box-shadow: var(--shadow-pop); }
+  .explore-page .has-inspector [data-canvas-toolbar] { right: 428px; }
+  .explore-page .has-inspector .canvas-zoom { right: 384px; }
+}
+
+/* ---------- Explore: one toolbar row, panels over the canvas, one status line ---------- */
+.explore-view-button { max-width: 340px; min-width: 0; font-weight: 700; }
+.explore-view-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explore-layout { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; color: var(--muted); }
+.explore-layout select {
+  height: 34px; padding: 0 6px; border: 1px solid var(--rule); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font: inherit;
+}
+.toolbar-popover { position: relative; display: inline-flex; min-width: 0; }
+.toolbar-popover-panel {
+  position: fixed; z-index: 60; max-width: calc(100vw - 16px); overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); color: var(--ink);
+}
+.toolbar-menu-title { display: block; margin-bottom: 4px; font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
+.toolbar-menu-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px;
+  padding: 6px 12px; text-align: left; font-size: 0.875rem;
+}
+.toolbar-menu-item:hover { background: var(--sunken); }
+.explore-projections { flex-wrap: wrap; height: auto; }
+.seg button:disabled { cursor: default; opacity: 0.6; }
+.seg button:disabled[data-active="true"] { opacity: 1; }
+
+.filter-panel { box-shadow: 8px 0 24px rgb(0 0 0 / 0.14); }
+@media (prefers-reduced-motion: no-preference) {
+  .filter-panel { animation: filter-panel-in 160ms ease-out; }
+}
+@keyframes filter-panel-in { from { transform: translateX(-16px); opacity: 0; } }
+
+.canvas-status {
+  position: absolute; left: 12px; right: 64px; bottom: 10px; z-index: 20;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
+}
+.canvas-status > * { pointer-events: auto; }
+.canvas-status-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 100%;
+  padding: 6px 12px; border: 1px solid var(--rule); border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  font-size: 0.8125rem; color: var(--muted);
+}
+.canvas-status-line [hidden] { display: none; }
+.canvas-status-scope, .canvas-status-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.canvas-status-title { font-size: 0.8125rem; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-status-scope .canvas-status-title { color: var(--ink); }
+.canvas-status-action {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px;
+  border: 1px solid var(--rule); border-radius: 6px; background: var(--surface); color: var(--ink);
+}
+.canvas-status-action.is-primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.canvas-status-action:disabled { opacity: 0.6; }
+.canvas-status-note {
+  display: flex; align-items: flex-start; gap: 12px; max-width: 72ch; padding: 8px 12px;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--surface);
+  font-size: 0.8125rem; color: var(--muted);
+}
+.canvas-zoom {
+  position: absolute; right: 12px; bottom: 10px; z-index: 20; display: flex; flex-direction: column;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); overflow: hidden;
+}
+.canvas-zoom button { display: grid; place-items: center; width: 34px; height: 32px; color: var(--muted); }
+.canvas-zoom button + button { border-top: 1px solid var(--rule); }
+.canvas-zoom button:hover { color: var(--ink); background: var(--sunken); }
+@media (max-width: 1199px) {
+  .explore-view-button { max-width: 200px; }
+  .explore-layout span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 639px) {
+  .explore-view-button { flex: 1 1 0; max-width: none; }
+  .toolbar-popover:has(.explore-view-button) { flex: 1 1 0; }
+  .explore-view-button { width: 100%; }
+  .canvas-status-full, .canvas-status-line [data-named-count] { display: none; }
+  .canvas-status { right: 60px; }
 }

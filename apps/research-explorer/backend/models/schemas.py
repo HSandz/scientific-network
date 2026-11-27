@@ -202,6 +202,32 @@ class SearchResponse(BaseModel):
     results: list[SearchResultItem]
 
 
+class OverviewNode(BaseModel):
+    id: str
+    name: str
+    label: Literal["Method", "Task", "Dataset"]
+    papers: int
+
+
+class OverviewLink(BaseModel):
+    """Two subjects mentioned in the same papers. A count, not a graph predicate."""
+
+    source: str
+    target: str
+    shared_papers: int
+
+
+class OverviewResponse(BaseModel):
+    graph_version: str
+    full_node_count: int
+    full_edge_count: int
+    link_meaning: str
+    evidence_note: str
+    thresholds: dict[str, int]
+    nodes: list[OverviewNode]
+    links: list[OverviewLink]
+
+
 class GraphViewResponse(BaseModel):
     view: str
     graph_mode: Literal["v4", "enriched"] = "v4"

@@ -263,6 +263,17 @@ export interface CommunityOption {
   label: string;
 }
 
+export interface OverviewResponse {
+  graph_version: string;
+  full_node_count: number;
+  full_edge_count: number;
+  link_meaning: string;
+  evidence_note: string;
+  thresholds: Record<string, number>;
+  nodes: Array<{ id: string; name: string; label: "Method" | "Task" | "Dataset"; papers: number }>;
+  links: Array<{ source: string; target: string; shared_papers: number }>;
+}
+
 export interface GraphViewResponse {
   view: string;
   graph_mode?: "v4" | "enriched";

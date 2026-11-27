@@ -9,6 +9,8 @@ import { paperMeta, usePapers } from "../../lib/usePapers";
 import { readPalette } from "../../lib/thermal";
 import { BarList, Dumbbell, LineChart } from "../charts/charts";
 import { WalkCanvas } from "./WalkCanvas";
+import { OverviewMap } from "./OverviewMap";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { EntityDot } from "../ui/primitives";
 
 const TABS: EvidenceTab[] = ["Graph", "Chart", "Table", "Papers"];
@@ -50,6 +52,19 @@ export const EvidencePanel: React.FC<{
   overlay?: React.ReactNode;
 }> = ({ data, tab, onTab, flash, canvas, overlay }) => {
   const health = useHealth();
+  /** The side canvas exists only on wide screens; narrower ones skip the overview. */
+  const wide = useMediaQuery("(min-width: 1001px)");
+  const emptyPane = (
+    <div className="ev-empty">
+      <EmptyGraphArt />
+      <p>The graph walk, charts, result rows and cited papers for an answer appear here.</p>
+    </div>
+  );
+  const exploreOverview = () => {
+    const store = useExplorerStore.getState();
+    if (store.graphViewScope.kind === "walk") store.restorePriorGraphScope();
+    navigate("/explore");
+  };
   const cited = (canvas.citedNumber != null && data?.targets[canvas.citedNumber]) || [];
   const graphTab = tab === "Graph" && !!data?.graph;
   /** Load the walk into Explore, where it can be expanded and each graph link inspected. */
@@ -105,6 +120,13 @@ export const EvidencePanel: React.FC<{
             </button>
           ))}
         </div>
+        {!data && wide && (
+          <div className="ev-actions">
+            <button type="button" className="btn btn-secondary" onClick={exploreOverview} data-testid="overview-open-explore">
+              Explore graph
+            </button>
+          </div>
+        )}
         {data && (
           <div className="ev-actions">
             <button type="button" className="btn btn-ghost" onClick={backToExplore} data-testid="canvas-back-to-explore">
@@ -119,12 +141,9 @@ export const EvidencePanel: React.FC<{
         )}
       </div>
       <div className="ev-stage">
-        <div className={`ev-body ${graphTab ? "is-canvas" : ""}`} id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={graphTab ? -1 : 0}>
+        <div className={`ev-body ${graphTab || (!data && wide) ? "is-canvas" : ""}`} id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={graphTab ? -1 : 0}>
           {!data ? (
-            <div className="ev-empty">
-              <EmptyGraphArt />
-              <p>The graph walk, charts, result rows and cited papers for an answer appear here.</p>
-            </div>
+            wide ? <OverviewMap fallback={emptyPane} /> : emptyPane
           ) : tab === "Graph" ? (
             data.graph ? (
               <WalkCanvas

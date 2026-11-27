@@ -15,6 +15,7 @@ from ..models.schemas import (
     NeighborhoodResponse,
     NodeDetailResponse,
     NodeLabelEnum,
+    OverviewResponse,
     PathRequest,
     PathResponse,
     RelationEnum,
@@ -59,6 +60,16 @@ def graph_schema(
 ) -> GraphSchemaResponse:
     """Return entity labels, predicates, evidence classes, and presets."""
     return service.get_schema(graph=graph)
+
+
+@router.get("/graph/overview", response_model=OverviewResponse)
+def graph_overview(
+    service: Annotated[ExplorerService, Depends(get_service)],
+    methods: Annotated[int, Query(ge=4, le=12)] = 12,
+    tasks_per_method: Annotated[int, Query(ge=1, le=2)] = 2,
+) -> OverviewResponse:
+    """Most-used methods with their tasks and datasets, linked by papers that mention both."""
+    return service.get_overview(methods=methods, tasks_per_method=tasks_per_method)
 
 
 @router.get("/search", response_model=SearchResponse)

@@ -1,5 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
-import { openExploreGraph, openReleaseAnalysis } from "./helpers/nav";
+import { openFilters, openExploreGraph, openReleaseAnalysis } from "./helpers/nav";
 import fs from "node:fs/promises";
 const storePath = "/src/stores/useExplorerStore.ts";
 async function state(page: Page) {
@@ -446,6 +446,7 @@ for (const mode of ["researchers", "organizations"]) {
   test(`${mode} paper-window controls and exports use discriminating accepted support`, async ({ page }) => {
     await page.goto(`/?mode=${mode}`);
     await ready(page);
+    await openFilters(page);
     const supportSets: string[][] = [];
     for (const [year, venue] of [[2021, "aaai"], [2025, "ijcai"]] as const) {
       const response = page.waitForResponse(r => r.url().includes(`/views/${mode}?`) && r.url().includes(`year_min=${year}`) && r.url().includes(`year_max=${year}`) && (r.url().includes(`venue=venue%3A${venue}`) || r.url().includes(`venue=venue:${venue}`)) && r.status() === 200);

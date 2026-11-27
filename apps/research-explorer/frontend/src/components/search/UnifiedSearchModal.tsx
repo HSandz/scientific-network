@@ -155,6 +155,8 @@ export const UnifiedSearchModal: React.FC<UnifiedSearchModalProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Keys pressed while an input method is composing belong to it, not to the list.
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "ArrowDown" && results.length > 0) {
       e.preventDefault();
       setActiveIndex((prev) => (prev + 1) % results.length);

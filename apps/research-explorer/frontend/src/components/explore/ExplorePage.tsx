@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { effectiveSlice } from "../../lib/effectiveGraph";
+import { OVERVIEW_PRESET, overviewSize, overviewToView } from "../../lib/subjectOverview";
 import { LeftSidebar } from "../filters/LeftSidebar";
 import { RightInspector } from "../inspector/RightInspector";
 import { ExploreToolbar } from "./ExploreToolbar";
 import { explorerApi } from "../../lib/api";
 import { LoadError } from "../ui/LoadError";
+import { useHealth } from "../shell/StaleApiNotice";
 import { canvasMessage } from "../../lib/errors";
 import { registerExploreFocusHandler, takeExploreFocus } from "../../lib/exploreBridge";
 import { useExplorerStore } from "../../stores/useExplorerStore";
@@ -62,7 +64,7 @@ export const ExplorePage: React.FC = () => {
 
       const state = useExplorerStore.getState();
       // Crossing from desktop (>= 1024) down to tablet/phone (< 1024):
-      // fold the desktop filter rail rather than converting it into a blocking overlay drawer
+      // close the filter panel rather than letting it become a blocking drawer.
       if (prevW >= 1024 && w < 1024 && state.leftSidebarOpen) {
         state.setLeftSidebarOpen(false);
       } else if (
@@ -71,16 +73,8 @@ export const ExplorePage: React.FC = () => {
         state.leftSidebarOpen &&
         state.rightSidebarOpen
       ) {
-        // At 1024–1263px, keep >= 600px graph width by folding the filter rail when inspector is open
+        // At 1024–1263px the filter panel and the inspector would cover most of the graph.
         state.setLeftSidebarOpen(false);
-      } else if (
-        prevW < 1264 &&
-        w >= 1264 &&
-        !state.leftSidebarOpen &&
-        !state.canvasExpanded
-      ) {
-        // Returning to wide desktop restores the left filter rail
-        state.setLeftSidebarOpen(true);
       }
     };
 
@@ -142,11 +136,20 @@ export const ExplorePage: React.FC = () => {
     };
   }, [graphVersionMode, viewMode, filters]);
 
+  // The default enriched view has its own small endpoint; every other view is a graph slice.
+  const overview =
+    viewMode === "heterogeneous" && graphVersionMode === "enriched" && filters.preset === OVERVIEW_PRESET;
+  const health = useHealth();
+  const [size] = useState(() => overviewSize(window.innerWidth));
+
   const viewQuery = useQuery({
-    queryKey: ["view-subgraph", graphVersionMode, viewMode, viewQueryParams],
-    enabled: workspaceTab === "graph",
+    queryKey: ["view-subgraph", graphVersionMode, viewMode, overview ? size : viewQueryParams],
+    // The overview exists only on the enriched graph, so it waits to hear what the server has.
+    enabled: workspaceTab === "graph" && (!overview || health.data?.supports_enriched === true || health.isError),
     queryFn: ({ signal }) =>
-      explorerApi.getViewSubgraph(viewMode, viewQueryParams, signal),
+      overview
+        ? explorerApi.getOverview(size, signal).then((data) => overviewToView(data, size.methods < 12))
+        : explorerApi.getViewSubgraph(viewMode, viewQueryParams, signal),
     staleTime: 60_000,
   });
 
@@ -455,7 +458,7 @@ export const ExplorePage: React.FC = () => {
                 nodes={effectiveGraph.nodes}
                 edges={effectiveGraph.edges}
                 rawEdgesCount={effectiveGraph.rawEdges.length}
-                isLoading={graphViewScope.kind !== "walk" && viewQuery.isLoading}
+                isLoading={graphViewScope.kind !== "walk" && viewQuery.isPending}
                 error={viewQuery.error as Error | null}
                 onRetry={() => {
                   void viewQuery.refetch();

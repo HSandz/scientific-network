@@ -150,7 +150,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByTestId("full-projection-counts")).toContainText("47,875", {
       timeout: 15_000,
     });
-    await v4Switch.click();
+    await page.getByTestId("graph-version-enriched").click();
     await expect(v4Switch).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("full-projection-counts")).toContainText("50,144", {
       timeout: 15_000,
