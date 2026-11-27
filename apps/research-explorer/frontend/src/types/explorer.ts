@@ -146,8 +146,10 @@ export interface GraphEdge {
 }
 
 export interface HealthResponse {
+  api_build?: string;
   status: "ok" | "degraded" | "error";
   graph_mode?: "v4" | "enriched";
+  supports_enriched?: boolean;
   neo4j_connected: boolean;
   neo4j_endpoint: string;
   expected_graph_version: string;

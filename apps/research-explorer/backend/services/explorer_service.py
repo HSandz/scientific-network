@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 import networkx as nx
 
+from ..build_info import API_BUILD
 from ..config import (
     REPO_ROOT,
     EXPECTED_EDGES_BY_RELATION,
@@ -170,6 +171,7 @@ class ExplorerService:
         supports_enriched = inv.get("graph_mode") == "enriched"
         return HealthResponse(
             status=status,
+            api_build=API_BUILD,
             graph_mode=inv.get("graph_mode", "v4"),
             supports_enriched=supports_enriched,
             neo4j_connected=inv["connected"],

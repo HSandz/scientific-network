@@ -115,6 +115,7 @@ class GraphEdge(BaseModel):
 
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded", "error"]
+    api_build: str = ""
     graph_mode: Literal["v4", "enriched"] = "v4"
     supports_enriched: bool = False
     neo4j_connected: bool

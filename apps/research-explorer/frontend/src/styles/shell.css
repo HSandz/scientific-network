@@ -446,3 +446,15 @@
   .explore-page .explore-findings > * { flex: none; }
   .explore-page .explore-findings > .enriched-panel { flex: 1 0 100%; }
 }
+
+/* Stale-API and graph-version warnings. */
+.api-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  font-size: 13px;
+  background: var(--pill-negative-bg);
+  color: var(--pill-negative-ink);
+}

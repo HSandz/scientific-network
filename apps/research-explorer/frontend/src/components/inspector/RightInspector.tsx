@@ -20,6 +20,7 @@ import {
   Search,
 } from "lucide-react";
 import { explorerApi } from "../../lib/api";
+import { LoadError } from "../ui/LoadError";
 import { LABEL_COLORS, PREDICATE_R_CODE, getNodeColor } from "../../lib/colors";
 import { navigatorApi } from "../../lib/navigatorApi";
 import { usePapers } from "../../lib/usePapers";
@@ -418,9 +419,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
 
             {nodeQuery.error && (
-              <div className="p-3.5 rounded-[8px] bg-[var(--pill-negative-bg)] text-xs text-[var(--pill-negative-ink)]">
-                {(nodeQuery.error as Error).message}
-              </div>
+              <LoadError testId="inspector-error" error={nodeQuery.error} onRetry={() => void nodeQuery.refetch()} />
             )}
 
             {nodeQuery.data && (
@@ -1282,9 +1281,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
 
             {edgeEvidenceQuery.error && (
-              <div className="p-3.5 rounded-[8px] bg-[var(--pill-negative-bg)] text-xs text-[var(--pill-negative-ink)]">
-                {(edgeEvidenceQuery.error as Error).message}
-              </div>
+              <LoadError testId="inspector-error" error={edgeEvidenceQuery.error} onRetry={() => void edgeEvidenceQuery.refetch()} />
             )}
 
             {edgeEvidenceQuery.data && (

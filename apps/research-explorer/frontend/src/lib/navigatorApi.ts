@@ -12,6 +12,7 @@ import {
   SubjectListItem,
   TrendsResponse,
 } from "../types/navigator";
+import { ApiError } from "./errors";
 
 export interface PaperMeta {
   id: string;
@@ -36,9 +37,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch {
       /* ignore */
     }
-    const err = new Error(detail) as Error & { status?: number };
-    err.status = res.status;
-    throw err;
+    throw new ApiError(detail, res.status);
   }
   return res.json() as Promise<T>;
 }

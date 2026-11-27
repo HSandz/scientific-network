@@ -2,14 +2,17 @@
 
 from collections import OrderedDict
 from contextlib import asynccontextmanager
+import logging
 import sys
 import time
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import ResponseValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from neo4j.exceptions import DriverError, Neo4jError
+from pydantic import ValidationError
 import uvicorn
 
 # Ensure package imports work whether launched via `uvicorn backend.main:app --app-dir apps/research-explorer`
@@ -26,6 +29,10 @@ from backend.repositories.neo4j_repo import Neo4jRepository  # noqa: E402
 from backend.services.explorer_service import ExplorerService  # noqa: E402
 from backend.services.navigator_service import NavigatorService  # noqa: E402
 
+
+logger = logging.getLogger("scientific_network.explorer")
+
+SERVER_ERROR_DETAIL = "The server could not build this response."
 
 ALLOWED_HTTP_METHODS: frozenset[str] = frozenset({"GET", "POST", "OPTIONS", "HEAD"})
 RATE_LIMIT_WINDOW_SECONDS = 60.0
@@ -164,6 +171,15 @@ def create_app(
             "frame-ancestors 'none';"
         )
         return response
+
+    # Pydantic's ValidationError subclasses ValueError. Request bodies and query strings are
+    # validated by FastAPI (422), so one reaching here means the server failed to build its
+    # own response: log the detail and keep it out of the reply.
+    @app.exception_handler(ValidationError)
+    @app.exception_handler(ResponseValidationError)
+    async def handle_response_model_error(request: Request, exc: Exception):
+        logger.error("Response model validation failed for %s: %s", request.url.path, exc)
+        return JSONResponse(status_code=500, content={"detail": SERVER_ERROR_DETAIL})
 
     @app.exception_handler(ValueError)
     async def handle_value_error(_request: Request, exc: ValueError):

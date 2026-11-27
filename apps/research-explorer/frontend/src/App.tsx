@@ -1,6 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ExploreToolbar } from "./components/explore/ExploreToolbar";
 import { useQuery } from "@tanstack/react-query";
+import { resolveGraphSupport } from "./lib/apiStatus";
+import { useHealth } from "./components/shell/StaleApiNotice";
 import { AppShell } from "./components/shell/AppShell";
 import { explorerApi } from "./lib/api";
 import { exploreFocusHandler, queueExploreFocus } from "./lib/exploreBridge";
@@ -220,11 +222,13 @@ export const App: React.FC = () => {
     staleTime: 300_000,
   });
 
+  const health = useHealth();
+  const support = resolveGraphSupport(health.data, summaryQuery.data);
+
   useEffect(() => {
-    if (summaryQuery.data) {
-      syncCapabilities(Boolean(summaryQuery.data.supports_enriched));
-    }
-  }, [summaryQuery.data, syncCapabilities]);
+    if (support.supportsEnriched !== null) syncCapabilities(support.supportsEnriched);
+    useExplorerStore.setState({ capabilityConflict: support.conflict });
+  }, [support.supportsEnriched, support.conflict, syncCapabilities]);
 
   const isGraphWorkspace = route.page === "graph";
   const isRelease = route.page === "network" && route.param === "release";

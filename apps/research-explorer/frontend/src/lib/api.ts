@@ -13,6 +13,7 @@ import {
   TableNodesResponse,
   ViewMode,
 } from "../types/explorer";
+import { ApiError } from "./errors";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api";
 
@@ -37,7 +38,7 @@ async function fetchJson<T>(
     } catch {
       // ignore parse error
     }
-    throw new Error(detail);
+    throw new ApiError(detail, response.status);
   }
   return response.json() as Promise<T>;
 }

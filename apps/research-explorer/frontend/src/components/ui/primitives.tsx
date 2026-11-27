@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { linkClick } from "../../lib/router";
+import { logApiError, userMessage } from "../../lib/errors";
 import { momentumInkVar, readPalette, rowHue, withAlpha } from "../../lib/thermal";
 import { Icon } from "../shell/icons";
 
@@ -234,6 +235,7 @@ export const ErrorLine: React.FC<{
   backTo?: string;
   backLabel?: string;
 }> = ({ error, onRetry, backTo, backLabel }) => {
+  useEffect(() => logApiError(error), [error]);
   const path = typeof window !== "undefined" ? window.location.pathname : "/";
   const inferred =
     path.startsWith("/topics/")
@@ -251,7 +253,7 @@ export const ErrorLine: React.FC<{
     <div role="alert" className="error-line" data-testid="error-recovery">
       <div className="error-line-msg">
         <Icon name="warning" size={18} />
-        <span>{error instanceof Error ? error.message : String(error)}</span>
+        <span>{userMessage(error)}</span>
       </div>
       <div className="error-line-actions">
         {onRetry && (

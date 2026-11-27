@@ -5,6 +5,8 @@ import { LeftSidebar } from "../filters/LeftSidebar";
 import { RightInspector } from "../inspector/RightInspector";
 import { ExploreToolbar } from "./ExploreToolbar";
 import { explorerApi } from "../../lib/api";
+import { LoadError } from "../ui/LoadError";
+import { canvasMessage } from "../../lib/errors";
 import { registerExploreFocusHandler, takeExploreFocus } from "../../lib/exploreBridge";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import { GraphEdge, GraphNode } from "../../types/explorer";
@@ -24,7 +26,6 @@ export const ExplorePage: React.FC = () => {
     workspaceTab,
     setWorkspaceTab,
     graphVersionMode,
-    syncCapabilities,
     viewMode,
     filters,
     extraNodes,
@@ -105,17 +106,13 @@ export const ExplorePage: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [anyModalOpen, leftSidebarOpen, rightSidebarOpen, setLeftSidebarOpen, setRightSidebarOpen]);
 
+  const capabilityConflict = useExplorerStore((s) => s.capabilityConflict);
+
   const summaryQuery = useQuery({
     queryKey: ["graph-summary", graphVersionMode],
     queryFn: () => explorerApi.getSummary(graphVersionMode),
     staleTime: 300_000,
   });
-
-  useEffect(() => {
-    if (typeof summaryQuery.data?.supports_enriched === "boolean") {
-      syncCapabilities(summaryQuery.data.supports_enriched);
-    }
-  }, [summaryQuery.data?.supports_enriched, syncCapabilities]);
 
   const viewQueryParams = useMemo(() => {
     return {
@@ -317,10 +314,7 @@ export const ExplorePage: React.FC = () => {
       } catch (err) {
         if (controller.signal.aborted || key !== requestKeyRef.current) return;
         setExpansionError({
-          message:
-            err instanceof Error
-              ? err.message
-              : "Neighborhood unavailable. Retry.",
+          message: canvasMessage(err),
           nodeId,
           replace,
         });
@@ -360,7 +354,7 @@ export const ExplorePage: React.FC = () => {
         .catch((err) => {
           if (active)
             setExpansionError({
-              message: String(err),
+              message: canvasMessage(err),
               nodeId: p.sourceId,
               replace: false,
             });
@@ -437,11 +431,11 @@ export const ExplorePage: React.FC = () => {
     <div className="explore-page" data-testid="page-explore">
       <ExploreToolbar summary={summaryQuery.data} displayedNodes={effectiveGraph.nodes} displayedEdges={effectiveGraph.edges} />
       {summaryQuery.isError && (
-        <p role="alert" className="p-2 text-xs">
-          Release metadata unavailable: {String(summaryQuery.error)}{" "}
-          <button className="underline" onClick={() => summaryQuery.refetch()}>
-            Retry
-          </button>
+        <LoadError testId="summary-error" error={summaryQuery.error} onRetry={() => void summaryQuery.refetch()} />
+      )}
+      {capabilityConflict && (
+        <p role="status" className="api-notice" data-testid="graph-version-conflict">
+          {capabilityConflict}
         </p>
       )}
       <div className="flex-1 flex min-h-0 overflow-hidden relative z-0">

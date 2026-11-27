@@ -155,8 +155,9 @@ test("late expansion is discarded, 503 keeps prior graph, selection and theme pr
   });
   await page.getByTestId("canvas-expand-hop").click();
   await expect(page.getByTestId("expansion-error-banner")).toContainText(
-    "Injected 503",
+    "The graph service is not available right now.",
   );
+  await expect(page.getByTestId("expansion-error-banner")).not.toContainText("Injected 503");
   expect(ids(await exportSlice(page))).toEqual(ids(original));
   await page.unroute("**/api/nodes/*/neighbors?**");
   let release!: () => void;

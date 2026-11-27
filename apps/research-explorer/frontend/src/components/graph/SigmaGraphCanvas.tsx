@@ -1,6 +1,7 @@
 import { createCustomSigmaRenderers } from "./focusLabels";
 import { parallelGroups, lanePath } from "../../lib/edgeLanes";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { canvasMessage } from "../../lib/errors";
 import Graph from "graphology";
 import Sigma from "sigma";
 import {
@@ -1033,7 +1034,7 @@ export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = ({
                 <span>Subgraph query error</span>
               </div>
               <p className="text-[13px] text-muted leading-relaxed">
-                {error.message}
+                {canvasMessage(error)}{" "}
                 <button className="ledger-btn mt-2 px-3 py-2" onClick={onRetry}>Retry</button>
               </p>
             </div>

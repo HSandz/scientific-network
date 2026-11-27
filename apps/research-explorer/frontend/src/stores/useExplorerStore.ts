@@ -191,6 +191,8 @@ interface ExplorerState {
   // Exploration mode & filters
   graphVersionMode: "enriched" | "v4";
   supportsEnriched: boolean;
+  /** Why the graph version is uncertain; shown on the canvas. */
+  capabilityConflict: string | null;
   viewMode: ViewMode;
   filters: ExplorerFilters;
 
@@ -314,6 +316,7 @@ export const useExplorerStore = create<ExplorerState>((set, get) => ({
 
   graphVersionMode: "enriched",
   supportsEnriched: true,
+  capabilityConflict: null,
   viewMode: "heterogeneous",
   filters: { ...DEFAULT_FILTERS, limit: 120 },
 

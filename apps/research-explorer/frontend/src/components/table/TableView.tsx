@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import { explorerApi } from "../../lib/api";
+import { LoadError } from "../ui/LoadError";
 import { LABEL_COLORS, PREDICATE_R_CODE } from "../../lib/colors";
 import { useExplorerStore, type TableWorkspaceState } from "../../stores/useExplorerStore";
 import { EvidenceKind, NodeLabel, RelationType } from "../../types/explorer";
@@ -166,6 +167,8 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
       ),
     enabled: mode === "edges",
   });
+
+  const activeQuery = mode === "nodes" ? nodesQuery : edgesQuery;
 
   const toggleNodeSort = (field: string) => {
     if (nodeSortBy === field) {
@@ -406,6 +409,9 @@ export const TableView: React.FC<TableViewProps> = ({ onFocusNodeInGraph }) => {
 
       {/* Main Data Table Card */}
       <div className="flex-1 min-h-0 ledger-panel flex flex-col overflow-hidden">
+        {activeQuery.isError && (
+          <LoadError testId="table-error" error={activeQuery.error} onRetry={() => void activeQuery.refetch()} />
+        )}
         <div className="flex-1 overflow-auto">
           {mode === "nodes" ? (
             <table className="w-full text-left border-collapse">

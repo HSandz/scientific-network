@@ -3,6 +3,7 @@ import { useExplorerStore } from "../../stores/useExplorerStore";
 import { linkClick, navigate, pathFor, type PageKey, type Route } from "../../lib/router";
 import { AskDrawer } from "../ask/AskDrawer";
 import { BrandMark, Icon } from "./icons";
+import { StaleApiNotice } from "./StaleApiNotice";
 
 const DESKTOP_TABS: Array<[PageKey, string]> = [
   ["graph", "Graph"],
@@ -257,6 +258,8 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
           </div>
         </div>
       </header>
+
+      <StaleApiNotice />
 
       <div className="shell-body">
         <main
