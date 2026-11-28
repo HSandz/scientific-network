@@ -130,6 +130,11 @@ export const AskWorkspace: React.FC = () => {
     [selected, models, selectedIndex, setMarks],
   );
 
+  // The card lies over the graph. On the other tabs it would cover their text, so it closes.
+  useEffect(() => {
+    if (tab !== "Graph" && pickedId) pick(null);
+  }, [tab]);
+
   // The address names the open thread. "/?q=…" (from search) asks once, in a new thread.
   useEffect(() => {
     if (route.page !== "ask") return;

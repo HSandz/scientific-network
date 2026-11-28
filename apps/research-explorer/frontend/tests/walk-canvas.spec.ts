@@ -286,3 +286,18 @@ test("no two names overlap at any moment while the walk grows", async ({ page })
   expect(seen.shown).toBe(37);
   expect(seen.overlaps).toEqual([]);
 });
+
+test("the node card stays over the graph only: another evidence tab closes it", async ({ page }) => {
+  await runDemo(page);
+  await finished(page);
+  const card = page.getByTestId("right-inspector");
+  for (const tab of ["Papers", "Table", "Chart"]) {
+    await nodes(page).filter({ hasText: "Beijing National Research Center" }).click();
+    await expect(card).toBeVisible();
+    await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+    await expect(card).toHaveCount(0);
+    await expect(page.locator(".answer .is-marked")).toHaveCount(0);
+    await page.getByRole("tab", { name: /^Graph/ }).click();
+    await expect(card).toHaveCount(0);
+  }
+});
