@@ -83,7 +83,6 @@
 .turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .turn-actions .small-note { margin: 0; }
 .evidence-action { margin-top: 14px; }
-.mobile-ev-toggle { display: none; }
 
 /* Question box: grows with its text; one button sends or stops. */
 .composer { margin: 0 12px 12px; border: 1px solid var(--control); border-radius: var(--r-lg); background: var(--surface); padding: 10px 10px 8px 14px; flex: none; }
@@ -239,7 +238,12 @@
 .plain-papers li { padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--rule) 60%, transparent); }
 .chart-scroll { overflow-x: auto; margin-top: 10px; }
 
+/* A tablet width stacks the evidence under the conversation and scrolls the page. */
+.mobile-ev-toggle { display: none; }
 @media (max-width: 1000px) {
+  .mobile-ev-toggle { display: inline-flex; }
+}
+@media (max-width: 1000px) and (min-width: 769px) {
   .ask { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; flex: none; min-height: 100%; align-content: start; }
   .ask-resizer { display: none; }
   .ask-pane { border-right: 0; }
@@ -254,7 +258,6 @@
   /* The shadow fills the margin, so scrolled text never shows around the pinned box. */
   .convo:not(.is-empty) .composer { position: sticky; bottom: 0; z-index: 10; margin: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: 0 -8px 12px var(--surface); }
   .main-content--bleed { overflow-y: auto; display: block; }
-  .mobile-ev-toggle { display: inline-flex; }
   .evidence-wrap { scroll-margin-top: 8px; }
   .ev-body { overflow: visible; }
 }
@@ -269,6 +272,60 @@
   .ev-actions { width: 100%; margin: 0; padding: 8px 0; }
   .tab { padding: 8px 10px 10px; }
   .ev-body { padding: 16px; }
+}
+
+/* ---------- Phone: the conversation fills the screen; the canvas opens as a sheet ---------- */
+.ask.is-phone { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.ask.is-phone .ask-pane { flex: 1; border: 0; }
+@media (max-width: 768px) {
+  /* The conversation scrolls inside itself, so the page does not. */
+  .main-content.main-content--bleed:has(> .ask.is-phone) { display: flex; flex-direction: column; overflow: hidden; }
+}
+.graph-strip {
+  display: flex; align-items: center; gap: 12px; flex: none; margin: 0 8px 8px; padding: 6px 10px; text-align: left;
+  border: 0; border-radius: var(--r-md); background: var(--subtle); color: var(--ink); cursor: pointer;
+}
+.graph-strip:hover, .graph-strip:active { background: var(--active); }
+.graph-strip-art { width: 76px; height: 40px; flex: none; }
+.graph-strip-art line { stroke: var(--control); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.graph-strip-text { flex: 1; min-width: 0; }
+.graph-strip-text b { display: block; font-size: var(--fs-13); font-variant-numeric: tabular-nums; }
+.graph-strip-text small { display: block; color: var(--muted); font-size: var(--fs-12); line-height: 1.35; }
+.graph-strip .spin { flex: none; }
+
+dialog.canvas-sheet {
+  position: fixed; inset: 44px 0 0; width: 100%; max-width: 100%; height: auto; max-height: none; margin: 0; padding: 0;
+  border: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-pop);
+}
+/* Only when open: an unconditional display would show a closed dialog. */
+dialog.canvas-sheet[open] { display: flex; flex-direction: column; }
+dialog.canvas-sheet:modal { overscroll-behavior: contain; }
+dialog.canvas-sheet::backdrop { background: rgb(16 24 32 / .35); overflow: hidden; overscroll-behavior: contain; }
+.canvas-sheet-head { display: flex; align-items: center; gap: 12px; padding: 8px 8px 4px 16px; flex: none; }
+/* The question is shown whole; a very long one scrolls rather than being cut. */
+.canvas-sheet-head h2 { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-13); line-height: 1.35; font-weight: 700; max-height: 6.75em; overflow-y: auto; overflow-wrap: anywhere; }
+.canvas-sheet-head .btn { flex: none; }
+.canvas-sheet .evidence-wrap { flex: 1; min-height: 0; }
+.canvas-sheet .evidence { border: 0; min-height: 0; }
+.canvas-sheet .ev-body { overflow-y: auto; overscroll-behavior: contain; }
+.canvas-sheet .ev-body.is-canvas { overflow: hidden; }
+/* The names scroll and the status line stays put. On a very short screen the whole view scrolls. */
+.canvas-sheet .walk { min-height: 0; overflow-y: auto; }
+.canvas-sheet .walk-viewport { flex: 1 0 0; min-height: 220px; overflow-y: auto; overscroll-behavior: contain; }
+/* The inspector card rises from the bottom, so the node it describes can stay in view. */
+.canvas-sheet .inspector-card.inspector-card { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; height: 62%; border: 0; border-top: 1px solid var(--rule); border-radius: var(--r-lg) var(--r-lg) 0 0; }
+
+/* In the sheet the card's two buttons did the same thing; "Close" says what it does. */
+.canvas-sheet [data-testid="inspector-mobile-back"] { display: none; }
+
+/* Fingers need larger targets than a mouse does. */
+@media (pointer: coarse) {
+  .send { width: 44px; height: 44px; }
+  .convo-head .btn, .canvas-sheet-head .btn, .ev-actions .btn { min-height: 44px; }
+  .tab { min-height: 44px; }
+  .composer-chip button, .fn { position: relative; }
+  .composer-chip button::after { content: ""; position: absolute; inset: -11px; }
+  .fn::after { content: ""; position: absolute; inset: -6px -2px; }
 }
 
 /* The overview shown on the canvas before any question. */

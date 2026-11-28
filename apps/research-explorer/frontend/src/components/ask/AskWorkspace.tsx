@@ -6,6 +6,8 @@ import { useAskSession } from "../../lib/askSession";
 import { navigate, pathFor, useRoute } from "../../lib/router";
 import { Conversation } from "./Conversation";
 import { EvidencePanel } from "./EvidencePanel";
+import { CanvasSheet, GraphStrip } from "./PhoneCanvas";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { useThread } from "./useThread";
 
 const WIDTH_KEY = "rtn-ask-width";
@@ -69,7 +71,11 @@ const Resizer: React.FC<{ width: number; resize: (w: number) => void }> = ({ wid
   );
 };
 
-/** Home: the conversation on the left, the evidence for the chosen answer beside it. */
+/** The width at which the shell turns into the phone layout (see shell.css). */
+const PHONE = "(max-width: 768px)";
+
+/** Home: the conversation on the left, the evidence for the chosen answer beside it. Phones show
+ *  the conversation alone, and open the evidence as a sheet over it. */
 export const AskWorkspace: React.FC = () => {
   const route = useRoute();
   const { width, resize } = usePaneWidth();
@@ -88,6 +94,30 @@ export const AskWorkspace: React.FC = () => {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const picked = evidence ? pickedId : null;
   useEffect(() => setPickedId(null), [selected?.id]);
+  const phone = useMediaQuery(PHONE);
+  const [sheetWanted, setSheetWanted] = useState(false);
+  const sheetOpen = phone && sheetWanted && !!evidence;
+  // A wider screen has the side canvas again; the sheet must not come back on its own.
+  useEffect(() => {
+    if (!phone) setSheetWanted(false);
+  }, [phone]);
+  // "Ask about this" on a node puts it in the question box, which is under the sheet.
+  const chip = useAskSession((s) => s.chip);
+  const setWantsFocus = useAskSession((s) => s.setWantsFocus);
+  const chipSeen = useRef(chip);
+  const focusAfterSheet = useRef(false);
+  useEffect(() => {
+    const changed = chip !== chipSeen.current;
+    chipSeen.current = chip;
+    if (changed && chip && sheetOpen) {
+      focusAfterSheet.current = true;
+      setSheetWanted(false);
+    } else if (!sheetOpen && focusAfterSheet.current) {
+      // Only now: while the dialog is open the box cannot take focus, and closing it moves focus.
+      focusAfterSheet.current = false;
+      setWantsFocus(true);
+    }
+  }, [chip, sheetOpen, setWantsFocus]);
 
   /** A node picked on the canvas opens its card and marks the sentences that cite it. */
   const pick = useCallback(
@@ -129,38 +159,64 @@ export const AskWorkspace: React.FC = () => {
   const openEvidence = useCallback(
     (turnId: string, footnote?: number) => {
       showEvidence(turnId, footnote == null ? undefined : "Papers", footnote);
-      if (window.matchMedia("(max-width: 1000px)").matches) evidenceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (window.matchMedia(PHONE).matches) setSheetWanted(true);
+      else if (window.matchMedia("(max-width: 1000px)").matches) evidenceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     [showEvidence],
   );
 
+  const closeCard = () => {
+    const from = picked;
+    pick(null);
+    // Back to the node that opened the card.
+    if (from) evidenceRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(from)}"]`)?.focus();
+  };
+  const evidencePane = (
+    <div ref={evidenceRef} className="evidence-wrap">
+      <EvidencePanel
+        data={evidence}
+        tab={tab}
+        onTab={setTab}
+        flash={flash}
+        canvas={{
+          running: !!working,
+          status: selected ? walkStatus(selected, models[selectedIndex]) : "",
+          citedNumber: cite && cite.turnId === selected?.id ? cite.footnote : null,
+          selectedId: picked,
+          onPick: pick,
+          rightInset: picked && wideCanvas && !phone ? INSPECTOR_INSET : 0,
+        }}
+        overlay={picked && <WalkInspector nodeId={picked} graph={evidence?.graph || null} onSelect={setPickedId} onClose={closeCard} />}
+      />
+    </div>
+  );
+
   return (
-    <div className="ask" data-testid="page-ask" style={{ "--ask-width": `${width}px` } as React.CSSProperties}>
+    <div className={`ask ${phone ? "is-phone" : ""}`} data-testid="page-ask" style={{ "--ask-width": `${width}px` } as React.CSSProperties}>
       <section className="ask-pane" aria-label="Conversation">
-        <Conversation placement="workspace" onOpenEvidence={openEvidence} />
-      </section>
-      <Resizer width={width} resize={resize} />
-      <div ref={evidenceRef} className="evidence-wrap">
-        <EvidencePanel
-          data={evidence}
-          tab={tab}
-          onTab={setTab}
-          flash={flash}
-          canvas={{
-            running: !!working,
-            status: selected ? walkStatus(selected, models[selectedIndex]) : "",
-            citedNumber: cite && cite.turnId === selected?.id ? cite.footnote : null,
-            selectedId: picked,
-            onPick: pick,
-            rightInset: picked && wideCanvas ? INSPECTOR_INSET : 0,
-          }}
-          overlay={picked && <WalkInspector nodeId={picked} graph={evidence?.graph || null} onSelect={setPickedId} onClose={() => {
-            pick(null);
-            // Back to the node that opened the card.
-            evidenceRef.current?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(picked)}"]`)?.focus();
-          }} />}
+        <Conversation
+          placement="workspace"
+          onOpenEvidence={openEvidence}
+          aboveComposer={
+            phone && selected && evidence ? <GraphStrip turn={selected} data={evidence} status={walkStatus(selected, models[selectedIndex])} onOpen={() => setSheetWanted(true)} /> : null
+          }
         />
-      </div>
+      </section>
+      {!phone && <Resizer width={width} resize={resize} />}
+      {!phone && evidencePane}
+      {sheetOpen && (
+        <CanvasSheet
+          question={selected!.question}
+          onClose={() => setSheetWanted(false)}
+          onDismissRequest={() => {
+            if (!picked) return false;
+            closeCard();
+            return true;
+          }}
+        >
+          {evidencePane}
+        </CanvasSheet>
+      )}
     </div>
   );
 };

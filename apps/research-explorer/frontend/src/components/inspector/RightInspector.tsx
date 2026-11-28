@@ -206,9 +206,15 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // A dialog opened over the card keeps its own Escape.
+        const dialog = (e.target as Element | null)?.closest?.("dialog");
+        if (dialog && !dialog.querySelector('[data-testid="right-inspector"]')) return;
+        // This Escape is used here: a dialog around the card (the phone's canvas sheet) must stay.
         if (selectedEdgeId) {
+          e.preventDefault();
           selectEdge(null);
         } else if (rightSidebarOpen) {
+          e.preventDefault();
           setRightSidebarOpen(false);
         }
       }

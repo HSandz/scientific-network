@@ -365,4 +365,13 @@
   .explore-view-button { width: 100%; }
   .canvas-status-full, .canvas-status-line [data-named-count] { display: none; }
   .canvas-status { right: 60px; }
+  /* The view's name takes two lines rather than being cut. */
+  .explore-view-button.explore-view-button { height: auto; min-height: 44px; }
+  .explore-view-name { white-space: normal; text-align: left; font-size: 0.8125rem; line-height: 1.2; }
+}
+/* Too narrow for one row: the view picker takes the first one. */
+@media (max-width: 359px) {
+  .toolbar-popover:has(.explore-view-button) { flex: 1 0 100%; }
+  .explore-toolbar .network-views .seg { flex-wrap: wrap; max-width: 100%; }
+  .explore-toolbar .network-views a { white-space: normal; }
 }

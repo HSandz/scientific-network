@@ -137,6 +137,7 @@ export const TopicsIndex: React.FC<{
                         <button type="button" className="rowlink" onClick={() => onSelect(s.id)} data-testid="subject-row">
                           <EntityDot kind={s.kind} /> {subjectName(s.name, s.kind)}
                         </button>
+                        <span className="subject-kind">{s.kind}</span>
                       </td>
                       <td className="muted">{s.kind}</td>
                       <td className="num">{s.total_papers.toLocaleString("en")}</td>

@@ -94,10 +94,12 @@ export interface ConversationProps {
   onCollapse?: () => void;
   /** Bring the evidence of an answer into view (workspace) or open it on the Ask page (dock). */
   onOpenEvidence: (turnId: string, footnote?: number) => void;
+  /** Sits between the answers and the question box (the phone's canvas preview). */
+  aboveComposer?: React.ReactNode;
 }
 
 /** The one conversation: threads, answers with their steps and sources, and the question box. */
-export const Conversation: React.FC<ConversationProps> = ({ placement, onCollapse, onOpenEvidence }) => {
+export const Conversation: React.FC<ConversationProps> = ({ placement, onCollapse, onOpenEvidence, aboveComposer }) => {
   const docked = placement === "dock";
   const idPrefix = docked ? "ask-dock" : "ask";
   const { conversation, turns, models, selectedIndex } = useThread();
@@ -245,6 +247,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
           ))
         )}
       </div>
+      {!empty && aboveComposer}
       {(docked || !empty) && composer}
     </div>
   );

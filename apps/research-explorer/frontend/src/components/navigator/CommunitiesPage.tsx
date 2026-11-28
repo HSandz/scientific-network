@@ -349,11 +349,11 @@ export const CommunitiesPage: React.FC<CommunitiesPageProps> = ({ selectedCommun
             <>
               <div className="map-legend">
                 {research ? (
-                  <>
+                  <span className="map-scale">
                     <span>Cooling</span>
                     <span className="scale" aria-hidden="true" />
                     <span>Heating</span>
-                  </>
+                  </span>
                 ) : null}
                 <span>
                   Circle size shows {info.unit}. {items.length > shown.length ? `The ${shown.length} largest of ${items.length} are on the map; all are in the list.` : ""}

@@ -7,6 +7,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-28-001 — Chat-first redesign, Phase 7: phone](2026-11-28-001-chat-first-phase-7.md): full-screen phone conversation, live preview strip and canvas sheet, narrow-width fixes; enriched checks pass and v4 passes in behaviour; no real phone or Safari tried.
 - [WORK-2026-11-27-008 — Chat-first redesign, Phase 6](2026-11-27-008-chat-first-phase-6.md): v4 suites run again (one inspector-overlap regression fixed), then one menu per row on the analysis tabs, wider Communities and Organizations layouts and renamed headings; v4 screenshot baselines not regenerated.
 - [WORK-2026-11-27-007 — Chat-first redesign, Phase 5](2026-11-27-007-chat-first-phase-5.md): Explore mode (connected labelled overview and its read-only endpoint, one-row toolbar, Enriched | v4 switch, filter panel over the canvas, one status line); explore 7/7, canvas 7/7, conversation 16/16, Navigator 9/9 and guards 5/5 run separately, contracts 17/17, pytest 796 passed / 1 skipped; v4 suites not run.
 - [WORK-2026-11-27-006 — Chat-first redesign, Phase 4](2026-11-27-006-chat-first-phase-4.md): the canvas follows the answer (walk view, honest link types, citation linking, inspector card with "Ask about this"); canvas 7/7, conversation 16/16, Navigator 9/9 and guards 5/5 run separately, contracts 17/17, pytest 796 passed / 1 skipped; v4 suites not run.

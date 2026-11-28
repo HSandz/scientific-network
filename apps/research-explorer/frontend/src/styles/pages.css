@@ -123,6 +123,19 @@ table.data .actions { position: sticky; right: 0; background: var(--surface); }
   .yearbars ol { gap: 6px; }
 }
 
+/* Segmented filters wrap instead of running off a narrow screen. */
+@media (max-width: 480px) {
+  .view .seg { flex-wrap: wrap; max-width: 100%; }
+}
+/* At 320px the Kind column would push the paper counts out of sight, so the kind sits under the name. */
+.subject-kind { display: none; }
+@media (max-width: 359px) {
+  .topics-table th:nth-child(2), .topics-table td:nth-child(2) { display: none; }
+  .topics-table th, .topics-table td { padding-inline: 6px; }
+  .subject-kind { display: block; color: var(--muted); font-size: var(--fs-12); }
+}
+.map-scale { display: inline-flex; align-items: center; gap: 12px; }
+
 /* ---------- Topics index and Topic page ---------- */
 .subject-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
 .subject-list li { border-top: 1px solid var(--rule); }
