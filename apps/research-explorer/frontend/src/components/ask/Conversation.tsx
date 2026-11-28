@@ -170,7 +170,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
     <div className={`convo ${empty ? "is-empty" : ""}`} data-testid="conversation">
       <div className="convo-head">
         <ThreadMenu
-          title={conversation?.title || "New conversation"}
+          title={conversation?.title || "Conversations"}
           onPick={(id) => {
             openThread(id);
             follow(id);
@@ -187,7 +187,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
           }}
           data-testid="ask-new-thread"
         >
-          New thread
+          New conversation
         </button>
         {onCollapse && (
           <button type="button" className="btn btn-ghost btn-icon" onClick={onCollapse} aria-label="Collapse conversation" title="Collapse conversation (Esc)" data-testid="collapse-ask-dock">

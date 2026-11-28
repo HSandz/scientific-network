@@ -212,6 +212,9 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     // Unknown topic id offers structured recovery instead of dead end
     await open(page, "/topics/does-not-exist", '[data-testid="error-recovery"]');
     await expect(page.getByTestId("error-recovery")).toContainText("Browse all topics");
+    // Asking again cannot find a missing page.
+    await expect(page.getByTestId("error-recovery").getByRole("button", { name: "Try again" })).toHaveCount(0);
+    await expect(page.getByTestId("error-recovery").getByRole("link", { name: "Open Explore" })).toBeVisible();
     await page.getByTestId("error-recovery").getByRole("link", { name: "Browse all topics" }).click();
     await expect(page).toHaveURL("/topics");
   });

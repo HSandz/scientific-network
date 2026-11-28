@@ -18,6 +18,12 @@ export function userMessage(error: unknown): string {
   return "The server could not be reached.";
 }
 
+/** Whether asking again can help: the network, the server or the rate limit, not a bad or missing address. */
+export function canRetry(error: unknown): boolean {
+  const status = (error as { status?: number } | null)?.status;
+  return !status || status >= 500 || status === 429;
+}
+
 const logged = new WeakSet<object>();
 
 export function logApiError(error: unknown): void {

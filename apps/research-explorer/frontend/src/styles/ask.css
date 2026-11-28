@@ -30,6 +30,8 @@
 .welcome h2 { font-size: var(--fs-20); }
 .welcome > p { color: var(--muted); margin-top: 8px; }
 .welcome .composer { margin: 20px 0 0; }
+/* The docked pane is read from the top, like the answers that will replace this. */
+.ask-dock .welcome { margin-top: 0; }
 .starters { list-style: none; padding: 0; margin: 20px 0 0; }
 .starters li + li { border-top: 1px solid var(--rule); }
 .starters button { width: 100%; text-align: left; border: 0; background: none; color: var(--ink); padding: 10px 8px; border-radius: var(--r-sm); cursor: pointer; font-size: var(--fs-13); line-height: 1.45; }
@@ -115,14 +117,10 @@
 .toggle-row input { width: 18px; height: 18px; flex: none; }
 .small-note { color: var(--muted); font-size: var(--fs-13); margin-top: 6px; }
 
-/* Docked beside other pages: a pane that folds to a 48px rail. Explore keeps it on the left. */
-.ask-dock { width: 400px; flex: none; display: flex; min-height: 0; background: var(--surface); z-index: 35; }
-.ask-dock.is-right { border-left: 1px solid var(--rule); }
-.ask-dock.is-left { order: -1; border-right: 1px solid var(--rule); }
+/* Docked on the right of other pages: a pane that folds to a 48px rail. */
+.ask-dock { width: 400px; flex: none; display: flex; min-height: 0; background: var(--surface); z-index: 35; border-left: 1px solid var(--rule); }
 .ask-dock .loading-line { margin: 16px 20px; }
-.ask-rail { width: 48px; flex: none; background: var(--surface); display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
-.ask-rail.is-right { border-left: 1px solid var(--rule); }
-.ask-rail.is-left { order: -1; border-right: 1px solid var(--rule); }
+.ask-rail { width: 48px; flex: none; background: var(--surface); display: flex; flex-direction: column; align-items: center; padding-top: 8px; border-left: 1px solid var(--rule); }
 .ask-rail-btn {
   display: flex; flex-direction: column; align-items: center; gap: 4px; width: 40px; padding: 8px 0;
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--ink); cursor: pointer; font-size: var(--fs-12);
@@ -131,9 +129,7 @@
 .ask-rail-btn:active { background: var(--active); }
 /* Too narrow to share the width: the open dock lies over the page. */
 @media (max-width: 1199px) and (min-width: 769px) {
-  .ask-dock { position: absolute; top: 0; bottom: 0; width: min(400px, calc(100% - 48px)); box-shadow: var(--shadow-pop); }
-  .ask-dock.is-right { right: 0; }
-  .ask-dock.is-left { left: 0; }
+  .ask-dock { position: absolute; top: 0; bottom: 0; right: 0; width: min(400px, calc(100% - 48px)); box-shadow: var(--shadow-pop); }
 }
 @media (max-width: 768px) {
   .ask-dock, .ask-rail { display: none; }

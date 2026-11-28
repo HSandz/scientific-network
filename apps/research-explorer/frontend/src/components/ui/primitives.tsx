@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { linkClick } from "../../lib/router";
-import { logApiError, userMessage } from "../../lib/errors";
+import { logApiError, userMessage, canRetry } from "../../lib/errors";
 import { momentumInkVar, readPalette, rowHue, withAlpha } from "../../lib/thermal";
 import { Icon } from "../shell/icons";
 
@@ -256,7 +256,7 @@ export const ErrorLine: React.FC<{
         <span>{userMessage(error)}</span>
       </div>
       <div className="error-line-actions">
-        {onRetry && (
+        {onRetry && canRetry(error) && (
           <button type="button" className="quiet-btn" onClick={onRetry}>
             Try again
           </button>

@@ -130,7 +130,7 @@ export const EvidencePanel: React.FC<{
         {data && (
           <div className="ev-actions">
             <button type="button" className="btn btn-ghost" onClick={backToExplore} data-testid="canvas-back-to-explore">
-              Back to explore
+              Show overview
             </button>
             {data.graph && data.graph.edges.length > 0 && (
               <button type="button" className="btn btn-secondary" onClick={openInExplore} data-testid="evidence-show-walk-in-graph">

@@ -5,7 +5,11 @@ import { Icon } from "../shell/icons";
 
 const Conversation = React.lazy(() => import("./Conversation").then((m) => ({ default: m.Conversation })));
 
-/** Pages with room and reason for an open conversation on a wide screen. */
+/**
+ * Pages that start with the conversation open on a wide screen: those whose rows can be asked
+ * about. Network has no such rows and its metric tables need the width, so it starts folded, as
+ * do Explore, node and About pages.
+ */
 const OPEN_BY_DEFAULT = new Set(["trends", "topics", "organizations", "communities"]);
 const WIDE = 1440;
 /** Widths where the open dock lies over the page (see ask.css). */
@@ -24,8 +28,7 @@ export function setDockOpen(route: Route, open: boolean): void {
 }
 
 /**
- * The conversation beside every page but Ask: a pane that folds to a 48px rail. It sits on
- * the right of the analysis pages and on the left of Explore, where Ask keeps it.
+ * The conversation beside every page but Ask: a pane on the right that folds to a 48px rail.
  * Phones have no dock; the Ask tab is the conversation.
  */
 export const AskDock: React.FC = () => {
@@ -54,11 +57,9 @@ export const AskDock: React.FC = () => {
   });
 
   if (route.page === "ask") return null;
-  const side = route.page === "explore" ? "is-left" : "is-right";
-
   if (!open)
     return (
-      <div className={`ask-rail ${side}`}>
+      <div className="ask-rail">
         <button
           ref={rail}
           type="button"
@@ -81,7 +82,7 @@ export const AskDock: React.FC = () => {
 
   return (
     <aside
-      className={`ask-dock ${side}`}
+      className="ask-dock"
       aria-label="Conversation"
       data-testid="ask-dock"
       onKeyDown={(e) => {

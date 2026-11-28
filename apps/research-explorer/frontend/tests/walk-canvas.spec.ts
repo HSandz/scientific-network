@@ -133,7 +133,7 @@ test("a canvas node opens the card over the canvas, marks citing sentences and c
   expect(id).toMatch(/^organization:/);
 });
 
-test("Open walk in Explore dashes Ask's links and names every node; Back to explore restores", async ({ page }) => {
+test("Open walk in Explore dashes Ask's links and names every node; Show overview restores", async ({ page }) => {
   await runDemo(page);
   await finished(page);
   await page.getByTestId("evidence-show-walk-in-graph").click();

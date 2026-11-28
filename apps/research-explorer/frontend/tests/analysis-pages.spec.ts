@@ -108,3 +108,36 @@ test("analysis headings name things rather than ask questions", async ({ page })
     expect(questions, url).toEqual([]);
   }
 });
+
+for (const failure of ["server", "network"] as const)
+  test(`a ${failure} error on a page still offers Try again`, async ({ page }) => {
+    await page.route(/\/api\/subjects\/topic/, (route) => (failure === "server" ? route.fulfill({ status: 500, json: { detail: "x" } }) : route.abort()));
+    await page.goto("/topics/topic%3Arepresentation-learning");
+    await expect(page.getByTestId("error-recovery").getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 30_000 });
+  });
+
+test("the Ask rail and the open dock are on the right of every page that has them", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ["/explore", "/trends", "/network"]) {
+    await page.goto(path);
+    const toggle = page.getByTestId("open-ask-dock");
+    const dock = page.getByTestId("ask-dock");
+    await expect(toggle.or(dock)).toBeVisible({ timeout: 20_000 });
+    if (await dock.isVisible()) {
+      expect((await dock.boundingBox())!.x + (await dock.boundingBox())!.width).toBeCloseTo(1440, -1);
+      await page.getByTestId("collapse-ask-dock").click();
+    }
+    const rail = (await page.locator(".ask-rail").boundingBox())!;
+    expect(rail.x + rail.width).toBeCloseTo(1440, -1);
+    await toggle.click();
+    const open = (await dock.boundingBox())!;
+    expect(open.x + open.width).toBeCloseTo(1440, -1);
+    // The empty pane is read from the top, and the two thread controls are named alike.
+    const title = (await dock.getByRole("heading", { name: "Ask the research graph" }).boundingBox())!;
+    expect(title.y - open.y).toBeLessThan(90);
+    await expect(dock.getByTestId("ask-new-thread")).toHaveText("New conversation");
+    await expect(dock.getByTestId("ask-threads")).toHaveText("Conversations");
+    await expect(dock).not.toContainText(/thread/i);
+    await page.getByTestId("collapse-ask-dock").click();
+  }
+});
