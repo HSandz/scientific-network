@@ -260,11 +260,11 @@ th {
 /* Frozen scientific dashboard: one reading flow, chart-led findings, quiet chrome. */
 .analytics-dashboard { container-type: inline-size; scroll-padding-top: 80px; }
 .analytics-heading { max-width: 1680px; width: 100%; margin-inline: auto; padding: 24px clamp(16px, 2.5vw, 40px) 20px; display: flex; justify-content: space-between; gap: 24px; }
-.analytics-heading h1 { font-family: var(--sans); font-size: 1.75rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
 .analytics-heading details { max-width: 340px; }
-.analytics-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 10px max(16px, calc((100% - 1680px) / 2 + clamp(16px, 2.5vw, 40px))); background: var(--ground); border-bottom: 1px solid var(--border); overflow-x: auto; }
-.analytics-nav button { flex-shrink: 0; font-size: 12px; min-height: 38px; }
-.analytics-nav button[aria-pressed="true"] { background: var(--surface); color: var(--text); border-color: var(--control); }
+.analytics-nav { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; padding: 10px max(clamp(16px, 2.5vw, 40px), calc((100% - 1680px) / 2 + clamp(16px, 2.5vw, 40px))); background: var(--ground); border-bottom: 1px solid var(--border); overflow-x: auto; }
+/* The same segmented control as the other analysis tabs, in one row that scrolls on a phone. */
+.analytics-nav .seg { flex: none; }
+.analytics-nav .seg button { white-space: nowrap; min-height: 32px; }
 .analytics-section { max-width: 1680px; width: 100%; margin-inline: auto; padding: 28px clamp(16px, 2.5vw, 40px) 12px; scroll-margin-top: 0px; }
 .analytics-section:last-child { padding-bottom: 48px; }
 .analytics-section-heading { margin-bottom: 18px; }
@@ -285,10 +285,9 @@ th {
 @container (max-width: 850px) { .analytics-grid { grid-template-columns: minmax(0,1fr); } }
 @media (max-width: 640px) {
   .analytics-heading { display: block; padding-top: 18px; }
-  .analytics-heading h1 { font-size: 22px; }
   .analytics-heading details { margin-top: 8px; }
-  .analytics-nav { gap: 0; padding: 6px 8px; }
-  .analytics-nav button { padding: 0 10px; }
+  .analytics-nav { padding: 6px 16px; }
+  .analytics-nav .seg button { min-height: 38px; padding-inline: 10px; }
   .analytics-section { padding-top: 24px; }
   .analytics-panel select { max-width: 100%; }
 }

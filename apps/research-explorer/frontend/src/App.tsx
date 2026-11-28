@@ -320,7 +320,7 @@ export const App: React.FC = () => {
       page = isRelease ? (
         <div className="release-wrap">
         {/* Saved views, sharing, paths, compare and caveats stay reachable from the v4 analysis. */}
-        <ExploreToolbar summary={releaseSummary} displayedNodes={[]} displayedEdges={[]} leading={<NetworkViews current="release" />} />
+        <ExploreToolbar summary={releaseSummary} displayedNodes={[]} displayedEdges={[]} leading={<NetworkViews current="release" />} menuOnly />
         <AnalyticsView
           summary={releaseSummary}
           onFocusNodeInGraph={focusInGraph}

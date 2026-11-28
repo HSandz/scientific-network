@@ -299,7 +299,8 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     });
 
     // Open Shortest-Path Finder Modal and run path discovery
-    await page.getByTestId("open-path-finder").click();
+    await page.getByTestId("open-export-menu").click();
+    await page.getByRole("button", { name: "Shortest-path finder" }).click();
     await expect(page.getByTestId("path-finder-modal")).toBeVisible();
     await expect(page.getByTestId("path-finder-modal")).toHaveAttribute("role", "dialog");
     await expect(page.getByTestId("path-finder-modal")).toHaveAttribute("aria-modal", "true");
@@ -311,7 +312,8 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     await page.keyboard.press("Escape");
 
     // Open Compare Modal and verify Shanghai Jiao Tong University vs Tencent comparison
-    await page.getByTestId("open-compare-modal").click();
+    await page.getByTestId("open-export-menu").click();
+    await page.getByRole("button", { name: "Compare entities" }).click();
     await expect(page.getByTestId("compare-modal")).toBeVisible();
     await expect(page.getByTestId("compare-modal")).toHaveAttribute("role", "dialog");
     await expect(page.getByTestId("compare-modal")).toHaveAttribute("aria-modal", "true");

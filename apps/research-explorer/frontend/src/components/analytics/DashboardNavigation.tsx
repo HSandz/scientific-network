@@ -123,10 +123,11 @@ export const DashboardNav: React.FC<{ section: string }> = ({ section }) => {
   }, []);
   return (
     <nav ref={nav} aria-label="Analytical sections" className="analytics-nav">
+      <div className="seg">
       {sections.map(([id, label]) => (
         <button
           key={id}
-          className="ledger-btn ledger-btn-ghost"
+          type="button"
           aria-pressed={section === id}
           onClick={() => {
             observedSection.current = id;
@@ -137,6 +138,7 @@ export const DashboardNav: React.FC<{ section: string }> = ({ section }) => {
           {label}
         </button>
       ))}
+      </div>
     </nav>
   );
 };

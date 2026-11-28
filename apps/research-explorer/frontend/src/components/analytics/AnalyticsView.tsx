@@ -182,16 +182,11 @@ export const AnalyticsView: React.FC<{
     >
       {!only && (
       <header className="analytics-heading">
-        <div>
-          <p className="text-xs text-muted mb-1">
-            Analytics · AAAI + IJCAI · 2021–2025
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Release v4 analysis
-          </h1>
-          <p className="text-sm text-muted mt-2">
+        <div className="page-head">
+          <h1>Release v4 analysis</h1>
+          <p className="sub">
             Evidence, collaboration and inferred research trends in one frozen
-            release.
+            release of AAAI and IJCAI papers, 2021–2025.
           </p>
         </div>
         <details className="text-xs text-muted">
@@ -212,7 +207,7 @@ export const AnalyticsView: React.FC<{
       {!only && <DashboardNav section={section} />}
       <DashboardSection
         id="overview"
-        title="Research Network Overview"
+        title="Research network overview"
         description="Accepted entities and relationships across the cumulative five-year corpus."
       >
         <section className="ledger-kpis">
@@ -236,7 +231,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="quality"
-        title="Scientific Quality & Coverage"
+        title="Scientific quality and coverage"
         description="Coverage, AI assessment and historical topic agreement answer different questions."
       >
         <QualityFigures quality={q} />
@@ -303,7 +298,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="robustness"
-        title="Collaboration Robustness"
+        title="Collaboration robustness"
         description="Repeated-paper support changes connectivity and the bridge shortlist."
       >
         <div className="robustness-layout">
@@ -466,7 +461,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="topics"
-        title="Topic Evolution"
+        title="Topic evolution"
         description="Fractional inferred-topic prevalence within labeled papers; filters apply only to this section."
       >
         <Panel title="Which inferred topics changed by venue and year?">
@@ -691,7 +686,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="communities"
-        title="Network Components & Communities"
+        title="Network components and communities"
         description="Connectivity and Louvain membership are distinct structural descriptions."
       >
         <div className="community-layout">
@@ -861,7 +856,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="sectors"
-        title="Academia–Industry Collaboration"
+        title="Academia–industry collaboration"
         description="Organization-pair evidence, sectors and supported co-publication years."
       >
         <div className="sector-layout">
@@ -1001,7 +996,7 @@ export const AnalyticsView: React.FC<{
       </DashboardSection>
       <DashboardSection
         id="trajectories"
-        title="Citation Patterns & Research Trends"
+        title="Citation patterns and research trends"
         description="Annual activity and within-corpus citations, with venue/year cohort context."
       >
         <div className="trajectory-layout">

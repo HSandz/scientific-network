@@ -216,7 +216,7 @@ test("compact bridge summary retains complete ranking and exact researcher links
 });
 
 for (const width of [320, 390, 1440])
-  test(`${width}px: the release toolbar is whole, and Graph, Table and the quality caveats are reachable`, async ({ page }) => {
+  test(`${width}px: the release toolbar is whole, and Paths, Compare, Graph, Table and the quality caveats are reachable`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/network/release");
     const toolbar = page.locator(".explore-toolbar");
@@ -234,10 +234,29 @@ for (const width of [320, 390, 1440])
       expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), `${await link.textContent()} is not cut`).toBe(true);
     await page.screenshot({ path: path.join(out, `release-toolbar-${width}.png`) });
 
+    // This page is not the canvas: its bar holds the analysis switch, the graph version and the menu.
+    for (const id of ["open-path-finder", "open-compare-modal", "tab-graph", "tab-table"])
+      await expect(toolbar.getByTestId(id)).toBeHidden();
+    // It reads like the other analysis tabs: no eyebrow line, sentence-case headings, one segmented control.
+    const view = page.getByTestId("analytics-view");
+    await expect(view).not.toContainText("Analytics · AAAI");
+    await expect(view.locator("[data-analytics-section] h2")).toHaveText([
+      "Research network overview",
+      "Scientific quality and coverage",
+      "Collaboration robustness",
+      "Topic evolution",
+      "Network components and communities",
+      "Academia–industry collaboration",
+      "Citation patterns and research trends",
+    ]);
+    await expect(page.getByRole("navigation", { name: "Analytical sections" }).locator(".seg > button")).toHaveCount(7);
+
     await more.click();
-    // On a phone the Graph | Table switch lives in this menu; wider screens keep it in the bar.
+    // Graph | Table, Paths and Compare moved into this menu, at every width.
     await expect(page.getByTestId("tab-graph")).toBeVisible();
     await expect(page.getByTestId("tab-table")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Shortest-path finder" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Compare entities" })).toBeVisible();
     await page.getByTestId("open-caveats-modal").click();
     await expect(page.getByTestId("caveats-modal")).toBeVisible();
   });

@@ -69,6 +69,8 @@ interface ExploreToolbarProps {
   displayedEdges: GraphEdge[];
   /** Shown first in the row, e.g. the Network page's view switcher. */
   leading?: React.ReactNode;
+  /** On a page that is not the canvas: Paths, Compare and Graph | Table move into the … menu. */
+  menuOnly?: boolean;
 }
 
 
@@ -77,6 +79,7 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
   displayedNodes,
   displayedEdges,
   leading,
+  menuOnly = false,
 }) => {
   const {
     workspaceTab,
@@ -334,6 +337,7 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
       )}
 
       {!narrow && <div className="explore-toolbar-spacer" />}
+      {!menuOnly && (<>
       <button
         type="button"
         onClick={() => setPathFinderOpen(true)}
@@ -354,7 +358,8 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
         <Scale className="w-4 h-4" />
         <span>Compare</span>
       </button>
-      {!narrow && viewSwitch}
+      </>)}
+      {!narrow && !menuOnly && viewSwitch}
 
       {(hasActiveSelection || rightSidebarOpen) && (
         <button
@@ -383,13 +388,13 @@ export const ExploreToolbar: React.FC<ExploreToolbarProps> = ({
       >
         {(close) => (
           <div className="w-64 max-w-full py-1.5">
-            {narrow && (
+            {(narrow || menuOnly) && (
               <div className="px-3 pb-2 mb-1 border-b border-rule flex flex-wrap items-center gap-2">
                 {viewSwitch}
                 {workspaceTab === "graph" && layoutSelect}
               </div>
             )}
-            <div className="xl:hidden">
+            <div className={menuOnly ? undefined : "xl:hidden"}>
               <button type="button" className={item} onClick={() => { close(); setPathFinderOpen(true); }}>
                 <GitBranch className="w-3.5 h-3.5 text-muted" />
                 <span>Shortest-path finder</span>
