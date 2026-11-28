@@ -440,3 +440,36 @@ def test_organization_papers_come_only_from_affiliation_triples(tmp_path: Path):
     missing = NavigatorService.__new__(NavigatorService)
     missing.settings = replace(load_settings(), affiliation_index_path=tmp_path / "absent.gz")
     assert missing._organization_papers("org:x") is None
+
+
+def test_uncomputed_metrics_stay_empty_and_computed_zero_stays_zero(tmp_path: Path) -> None:
+    """Invented analysis: only the citation network computes PageRank; betweenness 0 is a result."""
+    analysis = tmp_path / "analysis.json"
+    scores = {"degree_strength": {"organization:test:a": 2.5}, "betweenness": {"organization:test:a": 0.0}, "pagerank": {}}
+    citations = {"degree_strength": {"paper:test:a": 1.0}, "betweenness": {}, "pagerank": {"paper:test:a": 0.25}}
+    analysis.write_text(
+        json.dumps({"projections": {"organization_collaboration": {"centrality_scores": scores}, "core_citations": {"centrality_scores": citations}}}),
+        encoding="utf-8",
+    )
+    missing = tmp_path / "missing.json"
+    store = ArtifactStore(summary_path=missing, analysis_path=analysis, network_views_path=missing, audit_results_path=missing, graph_artifact_path=missing)
+    org = store.get_node_metrics("organization:test:a")
+    assert (org["degree_strength"], org["betweenness"], org["pagerank"]) == (2.5, 0.0, None)
+    paper = store.get_node_metrics("paper:test:a")
+    assert (paper["pagerank"], paper["betweenness"]) == (0.25, None)
+
+
+def test_node_cluster_agrees_with_the_communities_tab(nav_client: TestClient) -> None:
+    """A node with no cluster, or of a kind the tab does not cluster, gets none."""
+    for node_id in ("method:Q3621696", "organization:test:nowhere"):
+        body = nav_client.get(f"/api/communities/of/{node_id}").json()
+        assert body == {"node_id": node_id, "cluster": None}
+    # From the committed membership files: the cluster found is one that lists the node.
+    org = "organization:I4210145761"
+    cluster = nav_client.get(f"/api/communities/of/{org}").json()["cluster"]
+    assert cluster["community_id"].startswith("N2:")
+    listed: set[str] = set()
+    for offset in range(0, cluster["size"], 200):
+        page = nav_client.get(f"/api/communities/{cluster['community_id']}/members", params={"limit": 200, "offset": offset}).json()
+        listed.update(m["id"] for m in page["members"])
+    assert org in listed

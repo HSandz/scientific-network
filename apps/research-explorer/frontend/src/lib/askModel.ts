@@ -300,6 +300,12 @@ const RELATION_WORD: Record<string, string> = {
   APPLIED_TO: "is applied to",
   EVALUATED_ON: "is evaluated on",
   COOCCURS_IN_PAPERS: "appears with",
+  SUBTOPIC_OF: "is a subtopic of",
+  RESEARCHES_TOPIC: "researches",
+  CONTRIBUTES_TO_TOPIC: "contributes to",
+  PART_OF: "is part of",
+  MEMBER_OF: "is a member of",
+  RELATED_TO: "is related to",
 };
 
 function neighborRows(s: TraceStep, idx: Map<string, NamedEntity>): Row[] {

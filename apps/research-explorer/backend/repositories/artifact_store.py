@@ -108,6 +108,7 @@ class ArtifactStore:
             self._index_analysis()
 
     def _index_analysis(self) -> None:
+        # A metric the analysis did not compute for a projection stays None, never 0.
         projections = self.analysis_data.get("projections", {})
         rm = self.analysis_data.get("release_metrics", {})
 
@@ -150,8 +151,8 @@ class ArtifactStore:
             self.node_metrics[nid] = {
                 "projection": "researcher_collaboration",
                 "degree_strength": res_deg.get(nid, 0.0),
-                "betweenness": res_bet.get(nid, 0.0),
-                "pagerank": res_pr.get(nid, 0.0),
+                "betweenness": res_bet.get(nid),
+                "pagerank": res_pr.get(nid),
                 "community_id": cid,
                 "community_size": csize,
                 "community_rank": crank,
@@ -183,8 +184,8 @@ class ArtifactStore:
             self.node_metrics[nid] = {
                 "projection": "organization_collaboration",
                 "degree_strength": org_deg.get(nid, 0.0),
-                "betweenness": org_bet.get(nid, 0.0),
-                "pagerank": org_pr.get(nid, 0.0),
+                "betweenness": org_bet.get(nid),
+                "pagerank": org_pr.get(nid),
                 "community_id": cid,
                 "community_size": csize,
                 "community_rank": crank,
@@ -200,8 +201,8 @@ class ArtifactStore:
             self.node_metrics[nid] = {
                 "projection": "core_citations",
                 "degree_strength": cit_deg.get(nid, 0.0),
-                "betweenness": cit_bet.get(nid, 0.0),
-                "pagerank": cit_pr.get(nid, 0.0),
+                "betweenness": cit_bet.get(nid),
+                "pagerank": cit_pr.get(nid),
             }
 
         # 4. Paper topics metrics for Topics
@@ -214,8 +215,8 @@ class ArtifactStore:
                 self.node_metrics[nid] = {
                     "projection": "paper_topics",
                     "degree_strength": top_deg.get(nid, 0.0),
-                    "betweenness": top_scores.get("betweenness", {}).get(nid, 0.0),
-                    "pagerank": top_pr.get(nid, 0.0),
+                    "betweenness": top_scores.get("betweenness", {}).get(nid),
+                    "pagerank": top_pr.get(nid),
                 }
 
     def start_background_ledger_warmup(self) -> None:

@@ -103,10 +103,12 @@ test("a canvas node opens the card over the canvas, marks citing sentences and c
   // A card over the edge: the canvas keeps its width.
   expect((await canvas.boundingBox())!.width).toBe(width);
   await expect(page.locator(".answer .is-marked")).not.toHaveCount(0);
-  await expect(card.getByTestId("inspector-graph-version")).toHaveText("organization_collaboration");
+  await expect(card.getByTestId("inspector-graph-version")).toHaveText("From the release v4 analysis");
+  await expect(card.getByTestId("inspector-graph-version")).toHaveAttribute("title", /^organization_collaboration · enriched-/);
+  await expect(card).toContainText("In the organization collaboration network");
   await expect(card.getByTestId("inspector-open-full-page")).toBeVisible();
   await expect(card).not.toContainText(/validation error|Traceback|pydantic/i);
-  await expect(card).not.toContainText("Full PageRank");
+  await expect(card).not.toContainText("PageRank");
 
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);

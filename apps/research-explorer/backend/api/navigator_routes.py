@@ -108,6 +108,14 @@ def list_communities(
     return service.list_communities(source=source, q=q, limit=limit)
 
 
+@navigator_router.get("/communities/of/{node_id:path}")
+def get_node_cluster(
+    node_id: str,
+    service: Annotated[NavigatorService, Depends(get_navigator_service)],
+) -> dict[str, Any]:
+    return service.get_node_cluster(node_id)
+
+
 @navigator_router.get("/communities/{community_id:path}/members")
 def get_community_members(
     community_id: str,

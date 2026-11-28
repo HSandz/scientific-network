@@ -93,6 +93,12 @@ export const navigatorApi = {
   getCommunityDetail: (communityId: string, signal?: AbortSignal) =>
     getJson<CommunityNodeItem>(`/communities/${encodeURIComponent(communityId)}`, signal),
 
+  getNodeCluster: (nodeId: string, signal?: AbortSignal) =>
+    getJson<{ node_id: string; cluster: Pick<CommunityNodeItem, "community_id" | "source" | "size" | "title" | "ai_generated_label" | "dominant_topics"> | null }>(
+      `/communities/of/${encodeURIComponent(nodeId)}`,
+      signal,
+    ),
+
   getCommunityMembers: (communityId: string, params: { limit?: number; offset?: number } = {}) =>
     getJson<{ community_id: string; total: number; members: Array<{ id: string; name: string; label: string; papers?: number; trend_class?: string }> }>(
       `/communities/${encodeURIComponent(communityId)}/members${qs(params)}`,

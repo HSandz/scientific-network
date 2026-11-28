@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { explorerApi } from "../../lib/api";
 import { LoadError } from "../ui/LoadError";
+import { NodeMetrics } from "./NodeMetrics";
+import { relationPhrase } from "../../lib/askModel";
 import { LABEL_COLORS, PREDICATE_R_CODE, getNodeColor } from "../../lib/colors";
 import { navigatorApi } from "../../lib/navigatorApi";
 import { usePapers } from "../../lib/usePapers";
@@ -57,34 +59,41 @@ const isDrawnOnly = (edgeId: string | null) => isWalkOnly(edgeId) || Boolean(edg
 
 const EVIDENCE_PILL_STYLE: Record<
   EvidenceKind,
-  { label: string; pillClass: string }
+  { label: string; codes?: string; pillClass: string }
 > = {
   observed: {
-    label: "Observed (R1–R4)",
+    label: "Observed",
+    codes: "R1–R4",
     pillClass: "ledger-pill ledger-pill-pos",
   },
   inferred_topic: {
-    label: "Inferred topic (R5)",
+    label: "Inferred topic",
+    codes: "R5",
     pillClass: "ledger-pill ledger-pill-warn",
   },
   curated_taxonomy: {
-    label: "Curated taxonomy (R6)",
+    label: "Curated taxonomy",
+    codes: "R6",
     pillClass: "ledger-pill",
   },
   derived: {
-    label: "Derived (R7–R10)",
+    label: "Derived",
+    codes: "R7–R10",
     pillClass: "ledger-pill",
   },
   extracted: {
-    label: "Extracted (E1–E5)",
+    label: "Extracted",
+    codes: "E1–E5",
     pillClass: "ledger-pill",
   },
   wikidata: {
-    label: "Wikidata (E6–E7)",
+    label: "Wikidata",
+    codes: "E6–E7",
     pillClass: "ledger-pill",
   },
   aggregated: {
-    label: "Aggregated (E8)",
+    label: "Aggregated",
+    codes: "E8",
     pillClass: "ledger-pill",
   },
   ask_walk: {
@@ -135,6 +144,8 @@ const MiniSparkline: React.FC<{ points: Array<{ year: number; share?: number; pa
   );
 };
 
+const knownSector = (sector: string | null | undefined) => (sector && sector.toLowerCase() !== "unknown" ? sector : null);
+
 function buildPrimaryFactSummary(detail: NodeDetailResponse): string {
   const { node, relation_counts, total_degree } = detail;
   const rc = relation_counts || {};
@@ -142,32 +153,33 @@ function buildPrimaryFactSummary(detail: NodeDetailResponse): string {
     const papers = rc.AUTHORED || 0;
     const coauthors = rc.COAUTHORED_WITH || 0;
     const orgs = rc.AFFILIATED_WITH || 0;
-    return `Authored ${papers.toLocaleString()} core paper${papers === 1 ? "" : "s"} with ${coauthors.toLocaleString()} resolved coauthor${coauthors === 1 ? "" : "s"} and ${orgs.toLocaleString()} aligned institution${orgs === 1 ? "" : "s"}.`;
+    return `Wrote ${papers.toLocaleString()} corpus paper${papers === 1 ? "" : "s"} with ${coauthors.toLocaleString()} co-author${coauthors === 1 ? "" : "s"}. Affiliated with ${orgs.toLocaleString()} organization${orgs === 1 ? "" : "s"} on those papers.`;
   }
   if (node.label === "Organization") {
     const researchers = rc.AFFILIATED_WITH || 0;
     const partners = rc.COLLABORATED_WITH || 0;
-    const sec = node.sector ? `${node.sector} institution` : "Institution";
+    const sector = knownSector(node.sector);
+    const sec = sector ? `${sector.charAt(0).toUpperCase()}${sector.slice(1)} organization` : "Organization";
     const cc = node.country_code ? ` (${node.country_code})` : "";
-    return `${sec}${cc} with ${researchers.toLocaleString()} affiliated researchers and ${partners.toLocaleString()} cross-institution collaboration edges.`;
+    return `${sec}${cc} with ${researchers.toLocaleString()} affiliated researchers and ${partners.toLocaleString()} collaborating organizations.`;
   }
   if (node.label === "Paper") {
     const authors = rc.AUTHORED || 0;
     const cites = rc.CITES || 0;
     const topics = rc.HAS_TOPIC || 0;
     const yr = node.year ? `${node.year} ` : "";
-    return `${yr}proceedings paper with ${authors} resolved byline author${authors === 1 ? "" : "s"}, ${cites} within-corpus citation links, and ${topics} topic assignment${topics === 1 ? "" : "s"}.`;
+    return `${yr}conference paper with ${authors} identified author${authors === 1 ? "" : "s"}, ${cites} citation link${cites === 1 ? "" : "s"} within the corpus and ${topics} assigned topic${topics === 1 ? "" : "s"}.`;
   }
   if (node.label === "Topic") {
     const papers = rc.HAS_TOPIC || 0;
     const res = rc.RESEARCHES_TOPIC || 0;
-    return `Taxonomy concept assigned to ${papers.toLocaleString()} core papers and ${res.toLocaleString()} researcher topic profiles.`;
+    return `Topic assigned to ${papers.toLocaleString()} corpus papers, and researched by ${res.toLocaleString()} researchers.`;
   }
   if (node.label === "Method" || node.label === "Task" || node.label === "Dataset") {
     const papers = Number(node.properties?.paper_count ?? rc.USES_METHOD ?? rc.ADDRESSES_TASK ?? rc.USES_DATASET ?? 0);
     return `${node.label} extracted from paper text across ${papers.toLocaleString()} corpus papers.`;
   }
-  return `Conference series with ${total_degree.toLocaleString()} incident publication records (2021–2025).`;
+  return `Conference series with ${total_degree.toLocaleString()} papers in the corpus (2021–2025).`;
 }
 
 export const RightInspector: React.FC<RightInspectorProps> = ({
@@ -325,7 +337,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
   if (!rightSidebarOpen) return null;
 
   const observed = health.data?.observed_graph_versions?.[0] || health.data?.expected_graph_version || "";
-  const graphVersion = graphVersionMode === "v4" && health.data?.graph_mode === "enriched" ? "release-v4 view" : observed;
+  const showsV4 = graphVersionMode === "v4" || health.data?.graph_mode === "v4";
+  const graph = {
+    name: showsV4 ? "release v4 graph" : "enriched graph",
+    code: graphVersionMode === "v4" && health.data?.graph_mode === "enriched" ? `release v4 view of ${observed}` : observed,
+  };
 
   const displayedNodeObj = displayedNodes.find((n) => n.id === selectedNodeId);
 
@@ -380,9 +396,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             )}
             <span className="hidden lg:inline text-[13px] font-medium text-muted truncate">
               {selectedEdgeId
-                ? "Relationship provenance (Mode E)"
+                ? "Link and its evidence"
                 : selectedNodeId
-                  ? "Entity dossier & connections"
+                  ? "Details and links"
                   : "Details"}
             </span>
           </div>
@@ -439,7 +455,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <div className="py-12 flex flex-col items-center justify-center gap-2">
                 <Loader2 className="w-5 h-5 text-ink animate-spin" />
                 <span className="text-xs text-muted">
-                  Loading entity dossier & connections...
+                  Loading details…
                 </span>
               </div>
             )}
@@ -471,7 +487,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                           Edition {nodeQuery.data.node.year}
                         </span>
                       )}
-                      {nodeQuery.data.node.sector && (
+                      {knownSector(nodeQuery.data.node.sector) && (
                         <span className="capitalize px-2 py-0.5 rounded bg-raised text-ink font-medium">
                           {nodeQuery.data.node.sector}
                         </span>
@@ -761,100 +777,18 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   </section>
                 )}
 
-                {/* 2. Overview: Full-Projection vs Subgraph Metrics */}
-                <section className="p-3.5 rounded-[8px] bg-ground border border-border space-y-2.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-ink">
-                      {nodeQuery.data.node.full_metrics ? "Centrality metrics" : "Graph links"}
-                    </span>
-                    <span className="font-mono text-faint" data-testid="inspector-graph-version">
-                      {nodeQuery.data.node.full_metrics?.projection || graphVersion}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {/* The score ranks a node within a computed projection; without one it means nothing. */}
-                    {nodeQuery.data.node.full_metrics && (
-                      <div className="p-2.5 rounded-[6px] bg-surface border border-border">
-                        <div className="text-muted">Full-projection score</div>
-                        <div className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
-                          {nodeQuery.data.node.score.toFixed(3)}
-                        </div>
-                      </div>
-                    )}
-                    <div className="p-2.5 rounded-[6px] bg-surface border border-border">
-                      <div className="text-muted">Total DB incident edges</div>
-                      <div className="mt-0.5 text-sm font-semibold text-ink tabular-nums">
-                        {nodeQuery.data.total_degree.toLocaleString()}
-                      </div>
-                    </div>
-
-                    {nodeQuery.data.node.full_metrics?.betweenness !==
-                      undefined &&
-                      nodeQuery.data.node.full_metrics?.betweenness !==
-                        null && (
-                        <div className="p-2.5 rounded-[6px] bg-surface border border-border">
-                          <div className="text-muted">Full betweenness</div>
-                          <div className="mt-0.5 font-medium text-ink tabular-nums">
-                            {nodeQuery.data.node.full_metrics.betweenness.toFixed(
-                              5,
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                    {/* Projections that do not compute PageRank store it as exactly zero. */}
-                    {(nodeQuery.data.node.full_metrics?.pagerank ?? 0) > 0 && (
-                        <div className="p-2.5 rounded-[6px] bg-surface border border-border">
-                          <div className="text-muted">Full PageRank</div>
-                          <div className="mt-0.5 font-medium text-ink tabular-nums">
-                            {nodeQuery.data.node.full_metrics!.pagerank!.toFixed(
-                              6,
-                            )}
-                          </div>
-                        </div>
-                      )}
-                  </div>
-
-                  <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                    <span className="text-muted">
-                      Displayed subgraph degree
-                    </span>
-                    <span
-                      data-testid="inspector-displayed-degree"
-                      className="font-medium text-ink tabular-nums"
-                    >
-                      {visibleDegree} visible edges (weight{" "}
-                      {visibleStrength.toFixed(2)})
-                    </span>
-                  </div>
-
-                  {nodeQuery.data.node.full_metrics?.community_id && (
-                    <div className="pt-2 border-t border-border flex items-center justify-between text-xs">
-                      <span className="text-muted">Louvain community</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const cid =
-                            nodeQuery.data.node.full_metrics?.community_id ||
-                            "";
-                          setViewMode(
-                            nodeQuery.data.node.label === "Organization"
-                              ? "organizations"
-                              : "researchers",
-                          );
-                          updateFilters({ communityId: cid });
-                          setWorkspaceTab("graph");
-                        }}
-                        className="font-mono text-xs text-ink underline underline-offset-2 hover:text-accent tabular-nums"
-                      >
-                        {nodeQuery.data.node.full_metrics.community_id} (
-                        {nodeQuery.data.node.full_metrics.community_size}{" "}
-                        members)
-                      </button>
-                    </div>
-                  )}
-                </section>
+                <NodeMetrics
+                  detail={nodeQuery.data}
+                  graph={graph}
+                  enriched={graphVersionMode !== "v4"}
+                  visibleDegree={visibleDegree}
+                  visibleStrength={visibleStrength}
+                  onShowReleaseCommunity={(communityId) => {
+                    setViewMode(nodeQuery.data.node.label === "Organization" ? "organizations" : "researchers");
+                    updateFilters({ communityId });
+                    setWorkspaceTab("graph");
+                  }}
+                />
 
                 {/* Topic Definition if Topic node */}
                 {nodeQuery.data.node.label === "Topic" &&
@@ -874,7 +808,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 {nodeQuery.data.topic_portfolio.length > 0 && (
                   <section className="space-y-2">
                     <div className="text-xs font-medium text-ink">
-                      Topic portfolio (R10 CONTRIBUTES_TO_TOPIC)
+                      Topics it contributes to
                     </div>
                     <div className="rounded-[8px] border border-border divide-y divide-rule bg-surface">
                       {nodeQuery.data.topic_portfolio.slice(0, 6).map((tp) => (
@@ -925,7 +859,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         type="text"
                         value={visibleFilter}
                         onChange={(e) => setVisibleFilter(e.target.value)}
-                        placeholder="Filter visible neighbors by name or ID..."
+                        placeholder="Filter visible neighbors…"
                         className="w-full h-7 pl-8 pr-2.5 text-xs rounded-[5px] bg-ground border border-border text-ink placeholder:text-faint focus:outline-none focus:border-accent"
                       />
                       {visibleFilter && (
@@ -987,16 +921,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                                   >
                                     {neighborNode.name}
                                   </button>
-                                  <div className="flex items-center gap-1.5 text-[11px] text-muted font-mono truncate">
+                                  <div className="flex items-center gap-1.5 text-[11px] text-muted truncate">
                                     <span
                                       className="w-2 h-2 rounded-full shrink-0"
                                       style={{ backgroundColor: labelColor }}
                                       title={neighborNode.label}
                                     />
                                     <span>{neighborNode.label}</span>
-                                    <span className="text-faint truncate">
-                                      · {neighborNode.id}
-                                    </span>
                                   </div>
                                 </div>
                                 <button
@@ -1034,14 +965,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                                         <span className="font-mono font-medium text-ink">
                                           {dirSymbol}
                                         </span>
-                                        <span className="font-mono text-faint">
-                                          {rCode}
-                                        </span>
-                                        <span
-                                          className="truncate"
-                                          title={e.relation}
-                                        >
-                                          {e.relation}
+                                        <span className="truncate" title={`${e.relation}${rCode === e.relation ? "" : ` (${rCode})`}`}>
+                                          {relationPhrase(e.relation)}
                                         </span>
                                         {e.support_count > 1 && (
                                           <span className="tabular-nums text-faint shrink-0">
@@ -1117,12 +1042,9 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                         className="rounded-[8px] border border-border bg-surface overflow-hidden"
                       >
                         <div className="px-3 py-2 bg-ground border-b border-border flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-mono text-faint">
-                              {rCode}
-                            </span>
-                            <span className="font-mono font-medium text-ink truncate">
-                              {grp.relation}
+                          <div className="flex items-center gap-1.5 min-w-0" title={`${grp.relation}${rCode === grp.relation ? "" : ` (${rCode})`}`}>
+                            <span className="font-medium text-ink truncate">
+                              {relationPhrase(grp.relation)}
                             </span>
                             <span className="text-muted">
                               ({grp.direction})
@@ -1177,7 +1099,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                                     `${grp.relation}: ${item.neighbor_name}`,
                                   )
                                 }
-                                title="Inspect relationship evidence (Mode E)"
+                                title="Inspect the evidence for this link"
                                 className="ledger-btn h-7 px-2.5 text-xs shrink-0"
                               >
                                 Evidence
@@ -1358,6 +1280,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                     </span>
                     <span
                       data-testid="evidence-kind-badge"
+                      title={EVIDENCE_PILL_STYLE[edgeEvidenceQuery.data.edge.evidence_kind]?.codes}
                       className={
                         EVIDENCE_PILL_STYLE[
                           edgeEvidenceQuery.data.edge.evidence_kind

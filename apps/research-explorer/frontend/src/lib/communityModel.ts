@@ -13,7 +13,7 @@ export function topTerms(c: Pick<CommunityNodeItem, "dominant_topics" | "source"
 }
 
 /** The full readable name: the generated title without internal ids, else the top terms. */
-export function clusterTitle(c: CommunityNodeItem): string {
+export function clusterTitle(c: Pick<CommunityNodeItem, "title" | "ai_generated_label" | "dominant_topics" | "source">): string {
   const generated = c.ai_generated_label ? communityTitle(c.title) : "";
   return generated || topTerms(c, 3) || "Unnamed cluster";
 }

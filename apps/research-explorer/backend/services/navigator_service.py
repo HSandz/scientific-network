@@ -1383,6 +1383,25 @@ class NavigatorService:
             )
         return cache[community_id]
 
+    def get_node_cluster(self, node_id: str) -> dict[str, Any]:
+        """The Communities tab's cluster that lists a researcher (N1) or organization (N2), if the
+        tab has that cluster. Read from the same membership files as its member lists."""
+        net = {"researcher": "N1", "organization": "N2"}.get(node_id.split(":", 1)[0])
+        if net is None:
+            return {"node_id": node_id, "cluster": None}
+        cache = self.__dict__.setdefault("_membership_cache", {})
+        if net not in cache:
+            mem_path = self.analysis_dir / "communities" / f"membership-{net}.csv.gz"
+            rows: dict[str, str] = {}
+            if mem_path.is_file():
+                with gzip.open(mem_path, "rt", encoding="utf-8") as f:
+                    rows = {row["id"]: row["level0"] for row in csv.DictReader(f)}
+            cache[net] = rows
+        raw_cid = cache[net].get(node_id)
+        item = None if raw_cid is None else self._build_community_catalog()[1].get(f"{net}:{raw_cid}")
+        keys = ("community_id", "source", "size", "title", "ai_generated_label", "dominant_topics")
+        return {"node_id": node_id, "cluster": {k: item.get(k) for k in keys} if item else None}
+
     def get_community_members(self, community_id: str, *, limit: int = 40, offset: int = 0) -> dict[str, Any] | None:
         _, by_id = self._build_community_catalog()
         comm = by_id.get(community_id)
