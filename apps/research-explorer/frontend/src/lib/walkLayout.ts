@@ -89,7 +89,8 @@ function layoutStacked(model: GraphModel, width: number): WalkLayout {
     for (const n of group) {
       const x = root ? 22 : 40;
       nodes.set(n.id, { x, y, r: Math.min(radius(n), root ? 11 : 7), side: "right", maxWidth: width - x - 26 });
-      y += root ? 34 : 26;
+      // On a path the links are the answer, so each needs room to be seen.
+      y += model.mode === "path" ? 52 : root ? 34 : 26;
     }
     y += 10;
   }

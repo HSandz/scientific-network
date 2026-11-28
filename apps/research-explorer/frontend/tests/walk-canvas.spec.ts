@@ -3,6 +3,7 @@
  * be asked for on demand replace only POST /api/ask. Same servers as navigator.spec.ts (Bolt 7690).
  */
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -214,4 +215,36 @@ for (const [demo, question] of [
     const relations = await page.locator("line.walk-edge").evaluateAll((els) => els.map((el) => el.getAttribute("data-relation")));
     expect(relations.length).toBeGreaterThan(0);
     expect(relations).not.toContain("RELATED_TO");
+  });
+
+// The rows of this recorded stream are both stored from Peking University, the middle of the walk.
+const pathStream = JSON.parse(readFileSync(new URL("./fixtures/path-walk-stream.json", import.meta.url), "utf8"));
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`a path answer runs from the question's source to its target at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route(
+      "**/api/ask",
+      reply([
+        ...(["parsed", "plan", "step", "subgraph"] as const).map((name) => [name, pathStream[name]] as [string, unknown]),
+        ["final", { answer: "Done.", mode: "multi_hop", plan: pathStream.plan.plan, steps: [pathStream.step], linked: pathStream.parsed.linked, subgraph: pathStream.subgraph, citations: [], faithfulness: { passed: true, errors: [] } }],
+      ]),
+    );
+    await home(page);
+    await page.getByTestId("ask-input").fill("How is Megvii connected to Zhejiang University through shared papers?");
+    await page.getByTestId("ask-input").press("Enter");
+    if (viewport.width < 600) await page.getByTestId("graph-strip").click();
+    await expect(status(page)).toContainText("Walk complete · 3 nodes");
+    // The settled picture, read top to bottom.
+    const walk = () =>
+      nodes(page).evaluateAll((els) =>
+        els
+          .map((el) => ({ y: el.getBoundingClientRect().y, name: el.querySelector(".walk-text")!.textContent!, end: el.classList.contains("is-strong") }))
+          .sort((a, b) => a.y - b.y)
+          .map((n) => `${n.name}${n.end ? " (end)" : ""}`),
+      );
+    await expect.poll(walk).toEqual(["Megvii (end)", "Peking University", "Zhejiang University (end)"]);
+    await page.screenshot({ path: `${process.env.NAVIGATOR_RUN_DIR || "/tmp/playwright-test-results"}/path-walk-${viewport.width}.png` });
   });

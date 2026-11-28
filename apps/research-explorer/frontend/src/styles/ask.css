@@ -173,6 +173,7 @@
 .walk-edge.is-faded { stroke-opacity: .18; }
 /* Stacked, every link runs down the same margin: keep them quiet until one is pointed at. */
 .walk-stage.is-stacked .walk-edge:not(.is-hot) { stroke-opacity: .2; stroke-width: 1; }
+[data-graph-mode="path"] .walk-stage.is-stacked .walk-edge:not(.is-hot):not(.is-faded) { stroke-opacity: .9; stroke-width: 1.6; }
 .walk-ring { fill: none; stroke: var(--heat); stroke-width: 2.5; }
 .walk-ring.is-hot { stroke: var(--ink); }
 .walk-node {

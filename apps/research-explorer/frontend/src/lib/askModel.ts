@@ -651,6 +651,8 @@ export interface GraphModel {
   caption: string;
   legend: Array<{ kind: string; label: string; ring?: boolean }>;
   steps: number;
+  /** A path whose rows do not form one chain from the source to the target. */
+  incomplete?: boolean;
   /** Set while a large first step shows only its strongest results. */
   capped?: { found: number; shown: number };
 }
@@ -694,6 +696,31 @@ function subgraphLink(subgraph: SubgraphData | null | undefined, a: string, b: s
 /** The usual short form of a name. The canvas cuts it to the room there is, with the rest on focus. */
 function short(name: string, label: string): string {
   return label === "Organization" ? shortOrg(name) : name;
+}
+
+/**
+ * The path step's rows in walking order from `sourceId` to `targetId`. Rows keep the direction
+ * the graph stores, so links are followed either way. Null unless every row is used exactly once
+ * in one chain without a repeated node.
+ */
+export function orderPath(rows: Row[], sourceId: string, targetId: string): { ids: string[]; rows: Row[] } | null {
+  if (!sourceId || !targetId) return null;
+  const ids = [sourceId];
+  const ordered: Row[] = [];
+  const left = new Set(rows);
+  let at = sourceId;
+  while (at !== targetId) {
+    const here = [...left].filter((r) => str(r.source) === at || str(r.target) === at);
+    // No way on, or a fork: the order would be a guess.
+    if (here.length !== 1) return null;
+    const row = here[0];
+    at = str(row.source) === at ? str(row.target) : str(row.source);
+    if (!at || ids.includes(at)) return null;
+    left.delete(row);
+    ids.push(at);
+    ordered.push(row);
+  }
+  return left.size ? null : { ids, rows: ordered };
 }
 
 export function buildGraph(
@@ -898,32 +925,39 @@ export function buildGraph(
     };
   }
 
-  /* Path: a straight chain. */
+  /* Path: a straight chain, in the order from the question's source to its target. */
   if (pathStep) {
-    const ids: string[] = [];
-    pathStep.rows.forEach((r) => {
-      if (!ids.includes(str(r.source))) ids.push(str(r.source));
-      if (!ids.includes(str(r.target))) ids.push(str(r.target));
-    });
+    const sourceId = str(pathStep.args?.source_id);
+    const targetId = str(pathStep.args?.target_id);
+    const chain = orderPath(pathStep.rows, sourceId, targetId);
+    // Without one clean chain, keep the nodes as the rows list them and say the walk is incomplete.
+    const ids = chain ? chain.ids : [...new Set(pathStep.rows.flatMap((r) => [str(r.source), str(r.target)]))];
+    const rows = chain ? chain.rows : pathStep.rows;
+    const ends = new Set([sourceId, targetId]);
     const W = 600;
     const H = Math.max(200, ids.length * 70);
     const nodes: GNode[] = ids.map((id, i) => {
       const name = nameOf(idx, id, "Unnamed");
       const lab = idx.get(id)?.label || kindFromId(id) || "Entity";
-      const n: GNode = { id, name, short: short(name, lab), label: lab, x: 200, y: 40 + i * ((H - 80) / Math.max(1, ids.length - 1)), r: i === 0 || i === ids.length - 1 ? 12 : 8, reveal: i === 0 ? 0 : 1, touched: 1, column: 0, strong: i === 0 || i === ids.length - 1 };
+      const end = ends.has(id);
+      const n: GNode = { id, name, short: short(name, lab), label: lab, x: 200, y: 40 + i * ((H - 80) / Math.max(1, ids.length - 1)), r: end ? 12 : 8, reveal: id === sourceId ? 0 : 1, touched: 1, column: 0, strong: end };
       return n;
     });
     const byId = new Map(nodes.map((n) => [n.id, n]));
-    const edges: GEdge[] = pathStep.rows.map((r, i) => ({
+    const edges: GEdge[] = rows.map((r, i) => ({
       id: `p${i}`,
       source: byId.get(str(r.source))!,
       target: byId.get(str(r.target))!,
       weight: num(r.support_count) || 1,
       reveal: 1,
+      // The tooltip and the stored link keep the direction the graph stores.
       title: `${nameOf(idx, r.source)} ${RELATION_WORD[str(r.relation)] || "is linked to"} ${nameOf(idx, r.target)}`,
       ...edgeFacts(r, str(r.source), str(r.target)),
     }));
-    return { mode: "path", width: W, height: H, nodes, edges, steps: 1, caption: `The shortest connection found, link by link.`, legend: [...new Set(nodes.map((n) => n.label))].map((k) => ({ kind: k, label: k })) };
+    const caption = chain
+      ? `The shortest connection found, from ${byId.get(sourceId)!.name} to ${byId.get(targetId)!.name}, link by link.`
+      : "Incomplete walk: these links do not form one chain between the two names, so the order shown is not a route.";
+    return { mode: "path", width: W, height: H, nodes, edges, steps: 1, incomplete: !chain, caption, legend: [...new Set(nodes.map((n) => n.label))].map((k) => ({ kind: k, label: k })) };
   }
 
   /* Layered: whatever subgraph came back, by hop. */

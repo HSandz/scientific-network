@@ -1,0 +1,168 @@
+{
+ "parsed": {
+  "parsed": {
+   "entities": [
+    {
+     "text": "Megvii",
+     "entity_type": "Organization"
+    },
+    {
+     "text": "Zhejiang University",
+     "entity_type": "Organization"
+    }
+   ],
+   "year_min": null,
+   "year_max": null,
+   "after_year": null,
+   "venue": null,
+   "intent": "lookup"
+  },
+  "linked": [
+   {
+    "text": "Megvii",
+    "entity_type": "Organization",
+    "id": "organization:I4401726805",
+    "name": "Megvii (China)",
+    "alternatives": []
+   },
+   {
+    "text": "Zhejiang University",
+    "entity_type": "Organization",
+    "id": "organization:I76130692",
+    "name": "Zhejiang University",
+    "alternatives": []
+   }
+  ]
+ },
+ "plan": {
+  "mode": "multi_hop",
+  "plan": [
+   {
+    "tool": "path",
+    "args": {
+     "source_id": "organization:I4401726805",
+     "target_id": "organization:I76130692",
+     "max_len": 3,
+     "predicates": [
+      "COLLABORATED_WITH",
+      "APPLIED_TO",
+      "EVALUATED_ON"
+     ]
+    },
+    "purpose": ""
+   }
+  ],
+  "linked": [
+   {
+    "text": "Megvii",
+    "entity_type": "Organization",
+    "id": "organization:I4401726805",
+    "name": "Megvii (China)",
+    "alternatives": []
+   },
+   {
+    "text": "Zhejiang University",
+    "entity_type": "Organization",
+    "id": "organization:I76130692",
+    "name": "Zhejiang University",
+    "alternatives": []
+   }
+  ]
+ },
+ "step": {
+  "step": 1,
+  "tool": "path",
+  "purpose": "",
+  "args": {
+   "source_id": "organization:I4401726805",
+   "target_id": "organization:I76130692",
+   "max_len": 3,
+   "predicates": [
+    "COLLABORATED_WITH",
+    "APPLIED_TO",
+    "EVALUATED_ON"
+   ]
+  },
+  "empty": false,
+  "row_count": 2,
+  "rows": [
+   {
+    "edge_id": "edge:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179",
+    "source": "organization:I20231570",
+    "support_count": 1,
+    "relation": "COLLABORATED_WITH",
+    "target": "organization:I4401726805",
+    "evidence_ids": [
+     "evidence:derived:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179"
+    ]
+   },
+   {
+    "edge_id": "edge:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc",
+    "source": "organization:I20231570",
+    "support_count": 9,
+    "relation": "COLLABORATED_WITH",
+    "target": "organization:I76130692",
+    "evidence_ids": [
+     "evidence:derived:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc"
+    ]
+   }
+  ],
+  "source_kind": "graph",
+  "note": "Found path of 2 hop(s).",
+  "paper_ids": [],
+  "evidence_ids": [
+   "evidence:derived:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179",
+   "evidence:derived:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc"
+  ]
+ },
+ "subgraph": {
+  "nodes": [
+   {
+    "id": "organization:I4401726805",
+    "name": "Megvii (China)",
+    "year": null,
+    "label": "Organization",
+    "hop": 1
+   },
+   {
+    "id": "organization:I20231570",
+    "name": "Peking University",
+    "year": null,
+    "label": "Organization",
+    "hop": 1
+   },
+   {
+    "id": "organization:I76130692",
+    "name": "Zhejiang University",
+    "year": null,
+    "label": "Organization",
+    "hop": 1
+   }
+  ],
+  "edges": [
+   {
+    "edge_id": "edge:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179",
+    "source": "organization:I20231570",
+    "support_count": 1,
+    "relation": "COLLABORATED_WITH",
+    "target": "organization:I4401726805",
+    "evidence_ids": [
+     "evidence:derived:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179"
+    ],
+    "hop": 1
+   },
+   {
+    "edge_id": "edge:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc",
+    "source": "organization:I20231570",
+    "support_count": 9,
+    "relation": "COLLABORATED_WITH",
+    "target": "organization:I76130692",
+    "evidence_ids": [
+     "evidence:derived:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc"
+    ],
+    "hop": 1
+   }
+  ]
+ },
+ "_source": "Recorded 2026-11-28 from POST /api/ask on enriched-cb371912e308: 'How is Megvii connected to Zhejiang University through shared papers?' (not a benchmark question)."
+}

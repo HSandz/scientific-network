@@ -17,5 +17,6 @@ export function walkStatus(turn: TurnView, model: TurnPresentation): string {
   if (turn.status === "error") return done ? `Not finished. Showing what arrived up to step ${done}.` : "Not finished. No step arrived.";
   if (!graph) return done ? `${plural(done, "step")} done` : "No walk for this answer";
   const ranked = graph.nodes.filter((n) => n.highlight).length;
+  if (graph.incomplete) return `Walk incomplete · ${plural(graph.nodes.length, "node")} · no single route between the two names`;
   return `Walk complete · ${plural(graph.nodes.length, "node")}${ranked ? ` · ${plural(ranked, "ranked result")}` : ""}`;
 }
