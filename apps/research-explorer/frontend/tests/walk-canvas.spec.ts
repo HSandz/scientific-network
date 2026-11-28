@@ -250,3 +250,39 @@ for (const viewport of [
     await expect.poll(walk).toEqual(["Megvii (end)", "Peking University", "Zhejiang University (end)"]);
     await page.screenshot({ path: `${process.env.NAVIGATOR_RUN_DIR || "/tmp/playwright-test-results"}/path-walk-${viewport.width}.png` });
   });
+
+test("no two names overlap at any moment while the walk grows", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await home(page);
+  // Look at every frame from the click to the finished walk, not only at the clean end.
+  await page.evaluate(() => {
+    const record = { frames: 0, shown: 0, overlaps: new Map<string, number>() };
+    (window as any).__labels = record;
+    const sample = () => {
+      const boxes = [...document.querySelectorAll<HTMLElement>(".walk-node .walk-name")]
+        .filter((el) => Number(getComputedStyle(el).opacity) > 0.05 && getComputedStyle(el).visibility !== "hidden")
+        .map((el) => ({ text: el.textContent!.trim(), r: el.getBoundingClientRect() }));
+      if (boxes.length) record.frames += 1;
+      record.shown = Math.max(record.shown, boxes.length);
+      boxes.forEach((a, i) =>
+        boxes.slice(i + 1).forEach((b) => {
+          const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+          const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (x > 1 && y > 1) record.overlaps.set(`${a.text} / ${b.text}`, Math.round(Math.min(x, y)));
+        }),
+      );
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await page.getByTestId("demo-btn-demo-01-worked-example").click();
+  await finished(page);
+  await page.waitForTimeout(600);
+  const seen = await page.evaluate(() => {
+    const r = (window as any).__labels;
+    return { frames: r.frames, shown: r.shown, overlaps: [...r.overlaps.entries()] };
+  });
+  expect(seen.frames).toBeGreaterThan(30);
+  expect(seen.shown).toBe(37);
+  expect(seen.overlaps).toEqual([]);
+});

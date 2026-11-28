@@ -79,8 +79,14 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
       return current.nodes.get(id) || { x: 0, y: 0 };
     };
     for (const el of overlay.querySelectorAll<HTMLElement>("[data-node-id]")) {
-      const p = point(el.dataset.nodeId!);
+      const id = el.dataset.nodeId!;
+      const p = point(id);
       el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      // Only the finished layout is collision-free, so a name waits until its dot is in its place.
+      const at = current.nodes.get(id);
+      const dot = graph?.hasNode(id) ? (graph.getNodeAttributes(id) as { x: number; y: number }) : null;
+      const moving = !!at && !!sigma && (!dot || Math.abs(dot.x - at.x) > 0.5 || Math.abs(dot.y - (current.height - at.y)) > 0.5);
+      el.toggleAttribute("data-moving", moving);
     }
     for (const el of svg.querySelectorAll<SVGLineElement>("line[data-from]")) {
       const a = point(el.dataset.from!);

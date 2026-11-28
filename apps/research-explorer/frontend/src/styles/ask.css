@@ -194,6 +194,9 @@
   position: absolute; pointer-events: auto; display: flex; align-items: baseline; gap: 6px; max-width: var(--w); white-space: nowrap;
   font-size: var(--fs-13); line-height: 17px; text-align: left;
 }
+/* A name waits for its dot to settle: hidden at once, shown with a short fade. */
+@media (prefers-reduced-motion: no-preference) { .walk-name { transition: opacity .12s ease-out; } }
+.walk .walk-node[data-moving] .walk-name { opacity: 0; transition: none; }
 /* A halo, so links never cross out the letters. */
 .walk-text, .walk-value { background: color-mix(in srgb, var(--surface) 84%, transparent); border-radius: 3px; padding: 0 2px; }
 .walk-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
