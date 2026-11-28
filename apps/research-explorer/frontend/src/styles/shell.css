@@ -241,13 +241,6 @@
 .search-dialog-input input { flex: 1; min-width: 0; border: 0; background: none; height: 32px; font-size: 1rem; color: var(--ink); }
 .search-dialog-input input:focus { outline: none; }
 .search-dialog-input input::placeholder { color: var(--muted); }
-.search-hits { list-style: none; margin: 0; padding: 6px; overflow-y: auto; }
-.search-hits li[role="option"] { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--r-sm); cursor: pointer; }
-.search-hits li.is-active { background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); }
-.search-hit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.search-hit-detail { color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
-.search-hit-kind { margin-left: auto; color: var(--muted); font-size: 0.875rem; white-space: nowrap; }
-.search-hint { color: var(--muted); padding: 8px 10px; font-size: 0.875rem; }
 .search-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; border-top: 1px solid var(--rule); background: var(--paper); font-size: 0.875rem; }
 #main-content:focus, #main-content:focus-visible { outline: none; }
 .network-views { margin: 4px 0 20px; }
@@ -269,9 +262,7 @@
   .explore-toolbar .network-views a { display: inline-flex; align-items: center; font-size: 0.875rem; padding-inline: 10px; }
   .explore-toolbar:has(.network-views) .explore-version { display: none; }
   .explore-page .explore-findings { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; padding-block: 6px; }
-  .explore-page .explore-findings:has([data-testid="enriched-explorer-panel"]) { flex-wrap: wrap; white-space: normal; }
   .explore-page .explore-findings > * { flex: none; }
-  .explore-page .explore-findings > .enriched-panel { flex: 1 0 100%; }
 }
 
 /* Stale-API and graph-version warnings. */
