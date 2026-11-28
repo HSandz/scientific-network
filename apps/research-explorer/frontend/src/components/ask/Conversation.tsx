@@ -12,14 +12,16 @@ import { Turn } from "./Turn";
 import { useDismiss } from "./useDismiss";
 import { useThread } from "./useThread";
 
-/** Starter questions come from the recorded demos, in this order. */
+/**
+ * Starter questions are the recorded demos whose answers show best beside the conversation,
+ * in this order: three full graph walks, then a trend chart. The other demos still replay
+ * when their question is typed.
+ */
 const STARTER_IDS = [
   "demo-01-worked-example",
-  "demo-02-rising-methods-diffusion-orgs",
   "demo-03-method-task-cooccurrence",
-  "demo-04-researcher-path",
-  "demo-06-global-communities",
-  "demo-07-local-gnn",
+  "demo-05-causal-lift",
+  "demo-02-rising-methods-diffusion-orgs",
 ];
 
 /** Shown only when the recorded demos cannot be loaded. */

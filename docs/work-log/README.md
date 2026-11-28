@@ -7,6 +7,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-28-003 — Ask starter questions](2026-11-28-003-ask-starter-questions.md): four starters chosen by what their recorded answer draws; Phase 8 walk-edge test corrected to check demo-07; conversation 16/16, Navigator 9/9, contracts 19/19.
 - [WORK-2026-11-28-002 — Chat-first redesign, Phase 8: tests and baselines](2026-11-28-002-chat-first-phase-8.md): added walk-edge, v4 version-control and release-toolbar tests, moved v4 suites to current routes, fixed a phone toolbar layout fault and regenerated all 17 v4 baselines; v4 50/50 and enriched 65/65 browser tests pass.
 - [WORK-2026-11-28-001 — Chat-first redesign, Phase 7: phone](2026-11-28-001-chat-first-phase-7.md): full-screen phone conversation, live preview strip and canvas sheet, narrow-width fixes; enriched checks pass and v4 passes in behaviour; no real phone or Safari tried.
 - [WORK-2026-11-27-008 — Chat-first redesign, Phase 6](2026-11-27-008-chat-first-phase-6.md): v4 suites run again (one inspector-overlap regression fixed), then one menu per row on the analysis tabs, wider Communities and Organizations layouts and renamed headings; v4 screenshot baselines not regenerated.

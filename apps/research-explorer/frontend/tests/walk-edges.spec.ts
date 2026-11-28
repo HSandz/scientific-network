@@ -8,7 +8,9 @@ import { buildTurnModel, edgeKind, graphModelToCanvasSubgraph, type AskTurnLike,
 
 // Read only: the recorded answers are never rewritten.
 const cache = JSON.parse(readFileSync(new URL("../../../../reports/final-exam/rag-v1/demo-cache.json", import.meta.url), "utf8"));
-const demos: Array<{ demo_id: string; question: string; result: any }> = Array.isArray(cache.demos) ? cache.demos : Object.values(cache.demos);
+const recorded: Array<{ demo_id: string; question: string; result: any }> = Array.isArray(cache.demos) ? cache.demos : Object.values(cache.demos);
+// The cache stores the subgraph as two lists; the API serves them as `subgraph`.
+const demos = recorded.map((d) => ({ ...d, result: { ...d.result, subgraph: { nodes: d.result.subgraph_nodes || [], edges: d.result.subgraph_edges || [] } } }));
 
 /** Every relation the answer's own data names, in its step rows or subgraph. */
 function relationsIn(value: unknown, found = new Set<string>()): Set<string> {
@@ -72,7 +74,7 @@ test("no recorded demo draws a relation its data does not name, and every walk n
     if (!data.has("RELATED_TO")) expect(graph.edges.map((e) => e.relation), demo.demo_id).not.toContain("RELATED_TO");
   }
   // The check means nothing if the walks stop being built.
-  expect(withWalk).toEqual(expect.arrayContaining(["demo-01-worked-example", "demo-03-method-task-cooccurrence", "demo-05-causal-lift"]));
+  expect(withWalk).toEqual(expect.arrayContaining(["demo-01-worked-example", "demo-03-method-task-cooccurrence", "demo-05-causal-lift", "demo-07-local-gnn"]));
 });
 
 test("RELATED_TO is drawn only for the link whose row says so; a link with no relation is Ask's own", () => {

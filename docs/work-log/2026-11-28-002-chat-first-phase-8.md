@@ -97,4 +97,9 @@ contrast and keyboard-only checks, then the finish report.
 
 ## Corrections
 
-None.
+- 2026-11-28, found while choosing starter questions: `demo-07-local-gnn` also draws a walk
+  (10 nodes in the app, from its subgraph). The statements above that three recorded demos draw
+  a walk and none draws a subgraph walk are wrong. `walk-edges.spec.ts` read `subgraph` from
+  the cache, but the cache stores `subgraph_nodes` and `subgraph_edges`, so demo-07's walk was
+  never built or checked. The test now maps the fields as the API does and requires demo-07;
+  contract tests rerun: 19 passed. No recorded demo draws a path walk.
