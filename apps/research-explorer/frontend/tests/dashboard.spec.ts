@@ -13,7 +13,7 @@ const sections = [
   "trajectories",
 ];
 async function dashboard(page: Page) {
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(page.getByTestId("analytics-view")).toBeVisible();
 }
 async function section(page: Page, id: string) {
@@ -154,7 +154,7 @@ for (const mode of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`/?mode=${mode}`);
+    await page.goto(`/explore?mode=${mode}`);
     const canvas = page.getByTestId("sigma-canvas-container");
     await expect(canvas).toHaveAttribute("data-label-band", "overview");
     await expect(page.getByTestId("displayed-counts")).toContainText(

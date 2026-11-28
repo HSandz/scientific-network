@@ -256,13 +256,17 @@
 .network-views a[aria-current="page"] { background: var(--surface); box-shadow: 0 0 0 1px var(--rule); color: var(--ink); font-weight: 700; }
 .release-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .main-content.main-content--bleed:has(> .release-wrap) { display: flex; flex-direction: column; overflow: hidden; }
-.explore-toolbar .network-views { margin: 0; padding: 0; border: 0; }
+.explore-toolbar .network-views { margin: 0; padding: 0; border: 0; background: none; }
 
 @media (max-width: 768px) {
-  .explore-toolbar:has(.network-views) { flex-wrap: wrap; height: auto; row-gap: 6px; padding-block: 6px; }
-  .explore-toolbar .network-views { flex: 1 0 100%; }
+  /* The two analyses share a row with the More menu; their names wrap before anything is cut. */
+  .explore-toolbar:has(.network-views) { flex-wrap: nowrap; height: auto; padding-block: 6px; }
+  .explore-toolbar .network-views { flex: 1 1 auto; min-width: 0; }
+  .explore-toolbar .network-views .seg { max-width: 100%; }
+  .explore-toolbar:has(.network-views) .toolbar-popover { flex: none; }
+  .explore-toolbar .network-views a:first-child { flex: none; white-space: nowrap; }
   .explore-toolbar:has(.network-views) .explore-toolbar-spacer { display: none; }
-  .explore-toolbar .network-views a { white-space: nowrap; font-size: 0.875rem; padding-inline: 10px; }
+  .explore-toolbar .network-views a { display: inline-flex; align-items: center; font-size: 0.875rem; padding-inline: 10px; }
   .explore-toolbar:has(.network-views) .explore-version { display: none; }
   .explore-page .explore-findings { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; padding-block: 6px; }
   .explore-page .explore-findings:has([data-testid="enriched-explorer-panel"]) { flex-wrap: wrap; white-space: normal; }
@@ -372,6 +376,4 @@
 /* Too narrow for one row: the view picker takes the first one. */
 @media (max-width: 359px) {
   .toolbar-popover:has(.explore-view-button) { flex: 1 0 100%; }
-  .explore-toolbar .network-views .seg { flex-wrap: wrap; max-width: 100%; }
-  .explore-toolbar .network-views a { white-space: normal; }
 }

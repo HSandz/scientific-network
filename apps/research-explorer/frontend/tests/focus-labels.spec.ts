@@ -139,7 +139,7 @@ for (const mode of [
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto(`/?mode=${mode}`);
+    await page.goto(`/explore?mode=${mode}`);
     const canvas = page.getByTestId("sigma-canvas-container");
     await expect(canvas).toHaveAttribute("data-label-band", "overview");
     // With nothing focused, only the core ecosystem keeps names: its ordinary hub names.
@@ -262,7 +262,7 @@ for (const count of [30, 100])
         },
       }),
     );
-    await page.goto("/?mode=researchers");
+    await page.goto("/explore?mode=researchers");
     const canvas = page.getByTestId("sigma-canvas-container");
     await expect
       .poll(() =>

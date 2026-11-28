@@ -70,6 +70,25 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
     )).toBe(true);
   });
 
+  test("the graph-version control on a v4 server shows exactly 47,875 / 225,731 and offers no Method, Task or Dataset", async ({ page }) => {
+    await page.goto("/explore");
+    await expect(page.getByTestId("graph-version-badge")).toHaveText("47,875 nodes · 225,731 links", { timeout: 20_000 });
+    await expect(page.getByTestId("full-projection-counts")).toContainText("47,875 / 225,731", { timeout: 45_000 });
+    const versions = page.getByRole("radiogroup", { name: "Graph version" });
+    await expect(versions.getByRole("radio")).toHaveCount(2);
+    await expect(page.getByTestId("v4-switch")).toHaveAttribute("aria-checked", "true");
+    for (const radio of await versions.getByRole("radio").all()) await expect(radio).toBeDisabled();
+    await expect(page.getByTestId("graph-legend")).toBeVisible();
+    await expect(page.getByTestId("graph-legend")).not.toContainText(/Method|Task|Dataset/);
+    // Neither list of slices offers one that needs the enriched graph.
+    await page.getByTestId("open-view-menu").click();
+    await expect(page.getByTestId("toolbar-preset-select")).toBeVisible();
+    await expect(page.getByTestId("toolbar-preset-select")).not.toContainText(/method|task|dataset/i);
+    await page.keyboard.press("Escape");
+    await openFilters(page);
+    await expect(page.getByTestId("filter-preset")).not.toContainText(/method|task|dataset/i);
+  });
+
   test("1. Defaults to Knowledge graph, verifies projection order and release-v4 inventory, switches modes, and toggles theme", async ({
     page,
   }) => {
@@ -178,7 +197,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
   test("2. Searches full database beyond top-100 via keyboard shortcut (Ctrl+K), expands +1 hop neighborhood, and inspects Mode E edge provenance", async ({
     page,
   }) => {
-    await page.goto("/?mode=researchers");
+    await page.goto("/explore?mode=researchers");
     await expect(page.getByTestId("projection-title")).toContainText(
       "Researcher Collaboration",
       { timeout: 15_000 }
@@ -322,7 +341,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
   test("4. Verifies contextual inspector, responsive tablet/phone drawers, table DB incident edge counts, and theme persistence", async ({
     page,
   }) => {
-    await page.goto("/?mode=researchers");
+    await page.goto("/explore?mode=researchers");
     await expect(page.getByTestId("displayed-counts")).toBeVisible({
       timeout: 15_000,
     });
@@ -394,7 +413,7 @@ test.describe("Scientific Network Explorer E2E Verification", () => {
   test("5. Verifies neighborhood usability: Warut 7 visible neighbors, dense node list, Ego view isolation with Back navigation, and zero-match filters", async ({
     page,
   }) => {
-    await page.goto("/?mode=researchers");
+    await page.goto("/explore?mode=researchers");
     await expect(page.getByTestId("projection-title")).toContainText(
       "Researcher Collaboration",
       { timeout: 15_000 }

@@ -42,7 +42,7 @@ test("filtered overview, persistent bookmark, Ego and directed Path reconstruct 
   page,
 }) => {
   test.setTimeout(90000);
-  await page.goto("/?mode=researchers");
+  await page.goto("/explore?mode=researchers");
   await ready(page);
   await page.evaluate(async (p) => {
     const s = (window as any).__explorerStore;
@@ -122,7 +122,7 @@ test("filtered overview, persistent bookmark, Ego and directed Path reconstruct 
 test("late expansion is discarded, 503 keeps prior graph, selection and theme preserve renderer/camera", async ({
   page,
 }) => {
-  await page.goto("/?mode=researchers");
+  await page.goto("/explore?mode=researchers");
   await ready(page);
   const original = await exportSlice(page);
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
@@ -206,7 +206,7 @@ test("clipboard denial and missing artifacts show honest recovery, never false s
       contentType: "application/json",
     }),
   );
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(page.getByRole("alert")).toContainText("Analytics unavailable", {
     timeout: 20000,
   });
@@ -217,7 +217,7 @@ test("clipboard denial and missing artifacts show honest recovery, never false s
 test("topic-cell chart actions open the correct venue/year/topic and expose source papers", async ({
   page,
 }) => {
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(page.getByTestId("analytics-view")).toBeVisible();
   await page
     .getByRole("button", { name: "Topic evolution", exact: true })
@@ -314,7 +314,7 @@ test("reciprocal edges have distinct selectable lanes and exact export identity"
       }),
     }),
   );
-  await page.goto("/?mode=citations");
+  await page.goto("/explore?mode=citations");
   await ready(page);
   const lanes = page.locator(
     'svg[aria-label="Parallel and reciprocal relationship lanes"] path[data-edge-id]',
@@ -345,7 +345,7 @@ test("reduced-motion responsive findings remain keyboard accessible in both them
 }) => {
   test.setTimeout(60000);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(page.getByTestId("analytics-view")).toBeVisible();
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -375,7 +375,7 @@ test("reduced-motion responsive findings remain keyboard accessible in both them
 });
 
 test("node positions survive selection and expansion; unmount removes renderer listeners", async ({ page }) => {
-  await page.goto('/?mode=researchers');
+  await page.goto('/explore?mode=researchers');
   await ready(page);
   const original = await exportSlice(page);
   const id = original.nodes[0].id;
@@ -407,7 +407,7 @@ test("node positions survive selection and expansion; unmount removes renderer l
 
 for (const tab of ["graph", "table", "analytics"] as const) {
   test(`saved ${tab} view restores workspace, section and state after reload`, async ({ page }) => {
-    await page.goto("/?mode=researchers");
+    await page.goto("/explore?mode=researchers");
     await ready(page);
     await page.evaluate((tab) => {
       const s = (window as any).__explorerStore;
@@ -444,7 +444,7 @@ for (const tab of ["graph", "table", "analytics"] as const) {
 
 for (const mode of ["researchers", "organizations"]) {
   test(`${mode} paper-window controls and exports use discriminating accepted support`, async ({ page }) => {
-    await page.goto(`/?mode=${mode}`);
+    await page.goto(`/explore?mode=${mode}`);
     await ready(page);
     await openFilters(page);
     const supportSets: string[][] = [];

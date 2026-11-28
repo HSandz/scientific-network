@@ -14,7 +14,7 @@ test.beforeAll(async ({ request }) => {
 test("analytics overview desktop and mobile visual baseline", async ({
   page,
 }) => {
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(
     page.getByRole("heading", {
       name: "Release v4 analysis",
@@ -31,7 +31,7 @@ test("analytics overview desktop and mobile visual baseline", async ({
   });
 });
 test("graph fit-view and close-view visual baselines", async ({ page }) => {
-  await page.goto("/?mode=heterogeneous");
+  await page.goto("/explore?mode=heterogeneous");
   const canvas = page.getByTestId("sigma-canvas-container");
   await expect(page.getByTestId("displayed-counts")).toContainText(
     /[1-9][\d,]* nodes/,
@@ -50,7 +50,7 @@ test("graph fit-view and close-view visual baselines", async ({ page }) => {
 
 test('analytical section layouts desktop and phone in both themes',async({page})=>{
   test.setTimeout(90000);
-  await page.goto('/?tab=analytics');await expect(page.getByTestId('analytics-view')).toBeVisible();
+  await page.goto('/network/release');await expect(page.getByTestId('analytics-view')).toBeVisible();
   for(const width of [1440,390]) {
     await page.setViewportSize({width,height:width===1440?900:844});
     for(const dark of [true,false]) {

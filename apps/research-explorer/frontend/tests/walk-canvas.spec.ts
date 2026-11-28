@@ -195,3 +195,23 @@ test("after an error the canvas keeps what arrived", async ({ page }) => {
   await expect(nodes(page)).not.toHaveCount(0);
   await expect(status(page)).toContainText("Showing what arrived up to step 1");
 });
+
+// demo-01 is covered above. These are the other recorded answers that draw a walk.
+for (const [demo, question] of [
+  ["demo-03", "Which tasks co-occur most with diffusion models, and what datasets are used with diffusion models?"],
+  ["demo-05", "demo-05"],
+] as const)
+  test(`${demo}: every walk node is named, and no link is drawn as RELATED_TO`, async ({ page, request }) => {
+    const recorded = (await (await request.get("/api/ask/demos")).json()).demos.find((d: { demo_id: string }) => d.demo_id.startsWith(demo));
+    expect(recorded, `${demo} is listed`).toBeTruthy();
+    if (question !== demo) expect(recorded.question).toBe(question);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/?q=${encodeURIComponent(recorded.question)}`);
+    await expect(page.getByTestId("faithfulness-badge")).toContainText("recorded answer", { timeout: 40_000 });
+    await expect(status(page)).toContainText("Walk complete");
+    expect(await nodes(page).count()).toBeGreaterThan(2);
+    await expectAllNamed(page);
+    const relations = await page.locator("line.walk-edge").evaluateAll((els) => els.map((el) => el.getAttribute("data-relation")));
+    expect(relations.length).toBeGreaterThan(0);
+    expect(relations).not.toContain("RELATED_TO");
+  });

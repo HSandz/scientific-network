@@ -18,7 +18,7 @@ for (const [width, height] of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("/?tab=analytics");
+    await page.goto("/network/release");
     await expect(page.getByTestId("analytics-view")).toBeVisible();
     for (const theme of ["dark", "light"]) {
       if (theme === "light") await page.getByTestId("theme-toggle").click();
@@ -92,7 +92,7 @@ test("partnership bars select exact topic and names; evidence and comparison sta
       data = await r.json();
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await page.getByRole("button", { name: "Sectors", exact: true }).click();
   const plot = page.locator(
     '[data-chart-label="Leading cross-sector pair-topic evidence"]',
@@ -154,7 +154,7 @@ test("persistence cell identity survives reordered rows and missing years; toolt
     r.fulfill({ json: data }),
   );
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await page
     .getByRole("heading", {
       name: "Organization collaboration persistence by supported paper year",
@@ -199,7 +199,7 @@ test("persistence cell identity survives reordered rows and missing years; toolt
 test("compact bridge summary retains complete ranking and exact researcher links", async ({
   page,
 }) => {
-  await page.goto("/?tab=analytics");
+  await page.goto("/network/release");
   await expect(page.getByTestId("analytics-view")).toBeVisible();
   const section = page.locator("#analytics-robustness");
   await section.evaluate((e) => e.scrollIntoView({ block: "start" }));
@@ -214,3 +214,30 @@ test("compact bridge summary retains complete ranking and exact researcher links
   await table.locator("tbody button").first().click();
   await expect(page.getByTestId("inspector-node-name")).toHaveText(target!);
 });
+
+for (const width of [320, 390, 1440])
+  test(`${width}px: the release toolbar is whole, and Graph, Table and the quality caveats are reachable`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/network/release");
+    const toolbar = page.locator(".explore-toolbar");
+    const links = toolbar.locator(".network-views a");
+    await expect(links).toHaveCount(2);
+    const more = page.getByTestId("open-export-menu");
+    const moreBox = (await more.boundingBox())!;
+    const viewsBox = (await toolbar.locator(".network-views").boundingBox())!;
+    expect(moreBox.y, "More shares the row with the two analyses").toBeLessThan(viewsBox.y + viewsBox.height);
+    expect(moreBox.y + moreBox.height).toBeGreaterThan(viewsBox.y);
+    expect(viewsBox.x + viewsBox.width).toBeLessThanOrEqual(moreBox.x);
+    const inset = await toolbar.evaluate((el) => parseFloat(getComputedStyle(el).paddingRight));
+    expect(moreBox.x + moreBox.width, "More stays inside the toolbar's padding").toBeLessThanOrEqual(width - inset);
+    for (const link of await links.all())
+      expect(await link.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), `${await link.textContent()} is not cut`).toBe(true);
+    await page.screenshot({ path: path.join(out, `release-toolbar-${width}.png`) });
+
+    await more.click();
+    // On a phone the Graph | Table switch lives in this menu; wider screens keep it in the bar.
+    await expect(page.getByTestId("tab-graph")).toBeVisible();
+    await expect(page.getByTestId("tab-table")).toBeVisible();
+    await page.getByTestId("open-caveats-modal").click();
+    await expect(page.getByTestId("caveats-modal")).toBeVisible();
+  });
