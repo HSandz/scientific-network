@@ -1,7 +1,7 @@
 # Research Trend Navigator — Azure VM & Hosted SLM Deployment Preparation (D042 / M4)
 
 > [!IMPORTANT]
-> **2026-11-29: production deployment authorized and in progress (D043).** User selected OpenRouter via `OPENROUTER_API_KEY`, then explicitly approved `qwen/qwen3.5-9b` as a production-only exception because Qwen3.5-4B is unavailable in the live catalog. Its 9.65B total parameters exceed the course limit; Qwen3.5-4B remains the selected course model, and existing benchmark scores are unchanged. See [WORK-2026-11-29-001](../../docs/work-log/2026-11-29-001-production-deployment.md) for the actual outcome.
+> **2026-11-29: deployed and live-verified (D043).** User selected OpenRouter via `OPENROUTER_API_KEY`, then explicitly approved `qwen/qwen3.5-9b` as a production-only exception because Qwen3.5-4B is unavailable in the live catalog. Its 9.65B total parameters exceed the course limit; Qwen3.5-4B remains the selected course model, and existing benchmark scores are unchanged. See [WORK-2026-11-29-001](../../docs/work-log/2026-11-29-001-production-deployment.md) for the actual outcome.
 
 ## 1. Architecture on the Existing Azure VM + Cloudflare Pages
 
@@ -43,3 +43,31 @@ For an interactive course demo / marking traffic (~500–2,000 Ask queries; ~2,5
 > **Packaging correction (2026-11-29):** the exporter now requires and hashes the organization index, and Compose sets `EXPLORER_AFFILIATION_INDEX_PATH`. The API image includes the Python package and locked CPU NLP/igraph dependencies. The existing cached MiniLM encoder is mounted read-only with offline loading; no model download occurs at startup. Cloudflare Pages must preserve SPA fallback for real paths.
 
 5. Run read-only API health + Navigator smoke checks (`/api/trends`, `/api/groups`, `/api/communities`, `/api/network-science`, `/api/about-data`, `/api/ask/demos`), then build & deploy frontend to Cloudflare Pages.
+
+## 4. Operator rollout and rollback (29 November)
+
+The immutable selectors are stored only in the VM's protected environment file.
+The coordinated release first used `navigator-20261129-aefcd60`; automatic delivery then activated the image `sha-aefcd60d24e4fef87997fc6c8b7acc1867b5b672`. Runtime inputs are Navigator artifacts at
+`/opt/scientific-network/navigator-artifacts/20261129-v1`, offline MiniLM
+checkpoint `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`, and the NEW volume
+`scientific-network-production-neo4j-data-enriched-20261129-v1`.
+
+Before cutover: compare the full restored graph fingerprint/schema to the fresh
+local source, check the canary API on loopback against the restored database, and
+retain exact old Compose, `.env`, CI approval and verification scripts in a
+mode-0700 operator backup. The fingerprint scan needs a larger **temporary** Java
+heap than the serving workload because it sorts vector-bearing RAG records; the
+first 384 MiB attempt failed, and its result must not be treated as verification.
+
+Stop only the temporary verifier and production API/Neo4j during cutover; preserve
+Caddy and its certificate volumes. Activate the candidate environment and reviewed
+Compose, start the new Neo4j volume and API, then require artifact hashes, health,
+v4 and enriched inventories, Explorer smoke, Navigator endpoints, organization
+papers, cached answers, live OpenRouter answers and SSE. On any failed gate,
+restore the exact saved Compose/environment/scripts and restart API/Neo4j on the
+old v4 volume. Never remove either database volume.
+
+Only after these gates pass, update the root-owned CI contract approval for the
+reviewed configuration, push `main`, and verify both GitHub Actions and the
+existing Pages project's exact production commit. This push does not publish the
+`data-v1` draft, change the course report Site, or change frozen evaluations.
