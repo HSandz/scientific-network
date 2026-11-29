@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'apps/research-explorer/backend/**'
+      - 'src/scientific_network/**'
       - 'ops/azure/Dockerfile.api'
       - 'ops/azure/requirements-api.txt'
       - 'ops/azure/scripts/build-image.sh'
@@ -49,7 +50,7 @@ jobs:
           PYTHONPATH=apps/research-explorer:src uv run pytest apps/research-explorer/backend/tests/test_unit.py apps/research-explorer/backend/tests/test_production.py
           uv run research-network validate --input tests/fixtures/synthetic_graph.json
           bash -n ops/azure/scripts/*.sh
-          uv export --locked --no-dev --no-emit-project --prune beautifulsoup4 --prune httpx --prune pyarrow --no-annotate --no-header --output-file /tmp/requirements-api.txt
+          uv export --locked --no-dev --no-emit-project --extra api --extra nlp --prune beautifulsoup4 --no-annotate --no-header --output-file /tmp/requirements-api.txt
           diff -u ops/azure/requirements-api.txt /tmp/requirements-api.txt
       - name: Build and start production amd64 image
         env:

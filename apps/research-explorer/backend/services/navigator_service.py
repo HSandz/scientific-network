@@ -406,6 +406,7 @@ class NavigatorService:
                         enable_thinking=False,
                         timeout=6.0,
                         cache_dir=None,
+                        extra_body={"reasoning": {"effort": "none"}} if spec["provider"] == "openrouter" else {},
                     )
                     with LLMClient(probe_cfg) as probe:
                         probe.complete(
@@ -477,6 +478,7 @@ class NavigatorService:
                 max_tokens=spec["max_tokens"],
                 enable_thinking=spec["enable_thinking"],
                 timeout=spec["timeout"],
+                extra_body={"reasoning": {"effort": "none"}} if spec["provider"] == "openrouter" else {},
             )
             self._llm_client = LLMClient(cfg)
         return self._llm_client
@@ -1678,6 +1680,13 @@ class NavigatorService:
                 "temperature": self._llm_runtime_spec()["temperature"],
                 "enable_thinking": self._llm_runtime_spec()["enable_thinking"],
                 "embeddings": "sentence-transformers/all-MiniLM-L6-v2",
+                "production_exception": (
+                    "Production uses Qwen3.5-9B (9.65B total parameters) through OpenRouter by user exception (D043); "
+                    "it exceeds the course 9B limit. Qwen3.5-4B remains the selected course model. "
+                    "Frozen benchmark scores and recorded demos are not evaluations of this hosted runtime."
+                    if self._llm_runtime_spec()["model"] == "qwen/qwen3.5-9b"
+                    and self._llm_runtime_spec()["provider"] == "openrouter" else None
+                ),
             },
             "ai_assessment_disclosure": (
                 "All quality estimates (Wilson 95% confidence intervals), citation validity, global pairwise wins, "

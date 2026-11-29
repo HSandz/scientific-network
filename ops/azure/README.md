@@ -85,7 +85,7 @@ Size: 409,200,612 bytes. SHA-256:
    dependencies. Regenerate with:
 
    ```bash
-   uv export --locked --no-dev --no-emit-project --prune beautifulsoup4 --prune httpx --prune pyarrow --no-annotate --no-header --output-file ops/azure/requirements-api.txt
+   uv export --locked --no-dev --no-emit-project --extra api --extra nlp --prune beautifulsoup4 --no-annotate --no-header --output-file ops/azure/requirements-api.txt
    ```
 
    Build context includes only backend source and requirements. It excludes secrets,

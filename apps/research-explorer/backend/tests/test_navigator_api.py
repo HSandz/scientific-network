@@ -473,3 +473,17 @@ def test_node_cluster_agrees_with_the_communities_tab(nav_client: TestClient) ->
         page = nav_client.get(f"/api/communities/{cluster['community_id']}/members", params={"limit": 200, "offset": offset}).json()
         listed.update(m["id"] for m in page["members"])
     assert org in listed
+
+
+def test_openrouter_production_model_is_disclosed_without_relabelling_frozen_eval(nav_client: TestClient):
+    service = nav_client.app.state.navigator_service
+    service.settings = replace(
+        service.settings, llm_base_url="https://openrouter.ai/api/v1",
+        llm_model="qwen/qwen3.5-9b", llm_provider="openrouter",
+        llm_api_key_env="OPENROUTER_API_KEY",
+    )
+    about = nav_client.get("/api/about-data").json()
+    assert about["runtime_model"]["model_id"] == "qwen/qwen3.5-9b"
+    assert "exceeds the course 9B limit" in about["runtime_model"]["production_exception"]
+    assert "not evaluations of this hosted runtime" in about["runtime_model"]["production_exception"]
+    assert service._get_llm().config.extra_body == {"reasoning": {"effort": "none"}}

@@ -1577,3 +1577,11 @@ Recorded in [WORK-2026-11-26-002](work-log/2026-11-26-002-final-non-report-fixes
   - Project-authored data (enrichment entities/relations, analysis outputs, QA benchmark questions/references, evaluation results, and project-authored descriptions) is licensed under CC BY 4.0 ([`LICENSE-DATA.md`](../LICENSE-DATA.md)). Third-party data retains its own terms: OpenAlex (CC0 1.0), ROR (CC0 1.0), Wikidata (CC0 1.0), English Wikipedia lead excerpts (CC BY-SA 4.0 with per-record URL, revision ID and attribution), and AI-generated text explicitly labelled `"AI-generated from graph data"`.
 - **Publish: push `main`, then create the data release as a draft.** Push `main` to `origin` after all verification checks pass, rebuild the data release bundle with the CC BY 4.0 / MIT licences, and create the GitHub release `data-v1` as a **draft** (`--draft`, not published).
 
+
+## D043 — Production Navigator model exception and deployment (2026-11-29)
+
+- User authorized deployment to the existing Azure VM and Cloudflare Pages project.
+- OpenRouter's live model catalog has no `qwen/qwen3.5-4b` endpoint. The user explicitly chose `qwen/qwen3.5-9b` through `OPENROUTER_API_KEY` as a **production-only exception**. Its 9.65B total parameters exceed the course ≤9B limit; this deployment does not satisfy that K1 constraint.
+- Qwen3.5-4B remains the selected course model; frozen evaluations, scores and cached demo provenance stay unchanged. The production model is identified separately through runtime metadata and deployment documentation. No new benchmark result is claimed.
+- Use a new restored enriched database volume and immutable Navigator artifacts; retain the existing v4 production volume, image, artifacts and protected configuration for rollback. No v4 graph/audit/report files are edited.
+- Related work: [WORK-2026-11-29-001](work-log/2026-11-29-001-production-deployment.md).

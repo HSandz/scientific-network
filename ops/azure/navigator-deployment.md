@@ -1,7 +1,7 @@
 # Research Trend Navigator — Azure VM & Hosted SLM Deployment Preparation (D042 / M4)
 
 > [!IMPORTANT]
-> **Status: Prepared locally ONLY — NOT deployed, signed up, paid, or published.** Do not execute deployment steps until the user selects a hosted SLM provider/budget (or `$0` cached-demo mode) and explicitly authorizes production changes.
+> **2026-11-29: production deployment authorized and in progress (D043).** User selected OpenRouter via `OPENROUTER_API_KEY`, then explicitly approved `qwen/qwen3.5-9b` as a production-only exception because Qwen3.5-4B is unavailable in the live catalog. Its 9.65B total parameters exceed the course limit; Qwen3.5-4B remains the selected course model, and existing benchmark scores are unchanged. See [WORK-2026-11-29-001](../../docs/work-log/2026-11-29-001-production-deployment.md) for the actual outcome.
 
 ## 1. Architecture on the Existing Azure VM + Cloudflare Pages
 
@@ -19,7 +19,7 @@ Preserves the single-VM budget architecture (existing Ubuntu 24.04.5 LTS VM: 2 v
 4. **Hosted OpenAI-Compatible SLM (≤9B) + Graceful Cached-Demo Fallback**:
    `apps/research-explorer/backend/config.py` reads optional env vars so switching LLM providers needs zero code changes:
    - `EXPLORER_LLM_BASE_URL` (e.g., `https://openrouter.ai/api/v1`)
-   - `EXPLORER_LLM_MODEL` (e.g., `qwen/qwen3.5-4b` or provider-specific ID)
+   - `EXPLORER_LLM_MODEL` (`qwen/qwen3.5-9b` for D043 production only)
    - `EXPLORER_LLM_PROVIDER` (e.g., `openrouter`)
    - `EXPLORER_LLM_API_KEY_ENV` (name of env var holding the API key, e.g. `OPENROUTER_API_KEY` — stored only in VM `.env` `chmod 0600`, never echoed in API responses)
    - **Fallback behavior**: If the hosted LLM endpoint is unconfigured, unreachable, or fails with `LLMError`, `/api/ask` (both JSON and SSE) automatically serves the cached scripted demos (`fallback_reason="llm_unavailable_served_cached_demo"`) and returns a structured HTTP 200 `status="llm_unavailable"` notice for custom uncached questions.
@@ -34,16 +34,12 @@ For an interactive course demo / marking traffic (~500–2,000 Ask queries; ~2,5
 | **Option B: Serverless OpenAI-compatible small Qwen endpoint** (e.g., OpenRouter / DeepInfra / Together / Fireworks serverless API when ≤9B Qwen3/3.5 tier is hosted) | `EXPLORER_LLM_BASE_URL` + `EXPLORER_LLM_API_KEY_ENV` | ~\$0.05–\$0.20 / 1M tokens (verify exact model availability & rates) | ~**\$0.10 – \$2.00 total** | Pay-per-token, zero idle GPU cost; requires confirming exact ≤9B Qwen3.5-4B model availability at chosen provider |
 | **Option C: Hugging Face Inference Endpoints (dedicated T4 / L4 GPU)** | Dedicated OpenAI-compatible vLLM/llama.cpp container for `Qwen/Qwen3.5-4B` | ~\$0.50–\$0.80 / hr while running | ~\$5–\$20 if scaled to zero when idle; \$360+/mo if left 24/7 | Exact pinned GGUF/HF checkpoint match, higher idle cost unless paused outside demo |
 
-## 3. Deployment Checklist (Do Not Execute Without User Approval)
+## 3. Deployment Checklist (authorized 29 November)
 
 1. Export immutable v4+Navigator artifact directories with `prepare-artifacts.py` and `prepare-navigator-artifacts.py` and verify `manifest.json` hashes + absence of `chunks.json`.
 2. Build production API image (`ops/azure/scripts/build-image.sh <tag>`) including `src/scientific_network/rag/` dependencies (and `sentence-transformers` CPU weights or precomputed query embedder check) and transfer to VM via `docker save | gzip -1 | ssh azure_scientific-network 'sudo -n docker load'`.
 3. Create Neo4j 5.26.12 dump of `enriched-cb371912e308` (`neo4j-admin database dump`) and restore into an unused production volume on VM, keeping the frozen v4 `neo4j-five-year` backup intact outside VM.
 4. Set VM `/opt/scientific-network/ops/azure/.env` (`chmod 0600`) with new production Neo4j password + `EXPLORER_LLM_*` vars + `EXPLORER_NAVIGATOR_ARTIFACT_DIR`.
-> **Open packaging gap (2026-11-27):** the artifact bundle does not yet include the organization
-> index (`data/processed/navigator-affiliations-v1/index.json.gz`, built by
-> `apps/research-explorer/backend/scripts/build_affiliation_index.py`). Add it, and set
-> `affiliation_index_path` for the container, before deploying; otherwise organization pages list no
-> papers. The frontend now uses real paths, so the host must serve `index.html` for unknown paths.
+> **Packaging correction (2026-11-29):** the exporter now requires and hashes the organization index, and Compose sets `EXPLORER_AFFILIATION_INDEX_PATH`. The API image includes the Python package and locked CPU NLP/igraph dependencies. The existing cached MiniLM encoder is mounted read-only with offline loading; no model download occurs at startup. Cloudflare Pages must preserve SPA fallback for real paths.
 
 5. Run read-only API health + Navigator smoke checks (`/api/trends`, `/api/groups`, `/api/communities`, `/api/network-science`, `/api/about-data`, `/api/ask/demos`), then build & deploy frontend to Cloudflare Pages.

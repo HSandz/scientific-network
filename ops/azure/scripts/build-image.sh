@@ -10,9 +10,10 @@ contract=$(python3 ops/azure/scripts/runtime-contract.py)
 staging=$(mktemp -d)
 trap 'rm -rf "$staging"' EXIT
 mkdir -p "$staging/ops/azure" "$staging/apps/research-explorer/backend"
-mkdir -p "$staging/docker-config"
+mkdir -p "$staging/docker-config" "$staging/src/scientific_network"
 cp ops/azure/Dockerfile.api ops/azure/requirements-api.txt "$staging/ops/azure/"
 rsync -a --exclude=__pycache__ --exclude=tests apps/research-explorer/backend/ "$staging/apps/research-explorer/backend/"
+rsync -a --exclude=__pycache__ src/scientific_network/ "$staging/src/scientific_network/"
 # Public images need no registry credentials. Isolate config to avoid forwarding
 # credentials or invoking a desktop credential helper from WSL.
 DOCKER_CONFIG="$staging/docker-config" docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$revision" --label "org.scientific-network.runtime-contract=$contract" -f "$staging/ops/azure/Dockerfile.api" -t "scientific-network-api:$1" "$staging"

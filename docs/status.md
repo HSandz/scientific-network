@@ -1,6 +1,6 @@
 # Current status
 
-**Updated:** 2026-11-29 ([WORK-2026-11-28-004](work-log/2026-11-28-004-chat-first-fixups.md))
+**Updated:** 2026-11-29 ([WORK-2026-11-29-001](work-log/2026-11-29-001-production-deployment.md); deployment in progress)
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -11,7 +11,7 @@
 - [x] **Local close-out & licences:** fallbacks, warm-up, re-cached demos, MIT + CC BY 4.0.
 - [x] **Graph-first Explorer + Navigator merge:** single unified app (`/` enriched graph default + `?graph=v4|enriched` switch, persistent Ask drawer with canvas walk highlight, 1,680 px analysis tabs, Trends+Pulse, declarative copy). Checks on 2026-11-27: `pytest` 796 passed / 1 skipped, backend 30/30 + 9/9 integration, Navigator Playwright 8/8 (`7690` + live LLM), v4 + contracts 54/54 (`7689`, 17 baselines regenerated), build passed.
 - [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md), [mock-ups](design/chat-first/README.md)): built and the 28 Nov review items fixed; acceptance run on 29 Nov, **not all checks passed** (open item 0). Passed: v4 counts, dashboard load, live one-second check, `/` and Esc, pytest 796/1 skipped, backend 71/9 skipped (`7690`) and 53/27 skipped (`7689`), Navigator browser 86/86, v4 browser 50/50 (12 baselines regenerated), contracts 29/29, build. No real phone, Safari or screen reader tried.
-- [ ] **GitHub data release & deployment:** [`data-v1` draft](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) publish pending; hosted Navigator awaits approval.
+- [ ] **GitHub data release & deployment:** [`data-v1` draft](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) publish pending; hosted Navigator authorized 29 Nov and deployment in progress (D043).
 - [ ] **Final deliverables (M5–M6):** arXiv report, slides, demo fallback video, Q&A sheet.
 
 ## Open items and next step
@@ -25,7 +25,7 @@
 1. **Ask answer error, needs a dated decision:** for "How is Megvii connected to Zhejiang University through shared papers?" the live answer swapped organization IDs (gave Megvii's to Zhejiang, Peking's to Megvii) and called a two-step path "a single shared paper", yet showed "Every number is checked" (the check covers numbers only). Output quoted in the work log; generator and cached answers unchanged.
 2. **Decide on the four untracked `docs/prompts/` files:** until committed, the brief link above is broken on GitHub.
 3. **Decide on organization attribution:** Ask's tools and the benchmark reference queries count papers through `AFFILIATED_WITH`→`AUTHORED`, not the per-paper triples. Frozen scores unchanged; disclosed in the app and README.
-4. **Hosted SLM & deployment:** approve hosting ([plan](../ops/azure/navigator-deployment.md)); include the organization index in the artifact bundle and keep the fallback for real paths.
+4. **Hosted SLM & deployment:** authorized OpenRouter `qwen/qwen3.5-9b` production-only exception (D043; exceeds course limit); Qwen3.5-4B and frozen scores remain the course evidence. Packaging gaps fixed; Azure fingerprint verification and rollout in progress ([plan](../ops/azure/navigator-deployment.md)).
 5. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A; publish `data-v1` after team review.
 
 ## Local run notes

@@ -70,9 +70,28 @@ services:
       EXPLORER_QUALITY_CONFIG_PATH: /artifacts/quality.yaml
       EXPLORER_TOPIC_EVAL_PATH: /artifacts/topic-eval.json
       EXPLORER_TOPIC_REUSE_PATH: /artifacts/topic-reuse.json
+      EXPLORER_ANALYSIS_V2_DIR: /navigator/analysis-v2
+      EXPLORER_RAG_REPORTS_DIR: /navigator/rag-v1
+      EXPLORER_RAG_VECTORS_SQLITE: /navigator/vectors.sqlite
+      EXPLORER_RAG_CONFIG_PATH: /navigator/config/rag-v1.yaml
+      EXPLORER_AFFILIATION_INDEX_PATH: /navigator/navigator-affiliations-v1/index.json.gz
+      EXPLORER_ENRICHMENT_SUMMARY_PATH: /navigator/enrichment-v3/graph-summary.json
+      EXPLORER_ENRICHMENT_QUALITY_PATH: /navigator/enrichment-v3/quality.json
+      EXPLORER_COOCCURRENCE_PATH: /navigator/enrichment-v1/cooccurrence.json
+      EXPLORER_QA_EVAL_RESULTS_PATH: /navigator/qa-eval-v1/results.json
+      EXPLORER_LLM_BASE_URL: ${EXPLORER_LLM_BASE_URL:-}
+      EXPLORER_LLM_MODEL: ${EXPLORER_LLM_MODEL:-}
+      EXPLORER_LLM_PROVIDER: ${EXPLORER_LLM_PROVIDER:-}
+      EXPLORER_LLM_API_KEY_ENV: OPENROUTER_API_KEY
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      HF_HOME: /models
     command: ['uvicorn', 'backend.main:app', '--host', '0.0.0.0', '--port', '8000', '--workers', '1', '--limit-concurrency', '12', '--timeout-keep-alive', '5', '--timeout-graceful-shutdown', '25', '--no-proxy-headers']
     volumes:
       - ${ARTIFACT_DIR:?Set immutable artifact directory}:/artifacts:ro
+      - ${EXPLORER_NAVIGATOR_ARTIFACT_DIR:-${ARTIFACT_DIR}}:/navigator:ro
+      - ${EXPLORER_EMBEDDING_MODEL_DIR:-${ARTIFACT_DIR}}:/models:ro
     networks: [database, ingress]
     depends_on:
       neo4j:

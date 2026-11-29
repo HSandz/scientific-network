@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-29-001 — Repository review and production deployment](2026-11-29-001-production-deployment.md): in progress; deployment authorized, packaging corrected and OpenRouter 9B production-only exception recorded in D043.
+
 - [WORK-2026-11-28-004 — Chat-first redesign: review fixes and acceptance pass](2026-11-28-004-chat-first-fixups.md): all seven review items fixed; acceptance run, with failures in clipping, contrast, phone focus, two load times and the recorded-demo one-second check; Navigator 86/86, v4 50/50 after 12 baselines.
 - [WORK-2026-11-28-003 — Ask starter questions](2026-11-28-003-ask-starter-questions.md): four starters chosen by what their recorded answer draws; Phase 8 walk-edge test corrected to check demo-07; conversation 16/16, Navigator 9/9, contracts 19/19.
 - [WORK-2026-11-28-002 — Chat-first redesign, Phase 8: tests and baselines](2026-11-28-002-chat-first-phase-8.md): added walk-edge, v4 version-control and release-toolbar tests, moved v4 suites to current routes, fixed a phone toolbar layout fault and regenerated all 17 v4 baselines; v4 50/50 and enriched 65/65 browser tests pass.

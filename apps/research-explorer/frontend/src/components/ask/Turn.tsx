@@ -9,7 +9,7 @@ import { INTERRUPTED, STOPPED, type TurnView } from "./askRun";
 
 type Marks = { blocks: number[]; nonce: number } | null;
 
-const MODEL_LINE = "Written by a 4-billion-parameter language model from the graph";
+const MODEL_LINE = "Written by a language model from the graph";
 
 /** Short wording for a failed turn. Raw server detail goes to the console only. */
 export function failureText(error: string | null): string {

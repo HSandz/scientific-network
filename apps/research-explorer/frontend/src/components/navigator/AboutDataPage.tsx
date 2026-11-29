@@ -151,7 +151,8 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
           <dd className="hash">{v.rag}</dd>
           <dt>Language model</dt>
           <dd>
-            {run.model_id}, run locally at temperature {run.temperature}
+            {run.model_id}, via {run.provider} at temperature {run.temperature}
+            {run.production_exception && <p className="note">{run.production_exception}</p>}
           </dd>
           <dt>Embedding model</dt>
           <dd>{run.embeddings}</dd>

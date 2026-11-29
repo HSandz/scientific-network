@@ -20,7 +20,7 @@ for path in ('ready','health','graph/summary','analytics/overview'):
         d=json.load(r)
     if path=='health':
         assert d['database_verified'] and all(d['artifacts'].values()), d
-        assert (d['total_nodes'],d['total_edges']) == (47875,225731)
+        assert (d['total_nodes'],d['total_edges']) in {(47875,225731),(50144,242048)}
     if path=='analytics/overview' and 'explorer_derived' in m['sources']:
         assert d.get('explorer_derived'), 'Configured Explorer analytics unavailable'
         assert d['explorer_derived']['graph_sha256']==m['sources']['graph']['sha256']
@@ -28,6 +28,13 @@ for path in ('ready','health','graph/summary','analytics/overview'):
         for name in ('researcher_collaboration','organization_collaboration'):
             assert d['robustness']['strict_projections'][name]['edge_count'] is not None
     print(path, 'passed')
+nav=Path('/navigator')
+if (nav/'manifest.json').exists():
+    nm=json.loads((nav/'manifest.json').read_bytes())
+    assert nm['graph_version']=='enriched-cb371912e308'
+    for row in nm['files']:
+        assert hashlib.sha256((nav/row['dest']).read_bytes()).hexdigest()==row['sha256'], row['dest']
+    assert (nav/'navigator-affiliations-v1/index.json.gz').is_file()
 print('All artifact hashes passed')
 PY
 

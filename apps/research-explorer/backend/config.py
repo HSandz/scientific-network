@@ -209,6 +209,12 @@ def load_settings() -> Settings:
                 str(REPO_ROOT / "reports" / "release-v4" / "historical-topic-reuse-v2.json"),
             )
         ),
+        affiliation_index_path=Path(
+            os.environ.get(
+                "EXPLORER_AFFILIATION_INDEX_PATH",
+                str(REPO_ROOT / "data/processed/navigator-affiliations-v1/index.json.gz"),
+            )
+        ),
         analysis_v2_dir=Path(
             os.environ.get(
                 "EXPLORER_ANALYSIS_V2_DIR",

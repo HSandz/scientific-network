@@ -44,8 +44,10 @@ def check(path, *, payload=None, expected=200, validate=None):
 
 check('/live')
 check('/ready')
-health=check('/health', validate=lambda d:d['database_verified'] and all(d['artifacts'].values()) and d['total_nodes']==47875 and d['total_edges']==225731)
-check('/graph/summary', validate=lambda d:d['graph_version']=='release-d3c788c3114a')
+health=check('/health', validate=lambda d:d['database_verified'] and all(d['artifacts'].values()) and (d['total_nodes'], d['total_edges']) in {(47875,225731),(50144,242048)})
+check('/graph/summary?graph=v4', validate=lambda d:d['graph_version']=='release-d3c788c3114a' and d['total_nodes']==47875 and d['total_edges']==225731)
+if health['total_nodes']==50144:
+    check('/graph/summary?graph=enriched', validate=lambda d:d['graph_version']=='enriched-cb371912e308' and d['total_nodes']==50144 and d['total_edges']==242048)
 check('/graph/schema')
 check('/views')
 for mode in ('researchers','organizations','citations','heterogeneous'):
