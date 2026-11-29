@@ -57,3 +57,5 @@ Resolve the known Ask attribution/reasoning and accessibility acceptance items i
 ## Corrections
 
 2026-11-29T18:54+07:00: added the already verified source dump SHA-256 to the public receipt; deployment results and graph fingerprints unchanged.
+
+2026-11-29T18:58+07:00: corrected the Azure operations overview's historical “prepared, not deployed” wording and runtime summary to match the verified Navigator deployment.

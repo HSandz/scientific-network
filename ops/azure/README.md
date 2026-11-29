@@ -1,11 +1,12 @@
 # Azure production operations
 
-> **Final-exam Navigator (M4 prep):** For the Research Trend Navigator deployment plan, artifact export (`scripts/prepare-navigator-artifacts.py`), hosted OpenAI-compatible SLM config, and provider cost estimates (prepared locally, not deployed), see [navigator-deployment.md](navigator-deployment.md).
+> **Final-exam Navigator (deployed 29 November 2026):** The existing Azure VM and Cloudflare Pages project serve the enriched Navigator. Runtime packaging, the OpenRouter production-only model exception (D043), verification and rollback are in [navigator-deployment.md](navigator-deployment.md) and the [production receipt](../../docs/reference/navigator-production-deployment-2026-11-29.json).
 
 Cloudflare Pages serves the existing React frontend. Caddy on the existing Azure
 VM terminates public HTTPS and forwards `/api/*` to one FastAPI worker. FastAPI
 queries Neo4j Community 5.26.12 over an internal Docker network and reads immutable
-runtime artifacts. No pipeline, model, registry, paid resource or Aura/Render
+runtime artifacts. Navigator uses a read-only CPU embedding model and the approved
+OpenRouter endpoint; no additional VM, GPU server, registry, pipeline, or Aura/Render
 runtime is required. Neither former service is deleted.
 
 Public frontend: <https://scientific-network-explorer.pages.dev>.
