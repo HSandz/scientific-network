@@ -194,6 +194,9 @@ def _shape_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+DEMO_CACHE_NAME = "demo-cache-v2.json"
+
+
 def _make_embed_fn(model_name: str):
     from sentence_transformers import SentenceTransformer
     model = SentenceTransformer(model_name, device="cpu")
@@ -217,7 +220,10 @@ def run_dev_eval_and_demos(
     """Run Phase 4 evaluation on kept development questions ONLY, then cache scripted demo traces.
 
     ``dev_out`` writes the development report to that path instead of ``rag-v1/dev-eval.json``;
-    with ``dev_only`` the scripted demos are not run and ``demo-cache.json`` is left unchanged.
+    with ``dev_only`` the scripted demos are not run and no demo file is written.
+
+    Demos are recorded to ``demo-cache-v2.json`` (D046). ``demo-cache.json`` holds the answers
+    recorded before organization papers were counted from per-paper affiliations; it is kept.
     """
     assert_demos_disjoint_from_test()
     cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -394,7 +400,7 @@ def run_dev_eval_and_demos(
             "local_answer_prompt_version": local_answer_prompt_version,
             "demos": demos_out,
         }
-        (out_dir / "demo-cache.json").write_text(json.dumps(demo_payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        (out_dir / DEMO_CACHE_NAME).write_text(json.dumps(demo_payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         return {"dev_eval": by_hop, "demos_cached": len(demos_out), "demos_only": demos_only}
     finally:
         backend.close()
@@ -408,14 +414,14 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, default=Path("configs/rag-v1.yaml"))
     parser.add_argument("--references", type=Path, default=Path("data/manifests/qa-benchmark-v1/references-v1.jsonl"))
     parser.add_argument("--no-llm-cache", action="store_true", help="Disable LLM response cache for uncached latency timing.")
-    parser.add_argument("--uncached-out", type=Path, default=None, help="Write uncached timing summary without overwriting demo-cache.json.")
-    parser.add_argument("--demos-only", action="store_true", help="Re-cache the scripted demos only; leave dev-eval.json unchanged.")
+    parser.add_argument("--uncached-out", type=Path, default=None, help="Write uncached timing summary without writing a demo file.")
+    parser.add_argument("--demos-only", action="store_true", help=f"Record the scripted demos only, to {DEMO_CACHE_NAME}; leave dev-eval.json unchanged.")
     parser.add_argument("--llm-base-url", default=None, help="Override the configured OpenAI-compatible base URL.")
     parser.add_argument("--llm-log-path", type=Path, default=None, help="Override the configured LLM call log path.")
     parser.add_argument("--answer-prompt", default=CURRENT_ANSWER_PROMPT, help="Answer prompt version for multi-hop answers.")
     parser.add_argument("--local-answer-prompt", default=CURRENT_LOCAL_ANSWER_PROMPT, help="Answer prompt version for local search answers.")
     parser.add_argument("--dev-out", type=Path, default=None, help="Write the development report here instead of rag-v1/dev-eval.json.")
-    parser.add_argument("--dev-only", action="store_true", help="Run the development questions only; leave demo-cache.json unchanged.")
+    parser.add_argument("--dev-only", action="store_true", help="Run the development questions only; record no demos.")
     args = parser.parse_args()
     print(
         json.dumps(

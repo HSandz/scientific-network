@@ -96,7 +96,7 @@ test("without replay pacing, the strip names its nodes within a second of the fi
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   await runDemo(page);
-  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 37 nodes", { timeout: 20_000 });
+  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 32 nodes", { timeout: 20_000 });
   const lag = await page.evaluate(() => {
     const w = window as unknown as { __step?: number; __shown?: number };
     return w.__step && w.__shown ? w.__shown - w.__step : null;
@@ -112,7 +112,7 @@ test("the preview strip grows with the walk while the answer runs, then opens th
   await expect(page.getByTestId("graph-strip-note")).toContainText("Step 1 of 2");
   await expect(page.getByTestId("faithfulness-badge")).toHaveCount(0);
   await expect(page.getByTestId("faithfulness-badge")).toBeVisible({ timeout: 40_000 });
-  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 37 nodes");
+  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 32 nodes");
   await expect(page.getByTestId("graph-strip-note")).toHaveText("Complete walk. Tap to open.");
   const done = await expectFullScreenConversation(page, "done");
   expect(done.gap, "the question box sits on the tab bar").toBeLessThanOrEqual(12);
@@ -122,8 +122,8 @@ test("the preview strip grows with the walk while the answer runs, then opens th
   await strip(page).tap();
   await expect(sheet(page)).toBeVisible();
   expect(await sheet(page).evaluate((el) => el.matches(":modal"))).toBe(true);
-  await expect(page.getByTestId("walk-node")).toHaveCount(37);
-  await expect(page.getByTestId("walk-status")).toContainText("Walk complete · 37 nodes");
+  await expect(page.getByTestId("walk-node")).toHaveCount(32);
+  await expect(page.getByTestId("walk-status")).toContainText("Walk complete · 32 nodes");
   const box = (await sheet(page).boundingBox())!;
   expect(box.width).toBe(390);
   expect(box.y + box.height).toBe(844);
@@ -217,7 +217,7 @@ test.describe("320px", () => {
     await expectFullScreenConversation(page, "320 done");
     await expectNothingClipped(page, "320 done");
     await strip(page).tap();
-    await expect(page.getByTestId("walk-node")).toHaveCount(37);
+    await expect(page.getByTestId("walk-node")).toHaveCount(32);
     // The graph keeps a usable height under the sheet's controls.
     expect((await page.getByTestId("walk-viewport").boundingBox())!.height).toBeGreaterThanOrEqual(200);
     for (const tab of ["graph", "table", "papers"]) {
@@ -248,5 +248,15 @@ test("320px and 390px: view names, filters and paper counts are not cut off", as
     const views = page.locator(".network-views a");
     await expect(views.first()).toBeVisible({ timeout: 20_000 });
     expect(await views.evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().right > window.innerWidth).length), `${width}: Network views`).toBe(0);
+  }
+});
+
+test("the scroll area ends above the tab bar, so a focused row is never behind it", async ({ page }) => {
+  for (const path of ["/", "/groups", "/about"]) {
+    await page.goto(path);
+    await expect(page.locator(".tabbar")).toBeVisible();
+    const bottom = (await page.locator(".main-content").boundingBox())!;
+    const bar = (await page.locator(".tabbar").boundingBox())!;
+    expect(bottom.y + bottom.height, path).toBeLessThanOrEqual(bar.y + 0.5);
   }
 });

@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-29-005 — Ask correctness, evidence graph and stabilization](2026-11-29-005-ask-stabilization.md): complete locally; per-paper attribution, whole-population counts, answers written from rows, evidence graphs, follow-ups and acceptance tests (D046); quick, browser, live and v4 tiers passed; production model untested with the new prompts; not pushed or deployed.
+
 - [WORK-2026-11-29-004 — Faster tiered tests, no rate-limit pauses](2026-11-29-004-tiered-tests.md): complete; four test tiers, four browser workers, test-only request limit; browser 94/94 and v4 50/50 twice each; not pushed.
 
 - [WORK-2026-11-29-002 — Ask conversation: graph refresh, off-topic replies, history, 50K limit](2026-11-29-002-chat-history-and-token-limit.md): partial; canvas bug fixed, model scope check, one-question history and 50K-token limit built (D044); pytest 811/1 skipped, Navigator 9/9; `explore-mode` 6/7, v4 and contracts not run; Stop undercounts tokens; not deployed.

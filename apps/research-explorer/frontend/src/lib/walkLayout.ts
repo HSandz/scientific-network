@@ -69,6 +69,22 @@ function columnsFor(model: GraphModel, free: number): Column[] {
       return make([[0.3, "right"]]);
     case "candidates":
       return used.map((c, i) => ({ at: used.length === 1 ? 0.25 : 0.08 + (i * 0.84) / used.length, side: "right", nodes: of(c) }));
+    case "evidence": {
+      // The columns present say which roles there are; the ranked entries get the most room.
+      const spec: Array<[number, LabelSide]> =
+        used.length >= 4
+          ? [[0.15, "left"], [0.24, "right"], [0.57, "right"], [0.8, "right"]]
+          : used.length === 3
+            ? used[0] === 0
+              ? [[0.17, "left"], [0.31, "right"], [0.66, "right"]]
+              : [[0.07, "right"], [0.45, "right"], [0.73, "right"]]
+            : used.length === 2
+              ? used[0] === 0
+                ? [[0.24, "left"], [0.44, "right"]]
+                : [[0.09, "right"], [0.52, "right"]]
+              : [[0.2, "right"]];
+      return make(spec);
+    }
     case "layered":
       return make(used.length === 2 ? [[0.24, "left"], [0.52, "right"]] : [[0.2, "left"], [0.36, "right"], [0.68, "right"]]);
     default:

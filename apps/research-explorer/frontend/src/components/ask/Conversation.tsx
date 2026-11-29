@@ -219,7 +219,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
           <div className="welcome">
             {docked ? <h2>Ask the research graph</h2> : <h1>Ask the AAAI and IJCAI research graph</h1>}
             <p>
-              13,617 main-track papers, 2021–2025. A small language model plans the steps, queries the graph, and its numbers are checked against the rows it retrieved.
+              13,617 main-track papers, 2021–2025. A small language model plans the steps. Counts, rankings and lists are written directly from the rows the graph returns.
             </p>
             {docked && <p data-testid="dock-hint">Type a question, or choose “Ask about this” on a row. “Show on canvas” under an answer opens its walk in Ask.</p>}
             {!docked && composer}

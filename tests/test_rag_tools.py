@@ -16,6 +16,11 @@ from scientific_network.rag.tools import InMemoryGraphBackend, Neo4jToolBackend,
 def _synthetic_graph() -> dict:
     return {
         "graph_version": "enriched-synth",
+        # Who listed which organization on which paper; organization publications come from these.
+        "affiliation_observations": [
+            {"researcher_id": "researcher:1", "paper_id": "paper:1", "organization_id": "organization:1"},
+            {"researcher_id": "researcher:2", "paper_id": "paper:2", "organization_id": "organization:2"},
+        ],
         "nodes": [
             {"id": "researcher:1", "label": "Researcher", "name": "Wei Zhang", "properties": {}},
             {"id": "researcher:2", "label": "Researcher", "name": "Wei Zhang", "properties": {}},

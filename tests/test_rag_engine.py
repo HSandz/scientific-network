@@ -75,7 +75,10 @@ def test_empty_step_stops_execution_without_guessing(tmp_path: Path):
     out = execute_plan(steps, ts)
     assert out["stopped_reason"] == "empty_step"
     assert out["stopped_at_step"] == 1
-    assert len(out["steps"]) == 1  # second step never executed
+    # The dependent step is reported as skipped and returns nothing; it was not run on a guess.
+    assert [s["status"] for s in out["steps"]] == ["empty", "skipped"]
+    assert out["steps"][1]["rows"] == []
+    assert out["subgraph_nodes"] == []
 
 
 def test_faithfulness_verifier_rejects_retry_and_fallback():
@@ -194,6 +197,10 @@ def test_compact_trace_for_prompt_preserves_final_step_within_budget():
 
 def test_worked_example_multihop_end_to_end(tmp_path: Path):
     graph = {
+        "affiliation_observations": [
+            {"researcher_id": "researcher:1", "paper_id": "paper:aaai:2024:1", "organization_id": "organization:pku"},
+            {"researcher_id": "researcher:1", "paper_id": "paper:aaai:2021:2", "organization_id": "organization:pku"},
+        ],
         "nodes": [
             {"id": "researcher:1", "label": "Researcher", "name": "Bo An", "properties": {}},
             {"id": "researcher:2", "label": "Researcher", "name": "Bo An", "properties": {}},
@@ -236,6 +243,9 @@ def test_multikind_subject_linking_and_empty_step_retry(tmp_path: Path):
     # Both a Method and a Task share the name "clustering", plus a Dataset; Task has more papers,
     # while Method has an organization-linked paper and Task has none (forcing empty-step retry).
     graph = {
+        "affiliation_observations": [
+            {"researcher_id": "researcher:1", "paper_id": "paper:aaai:2024:1", "organization_id": "organization:pku"},
+        ],
         "nodes": [
             {"id": "organization:pku", "label": "Organization", "name": "Peking University", "properties": {}},
             {"id": "researcher:1", "label": "Researcher", "name": "Alice", "properties": {}},

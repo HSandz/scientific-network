@@ -309,8 +309,35 @@ export interface AskCitationsEvent {
   evidence_labelling?: string | null;
 }
 
+/** An entity an answer identified, with its place in the result. */
+export interface AskContextEntity {
+  id: string;
+  name: string;
+  type: string;
+  rank?: number;
+  value?: number;
+  /** Shown after a short ranking, not part of the answer. */
+  next?: boolean;
+}
+
+/** What a follow-up may refer to, built by the server from the result rows. */
+export interface AskContext {
+  entities: AskContextEntity[];
+  subjects: AskContextEntity[];
+  metric?: string | null;
+  filters?: { venue?: string; year_min?: number; year_max?: number };
+}
+
 export interface AskResult {
   question?: string;
+  status?: string;
+  context?: AskContext;
+  /** answered, partial, empty, unsupported, not_found, error, ambiguous or model_unavailable. */
+  outcome?: string;
+  /** "results": written from query rows; "model": checked model prose; "fallback": retrieved items. */
+  answer_source?: "results" | "model" | "fallback";
+  language?: string;
+  stopped_reason?: string | null;
   mode: string;
   answer: string;
   plan: Array<{ tool: string; args: Record<string, unknown>; purpose?: string }>;

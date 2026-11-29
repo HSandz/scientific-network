@@ -9,9 +9,10 @@ from typing import Any, Callable, Iterator
 
 import numpy as np
 
+from scientific_network.rag.answer_format import compose_from_results
 from scientific_network.rag.executor import iter_execute_plan
 from scientific_network.rag.llm import LLMClient, LLMError
-from scientific_network.rag.planner import build_plan, link_entities, parse_question, route_mode
+from scientific_network.rag.planner import link_entities, parse_question, plan_question, route_mode
 from scientific_network.rag.retrieval import global_search, local_search
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import RAGToolset
@@ -360,6 +361,17 @@ _LOCAL_ANSWER_SYS_V5 = (
     "- If the context has nothing relevant, say plainly that no matching records were found rather than guessing."
 )
 
+# rag-answer-v6 / rag-local-answer-v5 (2026-11-29, D046): the model writes only community and
+# GraphRAG prose (counts, rankings, lists and paths are formatted from the rows), in the
+# language of the question.
+_LANGUAGE_NAMES = {"en": "English", "vi": "Vietnamese"}
+_ANSWER_SYS_V6 = _ANSWER_SYS_V5 + (
+    "\n- Write the answer in the language named under 'Answer language'. Keep entity names and paper titles exactly as written in the trace."
+)
+_LOCAL_ANSWER_SYS_V6 = _LOCAL_ANSWER_SYS_V5 + (
+    "\n- Write the answer in the language named under 'Answer language'. Keep entity names and paper titles exactly as written in the context."
+)
+
 _ANSWER_SYSTEMS: dict[str, str] = {
     "rag-answer-v3": _ANSWER_SYS,
     "rag-local-answer-v2": _ANSWER_SYS,
@@ -367,10 +379,15 @@ _ANSWER_SYSTEMS: dict[str, str] = {
     "rag-local-answer-v3": _ANSWER_SYS_V4,
     "rag-answer-v5": _ANSWER_SYS_V5,
     "rag-local-answer-v4": _LOCAL_ANSWER_SYS_V5,
+    "rag-answer-v6": _ANSWER_SYS_V6,
+    "rag-local-answer-v5": _LOCAL_ANSWER_SYS_V6,
 }
-CURRENT_ANSWER_PROMPT = "rag-answer-v5"
-CURRENT_LOCAL_ANSWER_PROMPT = "rag-local-answer-v4"
-_STEP_REF_PROMPTS = frozenset({"rag-answer-v4", "rag-local-answer-v3", "rag-answer-v5", "rag-local-answer-v4"})
+CURRENT_ANSWER_PROMPT = "rag-answer-v6"
+CURRENT_LOCAL_ANSWER_PROMPT = "rag-local-answer-v5"
+_STEP_REF_PROMPTS = frozenset({
+    "rag-answer-v4", "rag-local-answer-v3", "rag-answer-v5", "rag-local-answer-v4",
+    "rag-answer-v6", "rag-local-answer-v5",
+})
 
 _STEP_REF_RE = re.compile(r"\[\s*steps?\s+(\d+)(?:\s*(?:,|and|&|-|–)\s*(\d+))*\s*\]", re.I)
 _STEP_NUM_RE = re.compile(r"\d+")
@@ -519,6 +536,53 @@ def label_answer_evidence(
     }
 
 
+# Entity IDs only. Community labels such as "N1:87" are how community reports name themselves.
+_INTERNAL_ID_RE = re.compile(r"\b(?:method|task|dataset|organization|researcher|topic):[QAIT]\d+\b")
+_ROW_NAME_KEYS = ("name", "entity_name", "neighbor_name", "label", "title")
+_LIST_LINE_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(.*)$")
+
+
+def check_internal_ids(answer: str, question: str) -> list[str]:
+    """A reader cannot tell one graph ID from another, so a swapped ID would look checked."""
+    found = {m for m in _INTERNAL_ID_RE.findall(answer) if m not in question}
+    return [f"internal identifier {m} written instead of a name" for m in sorted(found)]
+
+
+def check_row_correspondence(answer: str, steps: list[dict[str, Any]], question: str) -> list[str]:
+    """In a list line that names one result row, every number must belong to that row.
+
+    The number check alone passes a value copied from another row. Totals and thresholds stated
+    by a step are allowed on any line.
+    """
+    rows: dict[str, list[dict[str, Any]]] = {}
+    shared: list[Any] = [question]
+    for step in steps or []:
+        shared += [step.get("note"), step.get("total_count"), step.get("population_papers"), step.get("args")]
+        for row in step.get("rows") or []:
+            if not isinstance(row, dict):
+                continue
+            name = next((row[k] for k in _ROW_NAME_KEYS if isinstance(row.get(k), str) and len(row[k]) > 2), None)
+            if name:
+                rows.setdefault(_norm_text(name), []).append(row)
+    common = _extract_allowed_numbers(shared)
+    errors: list[str] = []
+    for line in answer.split("\n"):
+        item = _LIST_LINE_RE.match(line)
+        if not item:
+            continue
+        text = f" {_norm_text(item.group(1))} "
+        named = [n for n in rows if f" {n} " in text]
+        # A name contained in a longer matched name is not a second mention.
+        named = [n for n in named if not any(n != other and n in other for other in named)]
+        if len(named) != 1:
+            continue
+        own = _extract_allowed_numbers(rows[named[0]]) | common
+        for value in _extract_answer_numbers(_STEP_REF_RE.sub(" ", item.group(1))):
+            if not any(abs(value - a) <= max(0.01, 0.005 * abs(a)) for a in own):
+                errors.append(f"number {value:g} does not belong to the row it is written next to")
+    return errors
+
+
 _NOISY_ROW_KEYS = frozenset({
     "edge_id",
     "source_id",
@@ -646,6 +710,8 @@ def compose_grounded_answer(
     *,
     prompt_version: str = "rag-answer-v3",
     max_rows_in_prompt: int = 15,
+    language: str | None = None,
+    extra_checks: Callable[[str], list[str]] | None = None,
 ) -> dict[str, Any]:
     """Compose an answer from the trace with automatic faithfulness check + 1 retry."""
     prompt_trace = _compact_trace_for_prompt(trace_payload, max_rows=max_rows_in_prompt)
@@ -655,6 +721,8 @@ def compose_grounded_answer(
     for attempt in (0, 1):
         pv = prompt_version if attempt == 0 else f"{prompt_version}-retry"
         user_msg = f"Question: {question}\n\nTrace:\n{trace_json}"
+        if language:
+            user_msg = f"Answer language: {_LANGUAGE_NAMES.get(language, 'English')}\n{user_msg}"
         if attempt == 1:
             user_msg += (
                 f"\n\nYour previous answer failed faithfulness checks ({'; '.join(last_errs)}). "
@@ -670,6 +738,8 @@ def compose_grounded_answer(
         errs = verify_answer_faithfulness(ans, trace_payload, question)
         if prompt_version in _STEP_REF_PROMPTS:
             errs += check_step_references(ans, prompt_trace)
+        if extra_checks is not None:
+            errs += extra_checks(ans)
         if not errs:
             return {
                 "answer": ans,
@@ -726,6 +796,7 @@ def run_ask(
     vector_store: SQLiteVectorStore | None = None,
     embed_fn: Callable[[str], np.ndarray] | None = None,
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
+    known_entities: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run parse -> link -> route -> plan/retrieve -> execute -> grounded answer."""
     final_result: dict[str, Any] = {}
@@ -738,10 +809,150 @@ def run_ask(
         vector_store=vector_store,
         embed_fn=embed_fn,
         reports_path=reports_path,
+        known_entities=known_entities,
     ):
         if ev.get("event") == "done":
             final_result = ev["data"]
     return final_result
+
+
+_MESSAGES: dict[str, dict[str, str]] = {
+    "en": {
+        "ambiguous": "Several researchers match that name. Choose the one you mean.",
+        "not_found": "Nothing in the graph is named {names}. Check the spelling or use the full name. The graph covers AAAI and IJCAI papers from 2021 to 2025.",
+        "not_planned": "I could not turn this question into a query that answers it as asked, so I did not run a different one. "
+                       "Say what to count, rank, compare or connect, for example 'Which organizations have the most papers in 2024?' or 'How are two named organizations connected?'",
+        "no_summary": "I could not write a summary that passed the checks against the graph, so here is what was retrieved.",
+        "reports": "The closest community reports:",
+        "report_line": "{title} ({papers} papers)",
+        "matches": "The closest matches in the graph:",
+        "community": "Community {cid} has {size} members.",
+        "papers": "{count} related papers are listed with this answer.",
+    },
+    "vi": {
+        "ambiguous": "Có nhiều nhà nghiên cứu trùng tên này. Hãy chọn đúng người bạn muốn hỏi.",
+        "not_found": "Không có thực thể nào trong đồ thị mang tên {names}. Hãy kiểm tra chính tả hoặc dùng tên đầy đủ. Đồ thị gồm các bài AAAI và IJCAI từ 2021 đến 2025.",
+        "not_planned": "Tôi chưa chuyển được câu hỏi này thành một truy vấn trả lời đúng điều được hỏi, nên không chạy một truy vấn khác thay thế. "
+                       "Hãy nói rõ cần đếm, xếp hạng, so sánh hay liên kết điều gì, ví dụ 'Tổ chức nào có nhiều bài báo nhất năm 2024?'.",
+        "no_summary": "Tôi không viết được bản tóm tắt vượt qua bước kiểm tra với đồ thị, nên dưới đây là những gì đã truy xuất.",
+        "reports": "Các báo cáo cộng đồng gần nhất:",
+        "report_line": "{title} ({papers} bài báo)",
+        "matches": "Những kết quả khớp nhất trong đồ thị:",
+        "community": "Cộng đồng {cid} có {size} thành viên.",
+        "papers": "Có {count} bài báo liên quan được liệt kê kèm câu trả lời.",
+    },
+}
+
+
+def _message(language: str, key: str, **values: Any) -> str:
+    return _MESSAGES.get(language, _MESSAGES["en"])[key].format(**values)
+
+
+def _entity_names(toolset: RAGToolset, steps: list[dict[str, Any]], linked: list[dict[str, Any]]) -> dict[str, str]:
+    """Names for every ID the steps' arguments mention."""
+    names = {str(x["id"]): str(x.get("name") or x.get("text")) for x in linked if x.get("id")}
+    wanted: list[str] = []
+    for step in steps:
+        args = step.get("args") or {}
+        values: list[Any] = [args.get(k) for k in ("node_id", "source_id", "target_id", "scope")]
+        entity_ids = args.get("entity_ids")
+        values += [entity_ids] if isinstance(entity_ids, str) else list(entity_ids or [])
+        values += [v for k, v in (args.get("filters") or {}).items() if k.endswith("_id")]
+        for value in values:
+            for item in (value if isinstance(value, list) else [value])[:5]:
+                if isinstance(item, str) and ":" in item and item not in names and not item.startswith("paper:"):
+                    wanted.append(item)
+    if wanted:
+        for node in toolset.backend.get_nodes_by_ids(list(dict.fromkeys(wanted))):
+            names[str(node["id"])] = str(node.get("name") or node["id"])
+    return names
+
+
+def _retrieved_fallback(language: str, steps: list[dict[str, Any]]) -> str:
+    """What was retrieved, in place of prose that failed its checks."""
+    lines = [_message(language, "no_summary")]
+    for step in steps:
+        if step.get("empty"):
+            continue
+        number = step.get("step")
+        if step.get("result_kind") == "report":
+            for row in (step.get("rows") or [])[:3]:
+                if row.get("title"):
+                    lines.append("- " + _message(language, "report_line", title=row["title"], papers=row.get("paper_count", "?")) + f" [step {number}]")
+        elif step.get("result_kind") == "community":
+            for row in (step.get("rows") or [])[:2]:
+                cid = row.get("title") or row.get("community_id") or row.get("id")
+                if cid and row.get("size") is not None:
+                    lines.append(_message(language, "community", cid=cid, size=row["size"]) + f" [step {number}]")
+    return "\n".join(lines)
+
+
+def _outcome_of(exec_res: dict[str, Any]) -> str:
+    reason = exec_res.get("stopped_reason")
+    return {
+        None: "answered", "partial": "partial", "empty_step": "empty",
+        "unsupported": "unsupported", "tool_error": "error",
+    }.get(reason, "partial")
+
+
+def _final_payload(
+    *, question: str, mode: str, parsed: dict[str, Any], linked: list[dict[str, Any]],
+    answer: str, plan: list[dict[str, Any]], steps: list[dict[str, Any]], outcome: str,
+    answer_source: str, checks: list[str], paper_ids: list[str], nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]], labels: dict[str, Any], stopped_reason: str | None = None,
+    stopped_at_step: int | None = None, ai_label: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "question": question,
+        "mode": mode,
+        "parsed": parsed,
+        "linked": linked,
+        "plan": plan,
+        "steps": steps,
+        "stopped_reason": stopped_reason,
+        "stopped_at_step": stopped_at_step,
+        "outcome": outcome,
+        "language": parsed.get("language") or "en",
+        "answer": answer,
+        # "results": formatted from query rows; "model": model prose that passed the checks;
+        # "fallback": what was retrieved, because the model's prose did not pass them.
+        "answer_source": answer_source,
+        "faithfulness_passed": not checks,
+        "faithfulness_errors": checks,
+        "subgraph_nodes": nodes,
+        "subgraph_edges": edges,
+        "paper_ids": paper_ids,
+        **_label_fields(labels),
+        "ai_generated_label": ai_label or (
+            "AI-generated from graph data" if answer_source == "model" else "Written from graph query results"
+        ),
+    }
+
+
+def _disambiguation_result(
+    question: str, parsed: dict[str, Any], linked: list[dict[str, Any]], disambiguation: list[dict[str, Any]],
+    steps: list[dict[str, Any]],
+) -> dict[str, Any]:
+    language = parsed.get("language") or "en"
+    return {
+        "status": "needs_disambiguation",
+        "outcome": "ambiguous",
+        "question": question,
+        "language": language,
+        "parsed": parsed,
+        "linked": linked,
+        "disambiguation": disambiguation,
+        "answer": _message(language, "ambiguous"),
+        "answer_source": "results",
+        "faithfulness_passed": True,
+        "faithfulness_errors": [],
+        "steps": steps,
+        "subgraph_nodes": [],
+        "subgraph_edges": [],
+        "paper_ids": [],
+        "ai_generated_label": "Written from graph query results",
+    }
 
 
 def stream_ask(
@@ -756,86 +967,81 @@ def stream_ask(
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
     answer_prompt_version: str = CURRENT_ANSWER_PROMPT,
     local_answer_prompt_version: str = CURRENT_LOCAL_ANSWER_PROMPT,
+    known_entities: list[dict[str, Any]] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Stream SSE-friendly stage events progressively as work happens.
 
     Sequence: ``stage(parsing)`` -> ``parsed`` (with linked entities) ->
     [``disambiguate`` + ``done`` if ambiguous] ->
     ``stage(planning)`` -> ``plan`` -> per-step ``step`` + ``subgraph`` ->
-    ``stage(synthesizing)`` -> ``token`` chunks -> ``citations`` -> ``done``.
+    ``stage(synthesizing)`` (only when the model writes) -> ``token`` chunks -> ``citations`` -> ``done``.
+
+    ``known_entities`` are entities earlier answers in the conversation already identified.
     """
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     parsed = parse_question(question, llm)
-    link_res = link_entities(parsed, toolset, resolved_overrides=resolved_overrides, question=question)
+    link_res = link_entities(
+        parsed, toolset, resolved_overrides=resolved_overrides, question=question, known_entities=known_entities
+    )
+    language = parsed.get("language") or "en"
+    linked = link_res["linked"]
     yield {
         "event": "parsed",
-        "data": {"parsed": parsed, "linked": link_res["linked"]},
+        "data": {"parsed": parsed, "linked": linked},
     }
 
     if link_res["needs_disambiguation"]:
-        res = {
-            "status": "needs_disambiguation",
-            "question": question,
-            "parsed": parsed,
-            "linked": link_res["linked"],
-            "disambiguation": link_res["disambiguation"],
-            "answer": "Multiple researchers match that name; please select the intended researcher.",
-            "faithfulness_passed": True,
-            "faithfulness_errors": [],
-            "steps": [],
-            "subgraph_nodes": [],
-            "subgraph_edges": [],
-            "paper_ids": [],
-            "ai_generated_label": "AI-generated from graph data",
-        }
+        res = _disambiguation_result(question, parsed, linked, link_res["disambiguation"], [])
         yield {"event": "disambiguate", "data": res}
         yield {"event": "done", "data": res}
         return
 
-    chosen_mode = route_mode(question, mode, parsed, link_res["linked"])
+    chosen_mode = route_mode(question, mode, parsed, linked)
 
     if chosen_mode == "global":
         yield {"event": "stage", "data": {"stage": "global_map_reduce", "mode": "global"}}
-        g_res = global_search(question, llm=llm, reports_path=reports_path, vector_store=vector_store, embed_fn=embed_fn)
+        g_res = global_search(
+            question, llm=llm, reports_path=reports_path, vector_store=vector_store, embed_fn=embed_fn, language=language
+        )
+        stats = g_res.get("map_stats") or {}
+        if stats.get("batches") and not stats.get("succeeded"):
+            raise LLMError("request failed: no part of the community summary could be generated")
         step = {
             "step": 1,
             "tool": "community_report",
             "purpose": "global map-reduce",
+            "status": "ok",
             "empty": False,
             "row_count": len(g_res["points"]),
             "rows": g_res["points"],
             "source_kind": "global_search",
+            "result_kind": "findings",
             "note": f"Synthesized over {len(g_res['reports_used'])} community reports.",
             "paper_ids": g_res["paper_ids"],
             "evidence_ids": [],
         }
-        labels = label_answer_evidence(g_res["answer"], [step])
-        errs = verify_answer_faithfulness(labels["answer"], g_res["points"], question)
+        errs = verify_answer_faithfulness(g_res["answer"], g_res["points"], question)
+        errs += check_internal_ids(g_res["answer"], question)
+        text, source = g_res["answer"], "model"
+        if errs or text.startswith("Global synthesis failed"):
+            reports = []
+            for cid in g_res.get("reports_used", [])[:5]:
+                found = toolset.community_report(cid)
+                if not found.empty:
+                    row = found.rows[0]
+                    reports.append("- " + _message(language, "report_line", title=row.get("title"), papers=row.get("paper_count", "?")) + " [step 1]")
+            text = "\n".join([_message(language, "no_summary"), _message(language, "reports"), *reports])
+            source = "fallback"
+        labels = label_answer_evidence(text, [step])
         yield {"event": "step", "data": step}
         yield {"event": "subgraph", "data": {"nodes": [], "edges": []}}
         yield from _emit_answer_tokens(labels["answer"])
         yield {"event": "citations", "data": _citations_event(g_res["paper_ids"], labels)}
-        yield {
-            "event": "done",
-            "data": {
-                "status": "ok",
-                "question": question,
-                "mode": "global",
-                "parsed": parsed,
-                "linked": link_res["linked"],
-                "plan": [],
-                "steps": [step],
-                "stopped_reason": None,
-                "answer": labels["answer"],
-                "faithfulness_passed": len(errs) == 0,
-                "faithfulness_errors": errs,
-                "subgraph_nodes": [],
-                "subgraph_edges": [],
-                "paper_ids": g_res["paper_ids"],
-                **_label_fields(labels),
-                "ai_generated_label": "AI-generated from graph data",
-            },
-        }
+        yield {"event": "done", "data": _final_payload(
+            question=question, mode="global", parsed=parsed, linked=linked, answer=labels["answer"], plan=[],
+            steps=[step], outcome="answered" if source == "model" else "partial", answer_source=source,
+            checks=errs if source == "model" else [], paper_ids=g_res["paper_ids"], nodes=[], edges=[], labels=labels,
+        )}
         return
 
     if chosen_mode == "local" and vector_store is not None and embed_fn is not None:
@@ -845,10 +1051,12 @@ def stream_ask(
             "step": 1,
             "tool": "local_search",
             "purpose": "entity-centric neighborhood + chunks",
+            "status": "ok",
             "empty": False,
             "row_count": len(l_res["paper_ids"]),
             "rows": [{"section": s} for s in l_res["sections_used"]],
             "source_kind": "local_search",
+            "result_kind": "context",
             "note": f"Packed {len(l_res['sections_used'])} context sections.",
             "paper_ids": l_res["paper_ids"],
             "evidence_ids": [],
@@ -856,97 +1064,106 @@ def stream_ask(
         yield {"event": "step", "data": step}
         yield {"event": "subgraph", "data": {"nodes": l_res["subgraph_nodes"], "edges": l_res["subgraph_edges"]}}
         yield {"event": "stage", "data": {"stage": "synthesizing", "mode": "local"}}
-        composed = compose_grounded_answer(question, l_res, llm, prompt_version=local_answer_prompt_version)
-        labels = label_answer_evidence(
-            composed["answer"], [step], extra_direct={1: chunk_paper_ids(l_res.get("context", ""))}
+        composed = compose_grounded_answer(
+            question, l_res, llm, prompt_version=local_answer_prompt_version, language=language,
+            extra_checks=lambda text: check_internal_ids(text, question),
         )
+        text, source = composed["answer"], "model"
+        if not composed["faithfulness_passed"]:
+            names = [n["name"] for n in l_res["subgraph_nodes"][:8] if n.get("name")]
+            lines = [_message(language, "no_summary")]
+            if names:
+                lines += [_message(language, "matches"), *[f"- {name}" for name in names]]
+            lines.append(_message(language, "papers", count=len(l_res["paper_ids"])))
+            text, source = "\n".join(lines), "fallback"
+        labels = label_answer_evidence(text, [step], extra_direct={1: chunk_paper_ids(l_res.get("context", ""))})
         yield from _emit_answer_tokens(labels["answer"])
         yield {"event": "citations", "data": _citations_event(l_res["paper_ids"], labels)}
-        yield {
-            "event": "done",
-            "data": {
-                "status": "ok",
-                "question": question,
-                "mode": "local",
-                "parsed": parsed,
-                "linked": link_res["linked"],
-                "plan": [],
-                "steps": [step],
-                "stopped_reason": None,
-                "answer": labels["answer"],
-                "faithfulness_passed": composed["faithfulness_passed"],
-                "faithfulness_errors": composed["faithfulness_errors"],
-                "subgraph_nodes": l_res["subgraph_nodes"],
-                "subgraph_edges": l_res["subgraph_edges"],
-                "paper_ids": l_res["paper_ids"],
-                **_label_fields(labels),
-                "ai_generated_label": "AI-generated from graph data",
-            },
-        }
+        yield {"event": "done", "data": _final_payload(
+            question=question, mode="local", parsed=parsed, linked=linked, answer=labels["answer"], plan=[],
+            steps=[step], outcome="answered" if source == "model" else "partial", answer_source=source,
+            checks=composed["faithfulness_errors"] if source == "model" else [], paper_ids=l_res["paper_ids"],
+            nodes=l_res["subgraph_nodes"], edges=l_res["subgraph_edges"], labels=labels,
+        )}
         return
 
     yield {"event": "stage", "data": {"stage": "planning", "mode": chosen_mode}}
-    plan = build_plan(question, parsed, link_res["linked"], llm)
-    yield {"event": "plan", "data": {"mode": chosen_mode, "plan": plan, "linked": link_res["linked"]}}
+    planned = plan_question(question, parsed, linked, llm)
+    plan = planned["steps"]
+    yield {"event": "plan", "data": {"mode": chosen_mode, "plan": plan, "linked": linked, "plan_source": planned["source"]}}
+
+    if not plan:
+        if planned.get("model_unavailable"):
+            raise LLMError("request failed: the model could not plan this question")
+        not_found = planned.get("not_found") or []
+        if not_found:
+            text = _message(language, "not_found", names=", ".join(f"'{n}'" for n in not_found))
+        else:
+            text = _message(language, "not_planned")
+        labels = label_answer_evidence(text, [])
+        yield from _emit_answer_tokens(text)
+        yield {"event": "citations", "data": _citations_event([], labels)}
+        yield {"event": "done", "data": _final_payload(
+            question=question, mode=chosen_mode, parsed=parsed, linked=linked, answer=text, plan=[], steps=[],
+            outcome="not_found" if not_found else "unsupported", answer_source="results", checks=[],
+            paper_ids=[], nodes=[], edges=[], labels=labels,
+        )}
+        return
 
     exec_res: dict[str, Any] = {
         "steps": [],
         "stopped_reason": None,
         "stopped_at_step": None,
+        "ambiguity": None,
         "subgraph_nodes": [],
         "subgraph_edges": [],
         "paper_ids": [],
         "evidence_ids": [],
     }
-    for inc in iter_execute_plan(plan, toolset, linked=link_res["linked"]):
+    for inc in iter_execute_plan(plan, toolset, linked=linked):
         exec_res = {k: v for k, v in inc.items() if k != "step"}
         yield {"event": "step", "data": inc["step"]}
         yield {"event": "subgraph", "data": {"nodes": inc["subgraph_nodes"], "edges": inc["subgraph_edges"]}}
+    steps = exec_res["steps"]
+    outcome = _outcome_of(exec_res)
 
-    if exec_res["stopped_reason"] == "empty_step":
-        step_no = exec_res["stopped_at_step"]
-        st = exec_res["steps"][-1]
-        answer_text = (
-            f"Stopped at step {step_no} (`{st['tool']}`): no matching records were found in the graph "
-            f"({st['note']})."
-        )
-        composed = {
-            "answer": answer_text,
-            "faithfulness_passed": True,
-            "faithfulness_errors": [],
-            "ai_generated_label": "AI-generated from graph data",
-        }
-    else:
+    ambiguity = exec_res.get("ambiguity")
+    nothing_else = not any(s.get("status") == "ok" and s.get("result_kind") != "entity" for s in steps)
+    if ambiguity and nothing_else:
+        res = _disambiguation_result(question, parsed, linked, [ambiguity], steps)
+        yield {"event": "disambiguate", "data": res}
+        yield {"event": "done", "data": res}
+        return
+
+    ai_label: str | None = None
+    text = compose_from_results(
+        steps, parsed, names=_entity_names(toolset, steps, linked), language=language
+    )
+    source, checks = "results", []
+    if text is None:
+        usable = [s for s in steps if s.get("status", "ok") == "ok" and not s.get("empty")]
         yield {"event": "stage", "data": {"stage": "synthesizing", "mode": chosen_mode}}
         composed = compose_grounded_answer(
             question,
-            {"steps": [{k: s[k] for k in ("step", "tool", "row_count", "rows", "note", "paper_ids")} for s in exec_res["steps"]]},
+            {"steps": [{k: s.get(k) for k in ("step", "tool", "row_count", "rows", "note", "paper_ids")} for s in usable]},
             llm,
             prompt_version=answer_prompt_version,
+            language=language,
+            extra_checks=lambda answer: check_internal_ids(answer, question)
+            + check_row_correspondence(answer, usable, question),
         )
+        if composed["faithfulness_passed"]:
+            text, source, ai_label = composed["answer"], "model", composed["ai_generated_label"]
+        else:
+            text, source = _retrieved_fallback(language, usable), "fallback"
 
-    labels = label_answer_evidence(composed["answer"], exec_res["steps"])
+    labels = label_answer_evidence(text, steps)
     yield from _emit_answer_tokens(labels["answer"])
     yield {"event": "citations", "data": _citations_event(exec_res["paper_ids"], labels)}
-    yield {
-        "event": "done",
-        "data": {
-            "status": "ok",
-            "question": question,
-            "mode": chosen_mode,
-            "parsed": parsed,
-            "linked": link_res["linked"],
-            "plan": plan,
-            "steps": exec_res["steps"],
-            "stopped_reason": exec_res["stopped_reason"],
-            "stopped_at_step": exec_res["stopped_at_step"],
-            "answer": labels["answer"],
-            "faithfulness_passed": composed["faithfulness_passed"],
-            "faithfulness_errors": composed["faithfulness_errors"],
-            "subgraph_nodes": exec_res["subgraph_nodes"],
-            "subgraph_edges": exec_res["subgraph_edges"],
-            "paper_ids": exec_res["paper_ids"],
-            **_label_fields(labels),
-            "ai_generated_label": composed["ai_generated_label"],
-        },
-    }
+    yield {"event": "done", "data": _final_payload(
+        question=question, mode=chosen_mode, parsed=parsed, linked=linked, answer=labels["answer"], plan=plan,
+        steps=steps, outcome=outcome, answer_source=source, checks=checks,
+        paper_ids=exec_res["paper_ids"], nodes=exec_res["subgraph_nodes"], edges=exec_res["subgraph_edges"],
+        labels=labels, stopped_reason=exec_res["stopped_reason"], stopped_at_step=exec_res["stopped_at_step"],
+        ai_label=ai_label,
+    )}

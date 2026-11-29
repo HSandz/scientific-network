@@ -236,9 +236,9 @@ def test_node360_explorer_enriched_and_ask_cache_and_sse(nav_client: TestClient)
     assert "event: final" in ask_sse.text
     assert '"result_papers"' in ask_sse.text and '"evidence_labelling"' in ask_sse.text
 
-    # Guardrails: /api/paths still enforces 4096 byte limit, /api/ask allows up to 8192
+    # Guardrails: /api/paths still enforces 4096 byte limit, /api/ask allows up to 16384
     assert nav_client.post("/api/paths", content=b"x" * 4097).status_code == 413
-    assert nav_client.post("/api/ask", content=b"x" * 8193).status_code == 413
+    assert nav_client.post("/api/ask", content=b"x" * 16385).status_code == 413
 
 
 def test_hosted_llm_env_config_and_graceful_fallback(tmp_path: Path, monkeypatch, nav_client: TestClient):
@@ -554,7 +554,7 @@ def test_follow_up_reaches_the_pipeline_as_a_complete_question(nav_client: TestC
     history = [{"question": "Which organizations published the most papers on federated learning in 2024?", "results": ["Zhejiang University"]}]
     events = _events(nav_client.post("/api/ask", json={"question": "what about 2023?", "history": history}).text)
     assert asked == [standalone]
-    assert llm.calls == ["ask-scope-v1", "ask-follow-up-v1", "rag-parse"]
+    assert llm.calls == ["ask-scope-v1", "ask-follow-up-v2", "rag-parse"]
     assert dict(events)["understood"]["read_as"] == standalone
     # Usage is reported as the calls happen, not only at the end.
     assert [d["question_tokens"] for n, d in events if n == "usage"] == [220, 330]
@@ -599,5 +599,15 @@ def test_recorded_answer_calls_no_model_and_uses_no_tokens(nav_client: TestClien
 
 def test_history_is_capped_by_the_api(nav_client: TestClient):
     turn = {"question": "q", "results": []}
-    for history in ([turn] * 2, [{"question": "q" * 301, "results": []}], [{"question": "q", "results": ["a"] * 4}], [{"question": "q", "results": ["a" * 81]}]):
+    entity = {"id": "organization:I19820366", "name": "Chinese Academy of Sciences", "type": "Organization"}
+    for history in (
+        [turn] * 4,
+        [{"question": "q" * 301, "results": []}],
+        [{"question": "q", "results": ["a"] * 11}],
+        [{"question": "q", "results": ["a" * 81]}],
+        [{"question": "q", "entities": [entity] * 11}],
+        [{"question": "q", "subjects": [entity] * 7}],
+        [{"question": "q", "entities": [{**entity, "id": "MATCH (n) DETACH DELETE n"}]}],
+        [{"question": "q", "entities": [{**entity, "name": "n" * 121}]}],
+    ):
         assert nav_client.post("/api/ask", json={"question": "Who is Bo An?", "history": history}).status_code == 422

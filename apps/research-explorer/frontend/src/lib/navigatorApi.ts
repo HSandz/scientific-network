@@ -70,10 +70,14 @@ export interface AskStreamHandlers {
   onError?: (err: string) => void;
 }
 
-/** The API takes at most 8 KiB. A very long question in a three-byte script goes without history. */
+/** The API takes at most 16 KiB, so the oldest history is left out first when there is too much. */
 function askBody(payload: { history?: HistoryTurn[] }): string {
-  const body = JSON.stringify({ ...payload, stream: true });
-  return payload.history?.length && new TextEncoder().encode(body).length > 8000 ? JSON.stringify({ ...payload, history: [], stream: true }) : body;
+  let history = payload.history || [];
+  for (;;) {
+    const body = JSON.stringify({ ...payload, history, stream: true });
+    if (!history.length || new TextEncoder().encode(body).length <= 16000) return body;
+    history = history.slice(1);
+  }
 }
 
 export const navigatorApi = {

@@ -1,0 +1,5426 @@
+{
+ "model": "qwen3.5-4b-q4_k_m",
+ "generated_at": "2026-11-29T22:19:26+0700",
+ "graph_version": "enriched-cb371912e308",
+ "answer_prompt_version": "rag-answer-v6",
+ "local_answer_prompt_version": "rag-local-answer-v5",
+ "demos": [
+  {
+   "demo_id": "demo-01-worked-example",
+   "title": "Tsinghua collaborators increasing LLM share after 2022 (§6.3 worked example)",
+   "question": "Which organizations collaborating with Tsinghua University increased their share of large-language-model papers after 2022?",
+   "requested_mode": "auto",
+   "first_event_s": 3.412,
+   "first_step_s": 8.706,
+   "first_token_s": 9.096,
+   "total_latency_s": 9.096,
+   "result": {
+    "status": "ok",
+    "question": "Which organizations collaborating with Tsinghua University increased their share of large-language-model papers after 2022?",
+    "mode": "multi_hop",
+    "parsed": {
+     "entities": [
+      {
+       "text": "Tsinghua University",
+       "entity_type": "Organization"
+      },
+      {
+       "text": "large-language-model",
+       "entity_type": "Topic"
+      }
+     ],
+     "year_min": 2023,
+     "year_max": null,
+     "after_year": 2022,
+     "venue": null,
+     "intent": "lookup",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "Tsinghua University",
+      "entity_type": "Organization",
+      "id": "organization:I99065089",
+      "name": "Tsinghua University",
+      "alternatives": [
+       {
+        "id": "organization:I4405261323",
+        "label": "Organization",
+        "name": "Research Institute of Tsinghua University in Shenzhen",
+        "key": null,
+        "surfaces": [],
+        "year": null,
+        "sector": "academia",
+        "country_code": "CN",
+        "openalex_id": "I4405261323",
+        "paper_count": 2,
+        "wikipedia_url": null,
+        "match_tier": 2
+       }
+      ]
+     },
+     {
+      "text": "large-language-model",
+      "entity_type": "Method",
+      "id": "method:Q3621696",
+      "name": "Large Language Models (LLMs)",
+      "paper_count": 136,
+      "selection_reason": "only_match",
+      "implied_kind": null,
+      "alternatives": [
+       {
+        "id": "method:a5bde710dad8d8bd",
+        "label": "Method",
+        "name": "Multimodal Large Language Models",
+        "paper_count": 8
+       },
+       {
+        "id": "method:99a1f1ba87a2bbf8",
+        "label": "Method",
+        "name": "pre-trained large language model",
+        "paper_count": 5
+       }
+      ],
+      "kind_choices": []
+     }
+    ],
+    "plan": [
+     {
+      "tool": "neighbors",
+      "args": {
+       "node_id": "organization:I99065089",
+       "predicates": [
+        "COLLABORATED_WITH"
+       ],
+       "filters": {
+        "target_labels": [
+         "Organization"
+        ]
+       },
+       "limit": 50
+      },
+      "purpose": ""
+     },
+     {
+      "tool": "aggregate",
+      "args": {
+       "entity_ids": "$step1.ids",
+       "by": "organization",
+       "metric": "share_growth",
+       "filters": {
+        "method_id": "method:Q3621696",
+        "after_year": 2022,
+        "only_increased": true
+       },
+       "limit": 10
+      },
+      "purpose": ""
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "neighbors",
+      "purpose": "",
+      "args": {
+       "node_id": "organization:I99065089",
+       "predicates": [
+        "COLLABORATED_WITH"
+       ],
+       "limit": 50,
+       "filters": {
+        "target_labels": [
+         "Organization"
+        ]
+       }
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 50,
+      "rows": [
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4405263052",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:2491e3cdceea95410d54e65691c77e04d5f457e140b06f4120634130d9241ad8",
+        "support_count": 49,
+        "fractional_weight": 14.95793650793651,
+        "evidence_ids": [
+         "evidence:derived:2491e3cdceea95410d54e65691c77e04d5f457e140b06f4120634130d9241ad8"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4405263052",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Tsinghua Shenzhen International Graduate School",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I2250653659",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:33693cc644f2b74b4ce9e16161cc3db52996db502ccce55b2ac5d15ed45901c8",
+        "support_count": 43,
+        "fractional_weight": 18.143650793650792,
+        "evidence_ids": [
+         "evidence:derived:33693cc644f2b74b4ce9e16161cc3db52996db502ccce55b2ac5d15ed45901c8"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I2250653659",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Tencent (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I19820366",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:f6257e7c6c9064fc29f6a58979b1c279c07348e7303fbf530d97b87056fc95bc",
+        "support_count": 41,
+        "fractional_weight": 6.790048840048838,
+        "evidence_ids": [
+         "evidence:derived:f6257e7c6c9064fc29f6a58979b1c279c07348e7303fbf530d97b87056fc95bc"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I19820366",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Chinese Academy of Sciences",
+        "neighbor_year": null,
+        "neighbor_sector": "government",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210136793",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:6159c77b6714b9131664121ae65214d8b405bcdcd1a8fb1d0cc4b9b5f5c0ffb6",
+        "support_count": 38,
+        "fractional_weight": 10.036507936507936,
+        "evidence_ids": [
+         "evidence:derived:6159c77b6714b9131664121ae65214d8b405bcdcd1a8fb1d0cc4b9b5f5c0ffb6"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210136793",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Peng Cheng Laboratory",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210165038",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:1edabf22a8c9786d81369f5f99f3031f9769bde4e572ff1e1828432989332924",
+        "support_count": 33,
+        "fractional_weight": 5.254334554334553,
+        "evidence_ids": [
+         "evidence:derived:1edabf22a8c9786d81369f5f99f3031f9769bde4e572ff1e1828432989332924"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210165038",
+        "neighbor_label": "Organization",
+        "neighbor_name": "University of Chinese Academy of Sciences",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I20231570",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:c900cd11197cca58f577eea937ecaeb9d057e023a2dfcecbe035e4d50e3d152a",
+        "support_count": 22,
+        "fractional_weight": 8.435714285714283,
+        "evidence_ids": [
+         "evidence:derived:c900cd11197cca58f577eea937ecaeb9d057e023a2dfcecbe035e4d50e3d152a"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I20231570",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Peking University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4405271667",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:d4070103a447e71df70856b46167001d71e18f447d9f327a3f66c6a22d2ff45d",
+        "support_count": 21,
+        "fractional_weight": 14.147619047619049,
+        "evidence_ids": [
+         "evidence:derived:d4070103a447e71df70856b46167001d71e18f447d9f327a3f66c6a22d2ff45d"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4405271667",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beijing National Research Center for Information Science and Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I2250955327",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:482f9e823e8cb695fd5e45136be03e78f7589be08d0425ac64e477ab39da6f9f",
+        "support_count": 20,
+        "fractional_weight": 6.41111111111111,
+        "evidence_ids": [
+         "evidence:derived:482f9e823e8cb695fd5e45136be03e78f7589be08d0425ac64e477ab39da6f9f"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I2250955327",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Huawei Technologies (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I204983213",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:af54c0925826657199bb65766b5cf38a11449b1f583483e0830b3827a2547dff",
+        "support_count": 18,
+        "fractional_weight": 5.777777777777778,
+        "evidence_ids": [
+         "evidence:derived:af54c0925826657199bb65766b5cf38a11449b1f583483e0830b3827a2547dff"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I204983213",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Harbin Institute of Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I45928872",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:9b76e44dd1991b305b497acd721b3e2c938397f63dd262677090533e0439fe1e",
+        "support_count": 16,
+        "fractional_weight": 5.385714285714285,
+        "evidence_ids": [
+         "evidence:derived:9b76e44dd1991b305b497acd721b3e2c938397f63dd262677090533e0439fe1e"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I45928872",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Alibaba Group (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I180726961",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:bc0d7f3dd1bd26fe8581a74cbf91731497cd16bdcc316552a05b16444e893a56",
+        "support_count": 15,
+        "fractional_weight": 5.844444444444445,
+        "evidence_ids": [
+         "evidence:derived:bc0d7f3dd1bd26fe8581a74cbf91731497cd16bdcc316552a05b16444e893a56"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I180726961",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Shenzhen University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210112150",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:289767b2a507dc599c6f40ab288c2ade60c45bd790158bc60bd3657d4eb5639f",
+        "support_count": 14,
+        "fractional_weight": 3.0551282051282054,
+        "evidence_ids": [
+         "evidence:derived:289767b2a507dc599c6f40ab288c2ade60c45bd790158bc60bd3657d4eb5639f"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210112150",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Institute of Automation",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I183067930",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:82dfe23dd38c07b277c040330d87069863742a0d9c68cf972c27d55150dcb36a",
+        "support_count": 13,
+        "fractional_weight": 4.511111111111111,
+        "evidence_ids": [
+         "evidence:derived:82dfe23dd38c07b277c040330d87069863742a0d9c68cf972c27d55150dcb36a"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I183067930",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Shanghai Jiao Tong University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I177725633",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:e2a95bdff8e1b998d13357ca18481c4660681262d51363b811b286b6ae8435d2",
+        "support_count": 12,
+        "fractional_weight": 3.7142246642246644,
+        "evidence_ids": [
+         "evidence:derived:e2a95bdff8e1b998d13357ca18481c4660681262d51363b811b286b6ae8435d2"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I177725633",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Chinese University of Hong Kong",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "HK",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I200769079",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:ec316687ca384cf808ab268f98060184785c9d9ad6bc62a82f79e13c95f0f37b",
+        "support_count": 12,
+        "fractional_weight": 2.9000000000000004,
+        "evidence_ids": [
+         "evidence:derived:ec316687ca384cf808ab268f98060184785c9d9ad6bc62a82f79e13c95f0f37b"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I200769079",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Hong Kong University of Science and Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "HK",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I125839683",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:cc835012cedf8a831071ab76a8358d8c3dfbfc185a71c42f8f1b689f8dc772eb",
+        "support_count": 11,
+        "fractional_weight": 5.433333333333333,
+        "evidence_ids": [
+         "evidence:derived:cc835012cedf8a831071ab76a8358d8c3dfbfc185a71c42f8f1b689f8dc772eb"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I125839683",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beijing Institute of Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210128818",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:e4ef0ffc27da08cb760b241180e2463afe701d7db78dbc6100b17028a846c3eb",
+        "support_count": 11,
+        "fractional_weight": 1.8357142857142856,
+        "evidence_ids": [
+         "evidence:derived:e4ef0ffc27da08cb760b241180e2463afe701d7db78dbc6100b17028a846c3eb"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210128818",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Institute of Software",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4391012619",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:ab22d2dd7234965365e42143df12e990e41d1a9a05252bff0459959c02a9f645",
+        "support_count": 10,
+        "fractional_weight": 2.966666666666667,
+        "evidence_ids": [
+         "evidence:derived:ab22d2dd7234965365e42143df12e990e41d1a9a05252bff0459959c02a9f645"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4391012619",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Shanghai Artificial Intelligence Laboratory",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I157773358",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:e8803765258473956f5ed72a3e4a3602ea4f7a231044f31dea411b8a3dfe6068",
+        "support_count": 9,
+        "fractional_weight": 2.1666666666666665,
+        "evidence_ids": [
+         "evidence:derived:e8803765258473956f5ed72a3e4a3602ea4f7a231044f31dea411b8a3dfe6068"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I157773358",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Sun Yat-sen University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I165932596",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:bd1c0983b7fbfda4ba68ddd6761ec377e358d74d4914fd751c8a88e24566ab67",
+        "support_count": 9,
+        "fractional_weight": 2.2333333333333334,
+        "evidence_ids": [
+         "evidence:derived:bd1c0983b7fbfda4ba68ddd6761ec377e358d74d4914fd751c8a88e24566ab67"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I165932596",
+        "neighbor_label": "Organization",
+        "neighbor_name": "National University of Singapore",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "SG",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210113369",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:3e9acecbeb36dc32f0fa3df9afc6fd05ada9b577ee7ef84a8d42eb1271519691",
+        "support_count": 9,
+        "fractional_weight": 9.0,
+        "evidence_ids": [
+         "evidence:derived:3e9acecbeb36dc32f0fa3df9afc6fd05ada9b577ee7ef84a8d42eb1271519691"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210113369",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Microsoft Research Asia (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I74973139",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:3da19389b08dd7b9b23f14523698c35b55cd6b773aa0c1c4c8d1b8d538762b4b",
+        "support_count": 9,
+        "fractional_weight": 3.7,
+        "evidence_ids": [
+         "evidence:derived:3da19389b08dd7b9b23f14523698c35b55cd6b773aa0c1c4c8d1b8d538762b4b"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I74973139",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Carnegie Mellon University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "US",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I76130692",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:6778ced6594c40536a49b90107512cf998ad425ce31589548b0804ef1da56d8f",
+        "support_count": 9,
+        "fractional_weight": 3.210256410256411,
+        "evidence_ids": [
+         "evidence:derived:6778ced6594c40536a49b90107512cf998ad425ce31589548b0804ef1da56d8f"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I76130692",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Zhejiang University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I21193070",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:850cf0d64f62a132503b050b48fe8395d658fa4c0d02162243af3e87e2ca8f28",
+        "support_count": 8,
+        "fractional_weight": 2.566666666666667,
+        "evidence_ids": [
+         "evidence:derived:850cf0d64f62a132503b050b48fe8395d658fa4c0d02162243af3e87e2ca8f28"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I21193070",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beijing Jiaotong University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210116924",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:def249bd56cdd69b66cde408e150dda7f286560194c1e4addb186d1bd6779fe8",
+        "support_count": 8,
+        "fractional_weight": 0.8586691086691085,
+        "evidence_ids": [
+         "evidence:derived:def249bd56cdd69b66cde408e150dda7f286560194c1e4addb186d1bd6779fe8"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210116924",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Chinese University of Hong Kong, Shenzhen",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4405256866",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:d8f0e38bfc2bcc0f03a5f251c140dfee01167ecafdd4cbf9b73b0a4ba4c89a9f",
+        "support_count": 8,
+        "fractional_weight": 3.25,
+        "evidence_ids": [
+         "evidence:derived:d8f0e38bfc2bcc0f03a5f251c140dfee01167ecafdd4cbf9b73b0a4ba4c89a9f"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4405256866",
+        "neighbor_label": "Organization",
+        "neighbor_name": "ByteDance (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I78988378",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:4a32e0864017f2201a42943f22f92f507205e1dd843b9690b5c0c061839597ff",
+        "support_count": 8,
+        "fractional_weight": 4.0,
+        "evidence_ids": [
+         "evidence:derived:4a32e0864017f2201a42943f22f92f507205e1dd843b9690b5c0c061839597ff"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I78988378",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Renmin University of China",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I1290206253",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:9440083a66e28fea36830ff925a88df1ebdcb9f1ed5033b11e42dd955d600c5b",
+        "support_count": 7,
+        "fractional_weight": 3.1142857142857143,
+        "evidence_ids": [
+         "evidence:derived:9440083a66e28fea36830ff925a88df1ebdcb9f1ed5033b11e42dd955d600c5b"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I1290206253",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Microsoft (United States)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "US",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I139759216",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:c28fa338b0a926b2d7f49fdaba95cc2151fb530affe34d40d61d7673b5e7b2fe",
+        "support_count": 7,
+        "fractional_weight": 3.1,
+        "evidence_ids": [
+         "evidence:derived:c28fa338b0a926b2d7f49fdaba95cc2151fb530affe34d40d61d7673b5e7b2fe"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I139759216",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beijing University of Posts and Telecommunications",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I82880672",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:0da010ab7cc460d987ba3e88f0c66cc171f17554904b62ae7a3004478fbe3435",
+        "support_count": 7,
+        "fractional_weight": 3.1444444444444444,
+        "evidence_ids": [
+         "evidence:derived:0da010ab7cc460d987ba3e88f0c66cc171f17554904b62ae7a3004478fbe3435"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I82880672",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beihang University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I87445476",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:9f2a3975daef0d671e85d03db832b684e64d48229ac3674ef3fafaa5ebc95ed8",
+        "support_count": 7,
+        "fractional_weight": 3.8666666666666667,
+        "evidence_ids": [
+         "evidence:derived:9f2a3975daef0d671e85d03db832b684e64d48229ac3674ef3fafaa5ebc95ed8"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I87445476",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Xi'an Jiaotong University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I204512498",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:78816280e3e4403ffd87fcdb44e4789846b93dd0f34768c9d681fcec787e67db",
+        "support_count": 6,
+        "fractional_weight": 0.807142857142857,
+        "evidence_ids": [
+         "evidence:derived:78816280e3e4403ffd87fcdb44e4789846b93dd0f34768c9d681fcec787e67db"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I204512498",
+        "neighbor_label": "Organization",
+        "neighbor_name": "University of Macau",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "MO",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210156404",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:0248caedb7a8af8fb6a231b71a28330b99a33689ff6bf2117c262f84e35be489",
+        "support_count": 6,
+        "fractional_weight": 0.6333333333333333,
+        "evidence_ids": [
+         "evidence:derived:0248caedb7a8af8fb6a231b71a28330b99a33689ff6bf2117c262f84e35be489"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210156404",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Institute of Information Engineering",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4405259049",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:50d8d3bf2f9da4cf12c52e375f4c2a4f944ac9949a700860e1b726bcb474c049",
+        "support_count": 6,
+        "fractional_weight": 2.8666666666666667,
+        "evidence_ids": [
+         "evidence:derived:50d8d3bf2f9da4cf12c52e375f4c2a4f944ac9949a700860e1b726bcb474c049"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4405259049",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Shanghai Qi Zhi Institute",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4405270328",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:eb2e41225fbb5252cee0e00ca37587246499143ad13490d0c95850084b434934",
+        "support_count": 6,
+        "fractional_weight": 1.4,
+        "evidence_ids": [
+         "evidence:derived:eb2e41225fbb5252cee0e00ca37587246499143ad13490d0c95850084b434934"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4405270328",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Ant Group (China)",
+        "neighbor_year": null,
+        "neighbor_sector": "industry",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I47720641",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:bb6e3c011b40ddfbd3fd961ad42ac6589d2fe40864e70f3aec6465d46b5627f2",
+        "support_count": 6,
+        "fractional_weight": 1.9333333333333333,
+        "evidence_ids": [
+         "evidence:derived:bb6e3c011b40ddfbd3fd961ad42ac6589d2fe40864e70f3aec6465d46b5627f2"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I47720641",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Huazhong University of Science and Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I881766915",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:9fe3aeeb00d68392147270adffc59eee22e06b27de2c87ab16fc610883a88b17",
+        "support_count": 6,
+        "fractional_weight": 1.4444444444444444,
+        "evidence_ids": [
+         "evidence:derived:9fe3aeeb00d68392147270adffc59eee22e06b27de2c87ab16fc610883a88b17"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I881766915",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Nanjing University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I172675005",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:7e8e3d6c67a960934cfcfdfe8e20ac31b327b29d756d7a01483a7f886e75c552",
+        "support_count": 5,
+        "fractional_weight": 1.6714285714285713,
+        "evidence_ids": [
+         "evidence:derived:7e8e3d6c67a960934cfcfdfe8e20ac31b327b29d756d7a01483a7f886e75c552"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I172675005",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Nanyang Technological University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "SG",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I191208505",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:4adc0f8a93e707d131f7a9b8612fb8c9c74a1671f199c67d4475aed1235e5ec4",
+        "support_count": 5,
+        "fractional_weight": 2.0,
+        "evidence_ids": [
+         "evidence:derived:4adc0f8a93e707d131f7a9b8612fb8c9c74a1671f199c67d4475aed1235e5ec4"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I191208505",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Xiamen University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I205237279",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:5a2751d43bcaa78f4cbd436aca7947e21adadd4e3201bed5a88bfa49654a0048",
+        "support_count": 5,
+        "fractional_weight": 1.1333333333333333,
+        "evidence_ids": [
+         "evidence:derived:5a2751d43bcaa78f4cbd436aca7947e21adadd4e3201bed5a88bfa49654a0048"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I205237279",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Nankai University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I25254941",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:166eaed55e7fd80687f77df18b99162213400af41bbbbbed1f2e5c88e8c8a888",
+        "support_count": 5,
+        "fractional_weight": 1.0999999999999999,
+        "evidence_ids": [
+         "evidence:derived:166eaed55e7fd80687f77df18b99162213400af41bbbbbed1f2e5c88e8c8a888"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I25254941",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Beijing Normal University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4210090176",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:42ac8dec184a9d63570994bcc2fa55887548d2f4acfeac1303dae5e6adf68e1e",
+        "support_count": 5,
+        "fractional_weight": 0.9222222222222222,
+        "evidence_ids": [
+         "evidence:derived:42ac8dec184a9d63570994bcc2fa55887548d2f4acfeac1303dae5e6adf68e1e"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4210090176",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Institute of Computing Technology",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I4391768185",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:ed9f807b9260935114280d4d9200da8fc8c07d1700afe703b74aba6b25f61fd5",
+        "support_count": 5,
+        "fractional_weight": 0.8142857142857143,
+        "evidence_ids": [
+         "evidence:derived:ed9f807b9260935114280d4d9200da8fc8c07d1700afe703b74aba6b25f61fd5"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I4391768185",
+        "neighbor_label": "Organization",
+        "neighbor_name": "State Key Laboratory of Intelligent Technology and Systems",
+        "neighbor_year": null,
+        "neighbor_sector": "unknown",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I66867065",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:b2ec2d83e6428dcb1f44e017a866b64924eaa30f8f543f7a9dc25347af05ea2c",
+        "support_count": 5,
+        "fractional_weight": 1.742857142857143,
+        "evidence_ids": [
+         "evidence:derived:b2ec2d83e6428dcb1f44e017a866b64924eaa30f8f543f7a9dc25347af05ea2c"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I66867065",
+        "neighbor_label": "Organization",
+        "neighbor_name": "East China Normal University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I889458895",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:05ffa091ab6cd27d53065cd5956e06f38d264506af8051d7d1c28baac1b055ec",
+        "support_count": 5,
+        "fractional_weight": 2.533333333333333,
+        "evidence_ids": [
+         "evidence:derived:05ffa091ab6cd27d53065cd5956e06f38d264506af8051d7d1c28baac1b055ec"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I889458895",
+        "neighbor_label": "Organization",
+        "neighbor_name": "University of Hong Kong",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "HK",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I126520041",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:9db044e23ebe526a71083a0cfa800e8f264dee341fb718b0eeebd89ea9e1cd0d",
+        "support_count": 4,
+        "fractional_weight": 0.7476190476190475,
+        "evidence_ids": [
+         "evidence:derived:9db044e23ebe526a71083a0cfa800e8f264dee341fb718b0eeebd89ea9e1cd0d"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I126520041",
+        "neighbor_label": "Organization",
+        "neighbor_name": "University of Science and Technology of China",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I143868143",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:a8fac7f6c9730721d4b7d0f134bd07c8cfec35ea1c0f6b30b556bd2d84ab7707",
+        "support_count": 4,
+        "fractional_weight": 1.6,
+        "evidence_ids": [
+         "evidence:derived:a8fac7f6c9730721d4b7d0f134bd07c8cfec35ea1c0f6b30b556bd2d84ab7707"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I143868143",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Anhui University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I17145004",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:176be59911ddff7378808033ebac211d1616198a8fc4553970adc0b29e26b816",
+        "support_count": 4,
+        "fractional_weight": 1.5666666666666667,
+        "evidence_ids": [
+         "evidence:derived:176be59911ddff7378808033ebac211d1616198a8fc4553970adc0b29e26b816"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I17145004",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Northwestern Polytechnical University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I24943067",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:bbb5ae1e14272e761e82170d936dbd43b9e21edbac7b0727c48ca399aff594da",
+        "support_count": 4,
+        "fractional_weight": 0.65,
+        "evidence_ids": [
+         "evidence:derived:bbb5ae1e14272e761e82170d936dbd43b9e21edbac7b0727c48ca399aff594da"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I24943067",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Fudan University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       },
+       {
+        "center_id": "organization:I99065089",
+        "relation": "COLLABORATED_WITH",
+        "source_id": "organization:I3133055985",
+        "target_id": "organization:I99065089",
+        "edge_id": "edge:45a69e62fa32c32015e3a84c4a653f4aee6c45a81e80339af065a8e7b4e4a0f1",
+        "support_count": 4,
+        "fractional_weight": 1.7666666666666666,
+        "evidence_ids": [
+         "evidence:derived:45a69e62fa32c32015e3a84c4a653f4aee6c45a81e80339af065a8e7b4e4a0f1"
+        ],
+        "support_paper_ids": null,
+        "evidence_kind": "derived",
+        "neighbor_id": "organization:I3133055985",
+        "neighbor_label": "Organization",
+        "neighbor_name": "Westlake University",
+        "neighbor_year": null,
+        "neighbor_sector": "academia",
+        "neighbor_country_code": "CN",
+        "source_kind": "graph_edge"
+       }
+      ],
+      "source_kind": "graph",
+      "note": "222 unique neighbors; showing the 50 best supported.",
+      "paper_ids": [],
+      "evidence_ids": [
+       "evidence:derived:2491e3cdceea95410d54e65691c77e04d5f457e140b06f4120634130d9241ad8",
+       "evidence:derived:33693cc644f2b74b4ce9e16161cc3db52996db502ccce55b2ac5d15ed45901c8",
+       "evidence:derived:f6257e7c6c9064fc29f6a58979b1c279c07348e7303fbf530d97b87056fc95bc",
+       "evidence:derived:6159c77b6714b9131664121ae65214d8b405bcdcd1a8fb1d0cc4b9b5f5c0ffb6",
+       "evidence:derived:1edabf22a8c9786d81369f5f99f3031f9769bde4e572ff1e1828432989332924",
+       "evidence:derived:c900cd11197cca58f577eea937ecaeb9d057e023a2dfcecbe035e4d50e3d152a",
+       "evidence:derived:d4070103a447e71df70856b46167001d71e18f447d9f327a3f66c6a22d2ff45d",
+       "evidence:derived:482f9e823e8cb695fd5e45136be03e78f7589be08d0425ac64e477ab39da6f9f",
+       "evidence:derived:af54c0925826657199bb65766b5cf38a11449b1f583483e0830b3827a2547dff",
+       "evidence:derived:9b76e44dd1991b305b497acd721b3e2c938397f63dd262677090533e0439fe1e",
+       "evidence:derived:bc0d7f3dd1bd26fe8581a74cbf91731497cd16bdcc316552a05b16444e893a56",
+       "evidence:derived:289767b2a507dc599c6f40ab288c2ade60c45bd790158bc60bd3657d4eb5639f",
+       "evidence:derived:82dfe23dd38c07b277c040330d87069863742a0d9c68cf972c27d55150dcb36a",
+       "evidence:derived:e2a95bdff8e1b998d13357ca18481c4660681262d51363b811b286b6ae8435d2",
+       "evidence:derived:ec316687ca384cf808ab268f98060184785c9d9ad6bc62a82f79e13c95f0f37b",
+       "evidence:derived:cc835012cedf8a831071ab76a8358d8c3dfbfc185a71c42f8f1b689f8dc772eb",
+       "evidence:derived:e4ef0ffc27da08cb760b241180e2463afe701d7db78dbc6100b17028a846c3eb",
+       "evidence:derived:ab22d2dd7234965365e42143df12e990e41d1a9a05252bff0459959c02a9f645",
+       "evidence:derived:e8803765258473956f5ed72a3e4a3602ea4f7a231044f31dea411b8a3dfe6068",
+       "evidence:derived:bd1c0983b7fbfda4ba68ddd6761ec377e358d74d4914fd751c8a88e24566ab67",
+       "evidence:derived:3e9acecbeb36dc32f0fa3df9afc6fd05ada9b577ee7ef84a8d42eb1271519691",
+       "evidence:derived:3da19389b08dd7b9b23f14523698c35b55cd6b773aa0c1c4c8d1b8d538762b4b",
+       "evidence:derived:6778ced6594c40536a49b90107512cf998ad425ce31589548b0804ef1da56d8f",
+       "evidence:derived:850cf0d64f62a132503b050b48fe8395d658fa4c0d02162243af3e87e2ca8f28",
+       "evidence:derived:def249bd56cdd69b66cde408e150dda7f286560194c1e4addb186d1bd6779fe8",
+       "evidence:derived:d8f0e38bfc2bcc0f03a5f251c140dfee01167ecafdd4cbf9b73b0a4ba4c89a9f",
+       "evidence:derived:4a32e0864017f2201a42943f22f92f507205e1dd843b9690b5c0c061839597ff",
+       "evidence:derived:9440083a66e28fea36830ff925a88df1ebdcb9f1ed5033b11e42dd955d600c5b",
+       "evidence:derived:c28fa338b0a926b2d7f49fdaba95cc2151fb530affe34d40d61d7673b5e7b2fe",
+       "evidence:derived:0da010ab7cc460d987ba3e88f0c66cc171f17554904b62ae7a3004478fbe3435"
+      ],
+      "result_kind": "neighborhood",
+      "metric": "support_count",
+      "metric_label": "Supporting papers",
+      "total_count": 222,
+      "population_papers": null,
+      "basis": null,
+      "caveats": [],
+      "context_rows": [],
+      "depends_on": []
+     },
+     {
+      "step": 2,
+      "tool": "aggregate",
+      "purpose": "",
+      "args": {
+       "entity_ids": [
+        "organization:I4405263052",
+        "organization:I2250653659",
+        "organization:I19820366",
+        "organization:I4210136793",
+        "organization:I4210165038",
+        "organization:I20231570",
+        "organization:I4405271667",
+        "organization:I2250955327",
+        "organization:I204983213",
+        "organization:I45928872",
+        "organization:I180726961",
+        "organization:I4210112150",
+        "organization:I183067930",
+        "organization:I177725633",
+        "organization:I200769079",
+        "organization:I125839683",
+        "organization:I4210128818",
+        "organization:I4391012619",
+        "organization:I157773358",
+        "organization:I165932596",
+        "organization:I4210113369",
+        "organization:I74973139",
+        "organization:I76130692",
+        "organization:I21193070",
+        "organization:I4210116924",
+        "organization:I4405256866",
+        "organization:I78988378",
+        "organization:I1290206253",
+        "organization:I139759216",
+        "organization:I82880672",
+        "organization:I87445476",
+        "organization:I204512498",
+        "organization:I4210156404",
+        "organization:I4405259049",
+        "organization:I4405270328",
+        "organization:I47720641",
+        "organization:I881766915",
+        "organization:I172675005",
+        "organization:I191208505",
+        "organization:I205237279",
+        "organization:I25254941",
+        "organization:I4210090176",
+        "organization:I4391768185",
+        "organization:I66867065",
+        "organization:I889458895",
+        "organization:I126520041",
+        "organization:I143868143",
+        "organization:I17145004",
+        "organization:I24943067",
+        "organization:I3133055985"
+       ],
+       "by": "organization",
+       "metric": "share_growth",
+       "limit": 10,
+       "filters": {
+        "method_id": "method:Q3621696",
+        "after_year": 2022,
+        "only_increased": true
+       },
+       "entity_ids_count": 222
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 10,
+      "rows": [
+       {
+        "entity_id": "organization:I4387153335",
+        "pre_papers": "0 of 0",
+        "post_papers": "2 of 13",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 0,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 13,
+        "post_gt_2022_share": 0.1538,
+        "share_delta": 0.1538,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2025:31983",
+         "paper:aaai:2025:33421"
+        ],
+        "rank": 1,
+        "entity_name": "China Telecom"
+       },
+       {
+        "entity_id": "organization:I4405271667",
+        "pre_papers": "0 of 7",
+        "post_papers": "2 of 18",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 7,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 18,
+        "post_gt_2022_share": 0.1111,
+        "share_delta": 0.1111,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2025:32681",
+         "paper:ijcai:2025:12"
+        ],
+        "rank": 2,
+        "entity_name": "Beijing National Research Center for Information Science and Technology"
+       },
+       {
+        "entity_id": "organization:I3923682",
+        "pre_papers": "0 of 19",
+        "post_papers": "2 of 33",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 19,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 33,
+        "post_gt_2022_share": 0.0606,
+        "share_delta": 0.0606,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:29915",
+         "paper:ijcai:2025:918"
+        ],
+        "rank": 3,
+        "entity_name": "Soochow University"
+       },
+       {
+        "entity_id": "organization:I80947539",
+        "pre_papers": "0 of 1",
+        "post_papers": "2 of 35",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 1,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 35,
+        "post_gt_2022_share": 0.0571,
+        "share_delta": 0.0571,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2025:32224",
+         "paper:ijcai:2025:569"
+        ],
+        "rank": 4,
+        "entity_name": "Fuzhou University"
+       },
+       {
+        "entity_id": "organization:I168719708",
+        "pre_papers": "0 of 18",
+        "post_papers": "5 of 97",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 18,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 5,
+        "post_gt_2022_total_papers": 97,
+        "post_gt_2022_share": 0.0515,
+        "share_delta": 0.0515,
+        "count_delta_per_year": 1.667,
+        "paper_count": 5,
+        "paper_ids": [
+         "paper:aaai:2025:32980",
+         "paper:aaai:2025:33571",
+         "paper:aaai:2025:34447"
+        ],
+        "rank": 5,
+        "entity_name": "City University of Hong Kong"
+       },
+       {
+        "entity_id": "organization:I16609230",
+        "pre_papers": "0 of 2",
+        "post_papers": "2 of 42",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 2,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 42,
+        "post_gt_2022_share": 0.0476,
+        "share_delta": 0.0476,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:28524",
+         "paper:ijcai:2025:546"
+        ],
+        "rank": 6,
+        "entity_name": "Hunan University"
+       },
+       {
+        "entity_id": "organization:I180726961",
+        "pre_papers": "0 of 22",
+        "post_papers": "5 of 112",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 22,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 5,
+        "post_gt_2022_total_papers": 112,
+        "post_gt_2022_share": 0.0446,
+        "share_delta": 0.0446,
+        "count_delta_per_year": 1.667,
+        "paper_count": 5,
+        "paper_ids": [
+         "paper:aaai:2025:32135",
+         "paper:aaai:2025:32655",
+         "paper:aaai:2025:33597"
+        ],
+        "rank": 7,
+        "entity_name": "Shenzhen University"
+       },
+       {
+        "entity_id": "organization:I4210123185",
+        "pre_papers": "0 of 17",
+        "post_papers": "2 of 47",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 17,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 47,
+        "post_gt_2022_share": 0.0426,
+        "share_delta": 0.0426,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2025:33814",
+         "paper:ijcai:2024:627"
+        ],
+        "rank": 8,
+        "entity_name": "Zhejiang Lab"
+       },
+       {
+        "entity_id": "organization:I50760025",
+        "pre_papers": "0 of 10",
+        "post_papers": "2 of 47",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 10,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 2,
+        "post_gt_2022_total_papers": 47,
+        "post_gt_2022_share": 0.0426,
+        "share_delta": 0.0426,
+        "count_delta_per_year": 0.667,
+        "paper_count": 2,
+        "paper_ids": [
+         "paper:aaai:2025:33047",
+         "paper:aaai:2025:33434"
+        ],
+        "rank": 9,
+        "entity_name": "Hangzhou Dianzi University"
+       },
+       {
+        "entity_id": "organization:I889458895",
+        "pre_papers": "0 of 26",
+        "post_papers": "3 of 74",
+        "pre_le_2022_subject_papers": 0,
+        "pre_le_2022_total_papers": 26,
+        "pre_le_2022_share": 0.0,
+        "post_gt_2022_subject_papers": 3,
+        "post_gt_2022_total_papers": 74,
+        "post_gt_2022_share": 0.0405,
+        "share_delta": 0.0405,
+        "count_delta_per_year": 1.0,
+        "paper_count": 3,
+        "paper_ids": [
+         "paper:aaai:2025:34671",
+         "paper:ijcai:2024:78",
+         "paper:ijcai:2025:537"
+        ],
+        "rank": 10,
+        "entity_name": "University of Hong Kong"
+       }
+      ],
+      "source_kind": "graph",
+      "note": "Computed share growth across cutoff year > 2022 for method Large Language Models (LLMs) (threshold: post_total >= 10, post_subject >= 2): 43 organization(s) qualified (44 excluded below threshold); showing top 10 ranked by share_delta.",
+      "paper_ids": [
+       "paper:aaai:2025:31983",
+       "paper:aaai:2025:33421",
+       "paper:aaai:2025:32681",
+       "paper:ijcai:2025:12",
+       "paper:aaai:2024:29915",
+       "paper:ijcai:2025:918",
+       "paper:aaai:2025:32224",
+       "paper:ijcai:2025:569",
+       "paper:aaai:2025:32980",
+       "paper:aaai:2025:33571",
+       "paper:aaai:2025:34447",
+       "paper:aaai:2024:28524",
+       "paper:ijcai:2025:546",
+       "paper:aaai:2025:32135",
+       "paper:aaai:2025:32655",
+       "paper:aaai:2025:33597",
+       "paper:aaai:2025:33814",
+       "paper:ijcai:2024:627",
+       "paper:aaai:2025:33047",
+       "paper:aaai:2025:33434",
+       "paper:aaai:2025:34671",
+       "paper:ijcai:2024:78",
+       "paper:ijcai:2025:537"
+      ],
+      "evidence_ids": [],
+      "result_kind": "ranking",
+      "metric": "share_delta",
+      "metric_label": "Change in share",
+      "total_count": 43,
+      "population_papers": 136,
+      "basis": "paper_affiliation",
+      "caveats": [
+       "A paper counts for an organization only when an author listed it on that paper; a paper with several organizations counts once for each.",
+       "13,181 of 13,617 papers have a recorded affiliation, so organization counts are lower bounds."
+      ],
+      "context_rows": [],
+      "depends_on": [
+       1
+      ]
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "The results below are limited to the 222 organizations linked to Tsinghua University [step 1].\n43 organizations increased their share of papers after 2022 using the method Large Language Models (LLMs) [step 2]:\n1. China Telecom: 2 of 13 papers after 2022, a share of 15.4%; it has no papers up to 2022, so the change of +15.4 points counts the earlier share as zero\n2. Beijing National Research Center for Information Science and Technology: 2 of 18 papers after 2022 against 0 of 7 papers before, a share of 11.1% against 0.0% (+11.1 points)\n3. Soochow University: 2 of 33 papers after 2022 against 0 of 19 papers before, a share of 6.1% against 0.0% (+6.1 points)\n4. Fuzhou University: 2 of 35 papers after 2022 against 0 of 1 papers before, a share of 5.7% against 0.0% (+5.7 points)\n5. City University of Hong Kong: 5 of 97 papers after 2022 against 0 of 18 papers before, a share of 5.1% against 0.0% (+5.1 points)\n6. Hunan University: 2 of 42 papers after 2022 against 0 of 2 papers before, a share of 4.8% against 0.0% (+4.8 points)\n7. Shenzhen University: 5 of 112 papers after 2022 against 0 of 22 papers before, a share of 4.5% against 0.0% (+4.5 points)\n8. Zhejiang Lab: 2 of 47 papers after 2022 against 0 of 17 papers before, a share of 4.3% against 0.0% (+4.3 points)\n9. Hangzhou Dianzi University: 2 of 47 papers after 2022 against 0 of 10 papers before, a share of 4.3% against 0.0% (+4.3 points)\n10. University of Hong Kong: 3 of 74 papers after 2022 against 0 of 26 papers before, a share of 4.0% against 0.0% (+4.0 points)\nOnly organizations with at least 10 papers after 2022, 2 of them on the subject, are ranked.\nA paper counts for an organization only when an author listed it on that paper.",
+    "answer_source": "results",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [
+     {
+      "id": "organization:I99065089",
+      "label": "Organization",
+      "name": "Tsinghua University",
+      "role": "anchor",
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4405263052",
+      "label": "Organization",
+      "name": "Tsinghua Shenzhen International Graduate School",
+      "role": "result",
+      "value": 49,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I2250653659",
+      "label": "Organization",
+      "name": "Tencent (China)",
+      "role": "result",
+      "value": 43,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I19820366",
+      "label": "Organization",
+      "name": "Chinese Academy of Sciences",
+      "role": "result",
+      "value": 41,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210136793",
+      "label": "Organization",
+      "name": "Peng Cheng Laboratory",
+      "role": "result",
+      "value": 38,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210165038",
+      "label": "Organization",
+      "name": "University of Chinese Academy of Sciences",
+      "role": "result",
+      "value": 33,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I20231570",
+      "label": "Organization",
+      "name": "Peking University",
+      "role": "result",
+      "value": 22,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4405271667",
+      "label": "Organization",
+      "name": "Beijing National Research Center for Information Science and Technology",
+      "hop": 1,
+      "role_step": 2,
+      "role": "result",
+      "rank": 2,
+      "value": 0.1111
+     },
+     {
+      "id": "organization:I2250955327",
+      "label": "Organization",
+      "name": "Huawei Technologies (China)",
+      "role": "result",
+      "value": 20,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I204983213",
+      "label": "Organization",
+      "name": "Harbin Institute of Technology",
+      "role": "result",
+      "value": 18,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I45928872",
+      "label": "Organization",
+      "name": "Alibaba Group (China)",
+      "role": "result",
+      "value": 16,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I180726961",
+      "label": "Organization",
+      "name": "Shenzhen University",
+      "hop": 1,
+      "role_step": 2,
+      "role": "result",
+      "rank": 7,
+      "value": 0.0446
+     },
+     {
+      "id": "organization:I4210112150",
+      "label": "Organization",
+      "name": "Institute of Automation",
+      "role": "result",
+      "value": 14,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I183067930",
+      "label": "Organization",
+      "name": "Shanghai Jiao Tong University",
+      "role": "result",
+      "value": 13,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I177725633",
+      "label": "Organization",
+      "name": "Chinese University of Hong Kong",
+      "role": "result",
+      "value": 12,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I200769079",
+      "label": "Organization",
+      "name": "Hong Kong University of Science and Technology",
+      "role": "result",
+      "value": 12,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I125839683",
+      "label": "Organization",
+      "name": "Beijing Institute of Technology",
+      "role": "result",
+      "value": 11,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210128818",
+      "label": "Organization",
+      "name": "Institute of Software",
+      "role": "result",
+      "value": 11,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4391012619",
+      "label": "Organization",
+      "name": "Shanghai Artificial Intelligence Laboratory",
+      "role": "result",
+      "value": 10,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I157773358",
+      "label": "Organization",
+      "name": "Sun Yat-sen University",
+      "role": "result",
+      "value": 9,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I165932596",
+      "label": "Organization",
+      "name": "National University of Singapore",
+      "role": "result",
+      "value": 9,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210113369",
+      "label": "Organization",
+      "name": "Microsoft Research Asia (China)",
+      "role": "result",
+      "value": 9,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I74973139",
+      "label": "Organization",
+      "name": "Carnegie Mellon University",
+      "role": "result",
+      "value": 9,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I76130692",
+      "label": "Organization",
+      "name": "Zhejiang University",
+      "role": "result",
+      "value": 9,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I21193070",
+      "label": "Organization",
+      "name": "Beijing Jiaotong University",
+      "role": "result",
+      "value": 8,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210116924",
+      "label": "Organization",
+      "name": "Chinese University of Hong Kong, Shenzhen",
+      "role": "result",
+      "value": 8,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4405256866",
+      "label": "Organization",
+      "name": "ByteDance (China)",
+      "role": "result",
+      "value": 8,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I78988378",
+      "label": "Organization",
+      "name": "Renmin University of China",
+      "role": "result",
+      "value": 8,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I1290206253",
+      "label": "Organization",
+      "name": "Microsoft (United States)",
+      "role": "result",
+      "value": 7,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I139759216",
+      "label": "Organization",
+      "name": "Beijing University of Posts and Telecommunications",
+      "role": "result",
+      "value": 7,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I82880672",
+      "label": "Organization",
+      "name": "Beihang University",
+      "role": "result",
+      "value": 7,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I87445476",
+      "label": "Organization",
+      "name": "Xi'an Jiaotong University",
+      "role": "result",
+      "value": 7,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I204512498",
+      "label": "Organization",
+      "name": "University of Macau",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210156404",
+      "label": "Organization",
+      "name": "Institute of Information Engineering",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4405259049",
+      "label": "Organization",
+      "name": "Shanghai Qi Zhi Institute",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4405270328",
+      "label": "Organization",
+      "name": "Ant Group (China)",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I47720641",
+      "label": "Organization",
+      "name": "Huazhong University of Science and Technology",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I881766915",
+      "label": "Organization",
+      "name": "Nanjing University",
+      "role": "result",
+      "value": 6,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I172675005",
+      "label": "Organization",
+      "name": "Nanyang Technological University",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I191208505",
+      "label": "Organization",
+      "name": "Xiamen University",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I205237279",
+      "label": "Organization",
+      "name": "Nankai University",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I25254941",
+      "label": "Organization",
+      "name": "Beijing Normal University",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210090176",
+      "label": "Organization",
+      "name": "Institute of Computing Technology",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4391768185",
+      "label": "Organization",
+      "name": "State Key Laboratory of Intelligent Technology and Systems",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I66867065",
+      "label": "Organization",
+      "name": "East China Normal University",
+      "role": "result",
+      "value": 5,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I889458895",
+      "label": "Organization",
+      "name": "University of Hong Kong",
+      "hop": 1,
+      "role_step": 2,
+      "role": "result",
+      "rank": 10,
+      "value": 0.0405
+     },
+     {
+      "id": "organization:I126520041",
+      "label": "Organization",
+      "name": "University of Science and Technology of China",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I143868143",
+      "label": "Organization",
+      "name": "Anhui University",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I17145004",
+      "label": "Organization",
+      "name": "Northwestern Polytechnical University",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I24943067",
+      "label": "Organization",
+      "name": "Fudan University",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I3133055985",
+      "label": "Organization",
+      "name": "Westlake University",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "method:Q3621696",
+      "label": "Method",
+      "name": "Large Language Models (LLMs)",
+      "role": "anchor",
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I4387153335",
+      "label": "Organization",
+      "name": "China Telecom",
+      "role": "result",
+      "rank": 1,
+      "value": 0.1538,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I3923682",
+      "label": "Organization",
+      "name": "Soochow University",
+      "role": "result",
+      "rank": 3,
+      "value": 0.0606,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I80947539",
+      "label": "Organization",
+      "name": "Fuzhou University",
+      "role": "result",
+      "rank": 4,
+      "value": 0.0571,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I168719708",
+      "label": "Organization",
+      "name": "City University of Hong Kong",
+      "role": "result",
+      "rank": 5,
+      "value": 0.0515,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I16609230",
+      "label": "Organization",
+      "name": "Hunan University",
+      "role": "result",
+      "rank": 6,
+      "value": 0.0476,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I4210123185",
+      "label": "Organization",
+      "name": "Zhejiang Lab",
+      "role": "result",
+      "rank": 8,
+      "value": 0.0426,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "organization:I50760025",
+      "label": "Organization",
+      "name": "Hangzhou Dianzi University",
+      "role": "result",
+      "rank": 9,
+      "value": 0.0426,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "paper:aaai:2025:31983",
+      "label": "Paper",
+      "name": "ReactGPT: Understanding of Chemical Reactions via In-Context Tuning",
+      "role": "evidence",
+      "year": 2025,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "paper:aaai:2025:33421",
+      "label": "Paper",
+      "name": "Harnessing Language Model for Cross-Heterogeneity Graph Knowledge Transfer",
+      "role": "evidence",
+      "year": 2025,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "researcher:openalex:A5013994467",
+      "label": "Researcher",
+      "name": "Changzhi Sun",
+      "role": "connector",
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "researcher:openalex:A5060609860",
+      "label": "Researcher",
+      "name": "Ruijia Wang",
+      "role": "connector",
+      "hop": 2,
+      "role_step": 2
+     }
+    ],
+    "subgraph_edges": [
+     {
+      "edge_id": "edge:2491e3cdceea95410d54e65691c77e04d5f457e140b06f4120634130d9241ad8",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4405263052",
+      "target": "organization:I99065089",
+      "support_count": 49,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:33693cc644f2b74b4ce9e16161cc3db52996db502ccce55b2ac5d15ed45901c8",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I2250653659",
+      "target": "organization:I99065089",
+      "support_count": 43,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:f6257e7c6c9064fc29f6a58979b1c279c07348e7303fbf530d97b87056fc95bc",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I19820366",
+      "target": "organization:I99065089",
+      "support_count": 41,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:6159c77b6714b9131664121ae65214d8b405bcdcd1a8fb1d0cc4b9b5f5c0ffb6",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210136793",
+      "target": "organization:I99065089",
+      "support_count": 38,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:1edabf22a8c9786d81369f5f99f3031f9769bde4e572ff1e1828432989332924",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210165038",
+      "target": "organization:I99065089",
+      "support_count": 33,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:c900cd11197cca58f577eea937ecaeb9d057e023a2dfcecbe035e4d50e3d152a",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I20231570",
+      "target": "organization:I99065089",
+      "support_count": 22,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:d4070103a447e71df70856b46167001d71e18f447d9f327a3f66c6a22d2ff45d",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4405271667",
+      "target": "organization:I99065089",
+      "support_count": 21,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:482f9e823e8cb695fd5e45136be03e78f7589be08d0425ac64e477ab39da6f9f",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I2250955327",
+      "target": "organization:I99065089",
+      "support_count": 20,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:af54c0925826657199bb65766b5cf38a11449b1f583483e0830b3827a2547dff",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I204983213",
+      "target": "organization:I99065089",
+      "support_count": 18,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:9b76e44dd1991b305b497acd721b3e2c938397f63dd262677090533e0439fe1e",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I45928872",
+      "target": "organization:I99065089",
+      "support_count": 16,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:bc0d7f3dd1bd26fe8581a74cbf91731497cd16bdcc316552a05b16444e893a56",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I180726961",
+      "target": "organization:I99065089",
+      "support_count": 15,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:289767b2a507dc599c6f40ab288c2ade60c45bd790158bc60bd3657d4eb5639f",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210112150",
+      "target": "organization:I99065089",
+      "support_count": 14,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:82dfe23dd38c07b277c040330d87069863742a0d9c68cf972c27d55150dcb36a",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I183067930",
+      "target": "organization:I99065089",
+      "support_count": 13,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:e2a95bdff8e1b998d13357ca18481c4660681262d51363b811b286b6ae8435d2",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I177725633",
+      "target": "organization:I99065089",
+      "support_count": 12,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:ec316687ca384cf808ab268f98060184785c9d9ad6bc62a82f79e13c95f0f37b",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I200769079",
+      "target": "organization:I99065089",
+      "support_count": 12,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:cc835012cedf8a831071ab76a8358d8c3dfbfc185a71c42f8f1b689f8dc772eb",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I125839683",
+      "target": "organization:I99065089",
+      "support_count": 11,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:e4ef0ffc27da08cb760b241180e2463afe701d7db78dbc6100b17028a846c3eb",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210128818",
+      "target": "organization:I99065089",
+      "support_count": 11,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:ab22d2dd7234965365e42143df12e990e41d1a9a05252bff0459959c02a9f645",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4391012619",
+      "target": "organization:I99065089",
+      "support_count": 10,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:e8803765258473956f5ed72a3e4a3602ea4f7a231044f31dea411b8a3dfe6068",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I157773358",
+      "target": "organization:I99065089",
+      "support_count": 9,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:bd1c0983b7fbfda4ba68ddd6761ec377e358d74d4914fd751c8a88e24566ab67",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I165932596",
+      "target": "organization:I99065089",
+      "support_count": 9,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:3e9acecbeb36dc32f0fa3df9afc6fd05ada9b577ee7ef84a8d42eb1271519691",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210113369",
+      "target": "organization:I99065089",
+      "support_count": 9,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:3da19389b08dd7b9b23f14523698c35b55cd6b773aa0c1c4c8d1b8d538762b4b",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I74973139",
+      "target": "organization:I99065089",
+      "support_count": 9,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:6778ced6594c40536a49b90107512cf998ad425ce31589548b0804ef1da56d8f",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I76130692",
+      "target": "organization:I99065089",
+      "support_count": 9,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:850cf0d64f62a132503b050b48fe8395d658fa4c0d02162243af3e87e2ca8f28",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I21193070",
+      "target": "organization:I99065089",
+      "support_count": 8,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:def249bd56cdd69b66cde408e150dda7f286560194c1e4addb186d1bd6779fe8",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210116924",
+      "target": "organization:I99065089",
+      "support_count": 8,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:d8f0e38bfc2bcc0f03a5f251c140dfee01167ecafdd4cbf9b73b0a4ba4c89a9f",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4405256866",
+      "target": "organization:I99065089",
+      "support_count": 8,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:4a32e0864017f2201a42943f22f92f507205e1dd843b9690b5c0c061839597ff",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I78988378",
+      "target": "organization:I99065089",
+      "support_count": 8,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:9440083a66e28fea36830ff925a88df1ebdcb9f1ed5033b11e42dd955d600c5b",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I1290206253",
+      "target": "organization:I99065089",
+      "support_count": 7,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:c28fa338b0a926b2d7f49fdaba95cc2151fb530affe34d40d61d7673b5e7b2fe",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I139759216",
+      "target": "organization:I99065089",
+      "support_count": 7,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:0da010ab7cc460d987ba3e88f0c66cc171f17554904b62ae7a3004478fbe3435",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I82880672",
+      "target": "organization:I99065089",
+      "support_count": 7,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:9f2a3975daef0d671e85d03db832b684e64d48229ac3674ef3fafaa5ebc95ed8",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I87445476",
+      "target": "organization:I99065089",
+      "support_count": 7,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:78816280e3e4403ffd87fcdb44e4789846b93dd0f34768c9d681fcec787e67db",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I204512498",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:0248caedb7a8af8fb6a231b71a28330b99a33689ff6bf2117c262f84e35be489",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210156404",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:50d8d3bf2f9da4cf12c52e375f4c2a4f944ac9949a700860e1b726bcb474c049",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4405259049",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:eb2e41225fbb5252cee0e00ca37587246499143ad13490d0c95850084b434934",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4405270328",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:bb6e3c011b40ddfbd3fd961ad42ac6589d2fe40864e70f3aec6465d46b5627f2",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I47720641",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:9fe3aeeb00d68392147270adffc59eee22e06b27de2c87ab16fc610883a88b17",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I881766915",
+      "target": "organization:I99065089",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:7e8e3d6c67a960934cfcfdfe8e20ac31b327b29d756d7a01483a7f886e75c552",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I172675005",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:4adc0f8a93e707d131f7a9b8612fb8c9c74a1671f199c67d4475aed1235e5ec4",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I191208505",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:5a2751d43bcaa78f4cbd436aca7947e21adadd4e3201bed5a88bfa49654a0048",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I205237279",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:166eaed55e7fd80687f77df18b99162213400af41bbbbbed1f2e5c88e8c8a888",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I25254941",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:42ac8dec184a9d63570994bcc2fa55887548d2f4acfeac1303dae5e6adf68e1e",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210090176",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:ed9f807b9260935114280d4d9200da8fc8c07d1700afe703b74aba6b25f61fd5",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4391768185",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:b2ec2d83e6428dcb1f44e017a866b64924eaa30f8f543f7a9dc25347af05ea2c",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I66867065",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:05ffa091ab6cd27d53065cd5956e06f38d264506af8051d7d1c28baac1b055ec",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I889458895",
+      "target": "organization:I99065089",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:9db044e23ebe526a71083a0cfa800e8f264dee341fb718b0eeebd89ea9e1cd0d",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I126520041",
+      "target": "organization:I99065089",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:a8fac7f6c9730721d4b7d0f134bd07c8cfec35ea1c0f6b30b556bd2d84ab7707",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I143868143",
+      "target": "organization:I99065089",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:176be59911ddff7378808033ebac211d1616198a8fc4553970adc0b29e26b816",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I17145004",
+      "target": "organization:I99065089",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:bbb5ae1e14272e761e82170d936dbd43b9e21edbac7b0727c48ca399aff594da",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I24943067",
+      "target": "organization:I99065089",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:45a69e62fa32c32015e3a84c4a653f4aee6c45a81e80339af065a8e7b4e4a0f1",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I3133055985",
+      "target": "organization:I99065089",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:1af90819fe93608013749fc0879114467155c6bf746ade6131b607f74ba9eb6d",
+      "relation": "AFFILIATED_WITH",
+      "source": "researcher:openalex:A5013994467",
+      "target": "organization:I4387153335",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:1f04aa8d307c37d073550fe64e6893eea2570b4193c37ae5c2561a9bfd31bd01",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210123185",
+      "target": "organization:I889458895",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:28874256ad9c384f948a94a74f46926c1a8a53ec1ac1129801b4869bff95c1b9",
+      "relation": "AFFILIATED_WITH",
+      "source": "researcher:openalex:A5060609860",
+      "target": "organization:I4387153335",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:3365873edce99fc5f18c8aba6e2848b4dd9caa3c6f7abcbf24b4b6088eb54254",
+      "relation": "AUTHORED",
+      "source": "researcher:openalex:A5013994467",
+      "target": "paper:aaai:2025:31983",
+      "support_count": null,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:5ba1785e687e606f336f6874a58a4c7d330513dd69f156e4bb12fc3160be8a2f",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2025:31983",
+      "target": "method:Q3621696",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:6ace99fdde9a2001a275c933c574d94273052042336278936f852d1de9bc2c98",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I16609230",
+      "target": "organization:I4387153335",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:878b58b61fb05e8dba4f895459fd871b740f4e1048c7885e46cfc31372fe7e04",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2025:33421",
+      "target": "method:Q3621696",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:9c5efa16832424a37e8506352e428d0d15cec23ef1931e19d37aa0832aa8da0a",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I50760025",
+      "target": "organization:I80947539",
+      "support_count": 2,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:c12b597d040ac59e162a919538e9c30e1255cd6ccb157736fd18cbdf8751eacd",
+      "relation": "AUTHORED",
+      "source": "researcher:openalex:A5060609860",
+      "target": "paper:aaai:2025:33421",
+      "support_count": null,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "edge:db9b7b355b5ac869b314bfa36b3d20c92c7ead56da90e6ec06c2058cb86a166a",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I168719708",
+      "target": "organization:I180726961",
+      "support_count": 4,
+      "kind": "graph",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I4387153335:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I4387153335",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I4405271667:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I4405271667",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I3923682:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I3923682",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I80947539:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I80947539",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I168719708:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I168719708",
+      "target": "method:Q3621696",
+      "support_count": 5,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I16609230:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I16609230",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I180726961:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I180726961",
+      "target": "method:Q3621696",
+      "support_count": 5,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I4210123185:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I4210123185",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I50760025:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I50760025",
+      "target": "method:Q3621696",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I889458895:method:Q3621696",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I889458895",
+      "target": "method:Q3621696",
+      "support_count": 3,
+      "kind": "computed",
+      "hop": 2
+     }
+    ],
+    "paper_ids": [
+     "paper:aaai:2025:31983",
+     "paper:aaai:2025:33421",
+     "paper:aaai:2025:32681",
+     "paper:ijcai:2025:12",
+     "paper:aaai:2024:29915",
+     "paper:ijcai:2025:918",
+     "paper:aaai:2025:32224",
+     "paper:ijcai:2025:569",
+     "paper:aaai:2025:32980",
+     "paper:aaai:2025:33571",
+     "paper:aaai:2025:34447",
+     "paper:aaai:2024:28524",
+     "paper:ijcai:2025:546",
+     "paper:aaai:2025:32135",
+     "paper:aaai:2025:32655",
+     "paper:aaai:2025:33597",
+     "paper:aaai:2025:33814",
+     "paper:ijcai:2024:627",
+     "paper:aaai:2025:33047",
+     "paper:aaai:2025:33434",
+     "paper:aaai:2025:34671",
+     "paper:ijcai:2024:78",
+     "paper:ijcai:2025:537"
+    ],
+    "citations": [],
+    "result_papers": [
+     {
+      "step": 2,
+      "tool": "aggregate",
+      "role": "papers_in_result",
+      "paper_ids": [
+       "paper:aaai:2025:31983",
+       "paper:aaai:2025:33421",
+       "paper:aaai:2025:32681",
+       "paper:ijcai:2025:12",
+       "paper:aaai:2024:29915",
+       "paper:ijcai:2025:918",
+       "paper:aaai:2025:32224",
+       "paper:ijcai:2025:569",
+       "paper:aaai:2025:32980",
+       "paper:aaai:2025:33571",
+       "paper:aaai:2025:34447",
+       "paper:aaai:2024:28524",
+       "paper:ijcai:2025:546",
+       "paper:aaai:2025:32135",
+       "paper:aaai:2025:32655",
+       "paper:aaai:2025:33597",
+       "paper:aaai:2025:33814",
+       "paper:ijcai:2024:627",
+       "paper:aaai:2025:33047",
+       "paper:aaai:2025:33434",
+       "paper:aaai:2025:34671",
+       "paper:ijcai:2024:78",
+       "paper:ijcai:2025:537"
+      ]
+     }
+    ],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "Written from graph query results",
+    "latency_s": 9.096
+   }
+  },
+  {
+   "demo_id": "demo-02-rising-methods-diffusion-orgs",
+   "title": "Fastest-growing methods and diffusion model specialists",
+   "question": "Which methods grew fastest as a share of AAAI and IJCAI papers from 2021 to 2025?",
+   "requested_mode": "auto",
+   "first_event_s": 1.431,
+   "first_step_s": 4.32,
+   "first_token_s": 4.32,
+   "total_latency_s": 4.32,
+   "result": {
+    "status": "ok",
+    "question": "Which methods grew fastest as a share of AAAI and IJCAI papers from 2021 to 2025?",
+    "mode": "multi_hop",
+    "parsed": {
+     "entities": [],
+     "year_min": 2021,
+     "year_max": 2025,
+     "after_year": null,
+     "venue": null,
+     "intent": "ranking",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [],
+    "plan": [
+     {
+      "tool": "trend",
+      "args": {
+       "subject_or_kind": "Method",
+       "period": "2021-2025",
+       "trend_class": "rising",
+       "sort_by": "slope_of_share",
+       "limit": 10
+      },
+      "purpose": ""
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "trend",
+      "purpose": "",
+      "args": {
+       "subject_or_kind": "Method",
+       "period": "2021-2025",
+       "trend_class": "rising",
+       "sort_by": "slope_of_share",
+       "limit": 10
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 5,
+      "rows": [
+       {
+        "share_change": 0.022212,
+        "count_change": 93,
+        "kind": "Method",
+        "id": "method:Q3621696",
+        "name": "Large Language Models (LLMs)",
+        "class": "rising",
+        "total_papers": 136,
+        "base_window_papers": 7,
+        "recent_window_papers": 126,
+        "cagr_of_share_2021_2025": 0.9146564672442798,
+        "slope_of_share": 0.0052214253235922225,
+        "slope_p_value": 0.07148323062416603,
+        "papers_by_year": {
+         "2021": 4,
+         "2022": 3,
+         "2023": 3,
+         "2024": 29,
+         "2025": 97
+        },
+        "share_by_year": {
+         "2021": 0.0017857142857142857,
+         "2022": 0.0015022533800701052,
+         "2023": 0.0013531799729364006,
+         "2024": 0.009291893623838513,
+         "2025": 0.023998020781791193
+        },
+        "rank": 1
+       },
+       {
+        "share_change": 0.001877,
+        "count_change": 10,
+        "kind": "Method",
+        "id": "method:Q55636383",
+        "name": "U-Net",
+        "class": "rising",
+        "total_papers": 29,
+        "base_window_papers": 4,
+        "recent_window_papers": 22,
+        "cagr_of_share_2021_2025": 0.2448540933091885,
+        "slope_of_share": 0.0006136827748002519,
+        "slope_p_value": 0.07089605747422989,
+        "papers_by_year": {
+         "2021": 3,
+         "2022": 1,
+         "2023": 3,
+         "2024": 9,
+         "2025": 13
+        },
+        "share_by_year": {
+         "2021": 0.0013392857142857143,
+         "2022": 0.000500751126690035,
+         "2023": 0.0013531799729364006,
+         "2024": 0.0028836911246395386,
+         "2025": 0.0032162295893122216
+        },
+        "rank": 2
+       },
+       {
+        "share_change": 0.002323,
+        "count_change": 11,
+        "kind": "Method",
+        "id": "method:a9ebaa219a8944d8",
+        "name": "Graph Contrastive Learning",
+        "class": "rising",
+        "total_papers": 31,
+        "base_window_papers": 6,
+        "recent_window_papers": 20,
+        "cagr_of_share_2021_2025": 0.37765751773021594,
+        "slope_of_share": 0.0004886611260869658,
+        "slope_p_value": 0.021507528846477254,
+        "papers_by_year": {
+         "2021": 2,
+         "2022": 4,
+         "2023": 5,
+         "2024": 7,
+         "2025": 13
+        },
+        "share_by_year": {
+         "2021": 0.0008928571428571428,
+         "2022": 0.00200300450676014,
+         "2023": 0.0022552999548940008,
+         "2024": 0.002242870874719641,
+         "2025": 0.0032162295893122216
+        },
+        "rank": 3
+       },
+       {
+        "share_change": 0.001829,
+        "count_change": 9,
+        "kind": "Method",
+        "id": "method:Q50818671",
+        "name": "Federated Learning",
+        "class": "rising",
+        "total_papers": 27,
+        "base_window_papers": 6,
+        "recent_window_papers": 18,
+        "cagr_of_share_2021_2025": 0.3213065858287554,
+        "slope_of_share": 0.00038970021564658976,
+        "slope_p_value": 0.0678582981334936,
+        "papers_by_year": {
+         "2021": 2,
+         "2022": 4,
+         "2023": 3,
+         "2024": 7,
+         "2025": 11
+        },
+        "share_by_year": {
+         "2021": 0.0008928571428571428,
+         "2022": 0.00200300450676014,
+         "2023": 0.0013531799729364006,
+         "2024": 0.002242870874719641,
+         "2025": 0.0027214250371103412
+        },
+        "rank": 4
+       },
+       {
+        "share_change": 0.001285,
+        "count_change": 6,
+        "kind": "Method",
+        "id": "method:Q2852531",
+        "name": "Answer Set Programming",
+        "class": "rising",
+        "total_papers": 17,
+        "base_window_papers": 3,
+        "recent_window_papers": 11,
+        "cagr_of_share_2021_2025": 0.40341927604070604,
+        "slope_of_share": 0.0002850912969015744,
+        "slope_p_value": 0.01605479457778616,
+        "papers_by_year": {
+         "2021": 1,
+         "2022": 2,
+         "2023": 3,
+         "2024": 4,
+         "2025": 7
+        },
+        "share_by_year": {
+         "2021": 0.0004464285714285714,
+         "2022": 0.00100150225338007,
+         "2023": 0.0013531799729364006,
+         "2024": 0.001281640499839795,
+         "2025": 0.0017318159327065809
+        },
+        "rank": 5
+       }
+      ],
+      "source_kind": "precomputed_analysis_v2",
+      "note": "5 rising methods, ordered by yearly change in share (descriptive (p <= 0.10 per subject, no multiple-testing correction)). Caveats: Only two venues (AAAI and IJCAI) are covered, so a trend is a trend in these proceedings, not in the field.; Venue size changes from 2,240 papers in 2021 to 4,042 in 2025; shares correct for it, raw counts do not.",
+      "paper_ids": [],
+      "evidence_ids": [],
+      "result_kind": "trend",
+      "metric": "slope_of_share",
+      "metric_label": "Yearly change in share",
+      "total_count": 5,
+      "population_papers": null,
+      "basis": null,
+      "caveats": [],
+      "context_rows": [],
+      "depends_on": []
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "Rising methods ordered by yearly change in share, AAAI and IJCAI together [step 1]:\n1. Large Language Models (LLMs): 0.2% of papers in 2021 and 2.4% in 2025 (136 papers in all)\n2. U-Net: 0.1% of papers in 2021 and 0.3% in 2025 (29 papers in all)\n3. Graph Contrastive Learning: 0.1% of papers in 2021 and 0.3% in 2025 (31 papers in all)\n4. Federated Learning: 0.1% of papers in 2021 and 0.3% in 2025 (27 papers in all)\n5. Answer Set Programming: 0.0% of papers in 2021 and 0.2% in 2025 (17 papers in all)\nThese are trends in two conference series, not in the whole field.",
+    "answer_source": "results",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [],
+    "subgraph_edges": [],
+    "paper_ids": [],
+    "citations": [],
+    "result_papers": [],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "Written from graph query results",
+    "latency_s": 4.32
+   }
+  },
+  {
+   "demo_id": "demo-03-method-task-cooccurrence",
+   "title": "Diffusion models co-occurring tasks and datasets",
+   "question": "Which tasks co-occur most with diffusion models, and what datasets are used with diffusion models?",
+   "requested_mode": "auto",
+   "first_event_s": 0.89,
+   "first_step_s": 3.907,
+   "first_token_s": 3.912,
+   "total_latency_s": 3.912,
+   "result": {
+    "status": "ok",
+    "question": "Which tasks co-occur most with diffusion models, and what datasets are used with diffusion models?",
+    "mode": "multi_hop",
+    "parsed": {
+     "entities": [
+      {
+       "text": "diffusion models",
+       "entity_type": "Method"
+      }
+     ],
+     "year_min": null,
+     "year_max": null,
+     "after_year": null,
+     "venue": null,
+     "intent": "lookup",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "diffusion models",
+      "entity_type": "Method",
+      "id": "method:Q114617315",
+      "name": "diffusion models",
+      "paper_count": 149,
+      "selection_reason": "most_papers",
+      "implied_kind": null,
+      "alternatives": [
+       {
+        "id": "method:5f6603fd5841ab77",
+        "label": "Method",
+        "name": "diffusion",
+        "paper_count": 3
+       },
+       {
+        "id": "method:bc99a2e2159e4085",
+        "label": "Method",
+        "name": "diffusion probabilistic models",
+        "paper_count": 17
+       },
+       {
+        "id": "method:724060b4b8b5c47d",
+        "label": "Method",
+        "name": "conditional diffusion models",
+        "paper_count": 16
+       },
+       {
+        "id": "method:Q130641540",
+        "label": "Method",
+        "name": "Latent Diffusion Model",
+        "paper_count": 15
+       },
+       {
+        "id": "method:11597e6fd85e6a7b",
+        "label": "Method",
+        "name": "text-to-image diffusion models",
+        "paper_count": 13
+       }
+      ],
+      "kind_choices": []
+     }
+    ],
+    "plan": [
+     {
+      "tool": "neighbors",
+      "args": {
+       "node_id": "method:Q114617315",
+       "predicates": null,
+       "filters": {
+        "target_labels": [
+         "Task"
+        ],
+        "include_cooccurrence": true
+       },
+       "limit": 10
+      },
+      "purpose": ""
+     },
+     {
+      "tool": "neighbors",
+      "args": {
+       "node_id": "method:Q114617315",
+       "predicates": null,
+       "filters": {
+        "target_labels": [
+         "Dataset"
+        ],
+        "include_cooccurrence": true
+       },
+       "limit": 10
+      },
+      "purpose": ""
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "neighbors",
+      "purpose": "",
+      "args": {
+       "node_id": "method:Q114617315",
+       "limit": 10,
+       "filters": {
+        "target_labels": [
+         "Task"
+        ],
+        "include_cooccurrence": true
+       }
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 10,
+      "rows": [
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:Q545981",
+        "source_id": "method:Q114617315",
+        "target_id": "task:Q545981",
+        "neighbor_id": "task:Q545981",
+        "neighbor_label": "Task",
+        "neighbor_name": "image editing",
+        "support_count": 4,
+        "paper_ids": [
+         "paper:aaai:2025:33819",
+         "paper:aaai:2024:28255",
+         "paper:aaai:2025:32725",
+         "paper:aaai:2025:32901"
+        ],
+        "years": [
+         2025,
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:dbe4691e5c878c5f",
+        "source_id": "method:Q114617315",
+        "target_id": "task:dbe4691e5c878c5f",
+        "neighbor_id": "task:dbe4691e5c878c5f",
+        "neighbor_label": "Task",
+        "neighbor_name": "Sequential Recommendation",
+        "support_count": 4,
+        "paper_ids": [
+         "paper:ijcai:2024:251",
+         "paper:ijcai:2025:346",
+         "paper:aaai:2025:33341",
+         "paper:aaai:2025:33370"
+        ],
+        "years": [
+         2024,
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:4fb6c23edf82feab",
+        "source_id": "method:Q114617315",
+        "target_id": "task:4fb6c23edf82feab",
+        "neighbor_id": "task:4fb6c23edf82feab",
+        "neighbor_label": "Task",
+        "neighbor_name": "low-light image enhancement",
+        "support_count": 3,
+        "paper_ids": [
+         "paper:ijcai:2023:199",
+         "paper:aaai:2024:28273",
+         "paper:aaai:2025:32565"
+        ],
+        "years": [
+         2023,
+         2024,
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:071c4cb2e1b71877",
+        "source_id": "method:Q114617315",
+        "target_id": "task:071c4cb2e1b71877",
+        "neighbor_id": "task:071c4cb2e1b71877",
+        "neighbor_label": "Task",
+        "neighbor_name": "motion generation",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:27988",
+         "paper:aaai:2025:32561"
+        ],
+        "years": [
+         2024,
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:272049ef15fcde06",
+        "source_id": "method:Q114617315",
+        "target_id": "task:272049ef15fcde06",
+        "neighbor_id": "task:272049ef15fcde06",
+        "neighbor_label": "Task",
+        "neighbor_name": "Unsupervised Anomaly Detection",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:ijcai:2024:270",
+         "paper:aaai:2024:27910"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:57818a3c494e3a6f",
+        "source_id": "method:Q114617315",
+        "target_id": "task:57818a3c494e3a6f",
+        "neighbor_id": "task:57818a3c494e3a6f",
+        "neighbor_label": "Task",
+        "neighbor_name": "image generation",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:28155",
+         "paper:aaai:2024:28074"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:Q7575395",
+        "source_id": "method:Q114617315",
+        "target_id": "task:Q7575395",
+        "neighbor_id": "task:Q7575395",
+        "neighbor_label": "Task",
+        "neighbor_name": "Speech Enhancement",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:ijcai:2025:713",
+         "paper:aaai:2023:26597"
+        ],
+        "years": [
+         2025,
+         2023
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:b55616419cdbc810",
+        "source_id": "method:Q114617315",
+        "target_id": "task:b55616419cdbc810",
+        "neighbor_id": "task:b55616419cdbc810",
+        "neighbor_label": "Task",
+        "neighbor_name": "image super-resolution",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:28746",
+         "paper:aaai:2025:32247"
+        ],
+        "years": [
+         2024,
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "APPLIED_TO",
+        "source_id": "method:Q114617315",
+        "target_id": "task:dbe4691e5c878c5f",
+        "edge_id": "edge:012a8b41eb606803d4681e21d4d245b0e434d506ef4e44a94268d8c2ce49c4f5",
+        "support_count": 2,
+        "fractional_weight": null,
+        "evidence_ids": [
+         "evidence:extracted:65355c85bb7a126847c60a8a",
+         "evidence:extracted:1af4d3fa5a832c80b93cc41e"
+        ],
+        "support_paper_ids": [
+         "paper:aaai:2025:33370",
+         "paper:ijcai:2025:346"
+        ],
+        "evidence_kind": "extracted",
+        "neighbor_id": "task:dbe4691e5c878c5f",
+        "neighbor_label": "Task",
+        "neighbor_name": "Sequential Recommendation",
+        "neighbor_year": null,
+        "neighbor_sector": null,
+        "neighbor_country_code": null,
+        "source_kind": "extracted_edge"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:task:0139c13eca32e028",
+        "source_id": "method:Q114617315",
+        "target_id": "task:0139c13eca32e028",
+        "neighbor_id": "task:0139c13eca32e028",
+        "neighbor_label": "Task",
+        "neighbor_name": "super-resolution",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2024:27833"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       }
+      ],
+      "source_kind": "mixed",
+      "note": "12 unique neighbors; showing the 10 best supported; 10 are paper co-occurrence partners (shared papers as evidence, not stored edges).",
+      "paper_ids": [
+       "paper:aaai:2025:33819",
+       "paper:aaai:2024:28255",
+       "paper:aaai:2025:32725",
+       "paper:aaai:2025:32901",
+       "paper:ijcai:2024:251",
+       "paper:ijcai:2025:346",
+       "paper:aaai:2025:33341",
+       "paper:aaai:2025:33370",
+       "paper:ijcai:2023:199",
+       "paper:aaai:2024:28273",
+       "paper:aaai:2025:32565",
+       "paper:aaai:2024:27988",
+       "paper:aaai:2025:32561",
+       "paper:ijcai:2024:270",
+       "paper:aaai:2024:27910",
+       "paper:aaai:2024:28155",
+       "paper:aaai:2024:28074",
+       "paper:ijcai:2025:713",
+       "paper:aaai:2023:26597",
+       "paper:aaai:2024:28746",
+       "paper:aaai:2025:32247",
+       "paper:aaai:2024:27833"
+      ],
+      "evidence_ids": [
+       "evidence:extracted:65355c85bb7a126847c60a8a",
+       "evidence:extracted:1af4d3fa5a832c80b93cc41e"
+      ],
+      "result_kind": "neighborhood",
+      "metric": "support_count",
+      "metric_label": "Supporting papers",
+      "total_count": 12,
+      "population_papers": null,
+      "basis": null,
+      "caveats": [],
+      "context_rows": [],
+      "depends_on": []
+     },
+     {
+      "step": 2,
+      "tool": "neighbors",
+      "purpose": "",
+      "args": {
+       "node_id": "method:Q114617315",
+       "limit": 10,
+       "filters": {
+        "target_labels": [
+         "Dataset"
+        ],
+        "include_cooccurrence": true
+       }
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 10,
+      "rows": [
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:e914e29fce31429d",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:e914e29fce31429d",
+        "neighbor_id": "dataset:e914e29fce31429d",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "MVTec AD",
+        "support_count": 2,
+        "paper_ids": [
+         "paper:aaai:2024:27910",
+         "paper:aaai:2024:28690"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:0633a5703a78bd81",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:0633a5703a78bd81",
+        "neighbor_id": "dataset:0633a5703a78bd81",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "nuScenes",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2024:28620"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:1044c1ac256f50e6",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:1044c1ac256f50e6",
+        "neighbor_id": "dataset:1044c1ac256f50e6",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "DIV2K",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32360"
+        ],
+        "years": [
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:2315797f6e55f906",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:2315797f6e55f906",
+        "neighbor_id": "dataset:2315797f6e55f906",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "ActivityNet-1.3",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32221"
+        ],
+        "years": [
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:2adbfdeff23e2b72",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:2adbfdeff23e2b72",
+        "neighbor_id": "dataset:2adbfdeff23e2b72",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "Visual Genome",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2024:28155"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:398b78d80fccad0b",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:398b78d80fccad0b",
+        "neighbor_id": "dataset:398b78d80fccad0b",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "LaSOT",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:ijcai:2024:183"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:4a1d01406e8765fa",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:4a1d01406e8765fa",
+        "neighbor_id": "dataset:4a1d01406e8765fa",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "real-world datasets",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32469"
+        ],
+        "years": [
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:4f1f711b796b295b",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:4f1f711b796b295b",
+        "neighbor_id": "dataset:4f1f711b796b295b",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "CIFAR-100",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32073"
+        ],
+        "years": [
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:5493e6c120b3985b",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:5493e6c120b3985b",
+        "neighbor_id": "dataset:5493e6c120b3985b",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "StarCraft Multi-Agent Challenge",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:aaai:2024:29698"
+        ],
+        "years": [
+         2024
+        ],
+        "source_kind": "paper_cooccurrence"
+       },
+       {
+        "center_id": "method:Q114617315",
+        "relation": "COOCCURS_IN_PAPERS",
+        "edge_id": "cooccur:method:Q114617315:dataset:64f89a6260ba11d7",
+        "source_id": "method:Q114617315",
+        "target_id": "dataset:64f89a6260ba11d7",
+        "neighbor_id": "dataset:64f89a6260ba11d7",
+        "neighbor_label": "Dataset",
+        "neighbor_name": "KITTI dataset",
+        "support_count": 1,
+        "paper_ids": [
+         "paper:ijcai:2025:981"
+        ],
+        "years": [
+         2025
+        ],
+        "source_kind": "paper_cooccurrence"
+       }
+      ],
+      "source_kind": "paper_cooccurrence",
+      "note": "10 unique neighbors; 10 are paper co-occurrence partners (shared papers as evidence, not stored edges).",
+      "paper_ids": [
+       "paper:aaai:2024:27910",
+       "paper:aaai:2024:28690",
+       "paper:aaai:2024:28620",
+       "paper:aaai:2025:32360",
+       "paper:aaai:2025:32221",
+       "paper:aaai:2024:28155",
+       "paper:ijcai:2024:183",
+       "paper:aaai:2025:32469",
+       "paper:aaai:2025:32073",
+       "paper:aaai:2024:29698",
+       "paper:ijcai:2025:981"
+      ],
+      "evidence_ids": [],
+      "result_kind": "neighborhood",
+      "metric": "support_count",
+      "metric_label": "Supporting papers",
+      "total_count": 10,
+      "population_papers": null,
+      "basis": null,
+      "caveats": [],
+      "context_rows": [],
+      "depends_on": []
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "12 entities are linked to diffusion models [step 1].\nThe most strongly supported:\n- image editing (appears in the same papers): 4 papers with both\n- Sequential Recommendation (appears in the same papers): 4 papers with both\n- low-light image enhancement (appears in the same papers): 3 papers with both\n- motion generation (appears in the same papers): 2 papers with both\n- Unsupervised Anomaly Detection (appears in the same papers): 2 papers with both\n- image generation (appears in the same papers): 2 papers with both\n- Speech Enhancement (appears in the same papers): 2 papers with both\n- image super-resolution (appears in the same papers): 2 papers with both\n- Sequential Recommendation (applied to): 2 supporting papers\n- super-resolution (appears in the same papers): 1 papers with both\n10 datasets appear in the same papers as diffusion models [step 2].\nThe most strongly supported:\n- MVTec AD: 2 papers with both\n- nuScenes: 1 papers with both\n- DIV2K: 1 papers with both\n- ActivityNet-1.3: 1 papers with both\n- Visual Genome: 1 papers with both\n- LaSOT: 1 papers with both\n- real-world datasets: 1 papers with both\n- CIFAR-100: 1 papers with both\n- StarCraft Multi-Agent Challenge: 1 papers with both\n- KITTI dataset: 1 papers with both",
+    "answer_source": "results",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [
+     {
+      "id": "method:Q114617315",
+      "label": "Method",
+      "name": "diffusion models",
+      "hop": 1,
+      "role_step": 2,
+      "role": "anchor"
+     },
+     {
+      "id": "task:Q545981",
+      "label": "Task",
+      "name": "image editing",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:dbe4691e5c878c5f",
+      "label": "Task",
+      "name": "Sequential Recommendation",
+      "role": "result",
+      "value": 4,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:4fb6c23edf82feab",
+      "label": "Task",
+      "name": "low-light image enhancement",
+      "role": "result",
+      "value": 3,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:071c4cb2e1b71877",
+      "label": "Task",
+      "name": "motion generation",
+      "role": "result",
+      "value": 2,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:272049ef15fcde06",
+      "label": "Task",
+      "name": "Unsupervised Anomaly Detection",
+      "role": "result",
+      "value": 2,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:57818a3c494e3a6f",
+      "label": "Task",
+      "name": "image generation",
+      "role": "result",
+      "value": 2,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:Q7575395",
+      "label": "Task",
+      "name": "Speech Enhancement",
+      "role": "result",
+      "value": 2,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:b55616419cdbc810",
+      "label": "Task",
+      "name": "image super-resolution",
+      "role": "result",
+      "value": 2,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "task:0139c13eca32e028",
+      "label": "Task",
+      "name": "super-resolution",
+      "role": "result",
+      "value": 1,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "dataset:e914e29fce31429d",
+      "label": "Dataset",
+      "name": "MVTec AD",
+      "role": "result",
+      "value": 2,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:0633a5703a78bd81",
+      "label": "Dataset",
+      "name": "nuScenes",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:1044c1ac256f50e6",
+      "label": "Dataset",
+      "name": "DIV2K",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:2315797f6e55f906",
+      "label": "Dataset",
+      "name": "ActivityNet-1.3",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:2adbfdeff23e2b72",
+      "label": "Dataset",
+      "name": "Visual Genome",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:398b78d80fccad0b",
+      "label": "Dataset",
+      "name": "LaSOT",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:4a1d01406e8765fa",
+      "label": "Dataset",
+      "name": "real-world datasets",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:4f1f711b796b295b",
+      "label": "Dataset",
+      "name": "CIFAR-100",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:5493e6c120b3985b",
+      "label": "Dataset",
+      "name": "StarCraft Multi-Agent Challenge",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     },
+     {
+      "id": "dataset:64f89a6260ba11d7",
+      "label": "Dataset",
+      "name": "KITTI dataset",
+      "role": "result",
+      "value": 1,
+      "hop": 2,
+      "role_step": 2
+     }
+    ],
+    "subgraph_edges": [
+     {
+      "edge_id": "cooccur:method:Q114617315:task:Q545981",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:Q545981",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:dbe4691e5c878c5f",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:dbe4691e5c878c5f",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:4fb6c23edf82feab",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:4fb6c23edf82feab",
+      "support_count": 3,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:071c4cb2e1b71877",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:071c4cb2e1b71877",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:272049ef15fcde06",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:272049ef15fcde06",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:57818a3c494e3a6f",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:57818a3c494e3a6f",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:Q7575395",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:Q7575395",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:b55616419cdbc810",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:b55616419cdbc810",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:012a8b41eb606803d4681e21d4d245b0e434d506ef4e44a94268d8c2ce49c4f5",
+      "relation": "APPLIED_TO",
+      "source": "method:Q114617315",
+      "target": "task:dbe4691e5c878c5f",
+      "support_count": 2,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:task:0139c13eca32e028",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "task:0139c13eca32e028",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:e914e29fce31429d",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:e914e29fce31429d",
+      "support_count": 2,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:0633a5703a78bd81",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:0633a5703a78bd81",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:1044c1ac256f50e6",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:1044c1ac256f50e6",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:2315797f6e55f906",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:2315797f6e55f906",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:2adbfdeff23e2b72",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:2adbfdeff23e2b72",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:398b78d80fccad0b",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:398b78d80fccad0b",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:4a1d01406e8765fa",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:4a1d01406e8765fa",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:4f1f711b796b295b",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:4f1f711b796b295b",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:5493e6c120b3985b",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:5493e6c120b3985b",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     },
+     {
+      "edge_id": "cooccur:method:Q114617315:dataset:64f89a6260ba11d7",
+      "relation": "COOCCURS_IN_PAPERS",
+      "source": "method:Q114617315",
+      "target": "dataset:64f89a6260ba11d7",
+      "support_count": 1,
+      "kind": "computed",
+      "hop": 2
+     }
+    ],
+    "paper_ids": [
+     "paper:aaai:2025:33819",
+     "paper:aaai:2024:28255",
+     "paper:aaai:2025:32725",
+     "paper:aaai:2025:32901",
+     "paper:ijcai:2024:251",
+     "paper:ijcai:2025:346",
+     "paper:aaai:2025:33341",
+     "paper:aaai:2025:33370",
+     "paper:ijcai:2023:199",
+     "paper:aaai:2024:28273",
+     "paper:aaai:2025:32565",
+     "paper:aaai:2024:27988",
+     "paper:aaai:2025:32561",
+     "paper:ijcai:2024:270",
+     "paper:aaai:2024:27910",
+     "paper:aaai:2024:28155",
+     "paper:aaai:2024:28074",
+     "paper:ijcai:2025:713",
+     "paper:aaai:2023:26597",
+     "paper:aaai:2024:28746",
+     "paper:aaai:2025:32247",
+     "paper:aaai:2024:27833",
+     "paper:aaai:2024:28690",
+     "paper:aaai:2024:28620",
+     "paper:aaai:2025:32360",
+     "paper:aaai:2025:32221",
+     "paper:ijcai:2024:183",
+     "paper:aaai:2025:32469",
+     "paper:aaai:2025:32073",
+     "paper:aaai:2024:29698",
+     "paper:ijcai:2025:981"
+    ],
+    "citations": [],
+    "result_papers": [
+     {
+      "step": 1,
+      "tool": "neighbors",
+      "role": "papers_in_result",
+      "paper_ids": [
+       "paper:aaai:2025:33819",
+       "paper:aaai:2024:28255",
+       "paper:aaai:2025:32725",
+       "paper:aaai:2025:32901",
+       "paper:ijcai:2024:251",
+       "paper:ijcai:2025:346",
+       "paper:aaai:2025:33341",
+       "paper:aaai:2025:33370",
+       "paper:ijcai:2023:199",
+       "paper:aaai:2024:28273",
+       "paper:aaai:2025:32565",
+       "paper:aaai:2024:27988",
+       "paper:aaai:2025:32561",
+       "paper:ijcai:2024:270",
+       "paper:aaai:2024:27910",
+       "paper:aaai:2024:28155",
+       "paper:aaai:2024:28074",
+       "paper:ijcai:2025:713",
+       "paper:aaai:2023:26597",
+       "paper:aaai:2024:28746",
+       "paper:aaai:2025:32247",
+       "paper:aaai:2024:27833"
+      ]
+     },
+     {
+      "step": 2,
+      "tool": "neighbors",
+      "role": "papers_in_result",
+      "paper_ids": [
+       "paper:aaai:2024:27910",
+       "paper:aaai:2024:28690",
+       "paper:aaai:2024:28620",
+       "paper:aaai:2025:32360",
+       "paper:aaai:2025:32221",
+       "paper:aaai:2024:28155",
+       "paper:ijcai:2024:183",
+       "paper:aaai:2025:32469",
+       "paper:aaai:2025:32073",
+       "paper:aaai:2024:29698",
+       "paper:ijcai:2025:981"
+      ]
+     }
+    ],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "Written from graph query results",
+    "latency_s": 3.912
+   }
+  },
+  {
+   "demo_id": "demo-04-researcher-path",
+   "title": "Co-authorship path between Shirui Pan and Chengjie Wang",
+   "question": "How is Shirui Pan connected to Chengjie Wang in the co-authorship network?",
+   "requested_mode": "auto",
+   "first_event_s": 0.852,
+   "first_step_s": null,
+   "first_token_s": null,
+   "total_latency_s": 0.852,
+   "result": {
+    "status": "needs_disambiguation",
+    "outcome": "ambiguous",
+    "question": "How is Shirui Pan connected to Chengjie Wang in the co-authorship network?",
+    "language": "en",
+    "parsed": {
+     "entities": [
+      {
+       "text": "Shirui Pan",
+       "entity_type": "Researcher"
+      },
+      {
+       "text": "Chengjie Wang",
+       "entity_type": "Researcher"
+      }
+     ],
+     "year_min": null,
+     "year_max": null,
+     "after_year": null,
+     "venue": null,
+     "intent": "lookup",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "Shirui Pan",
+      "entity_type": "Researcher",
+      "id": "researcher:openalex:A5008056593",
+      "name": "Shirui Pan",
+      "alternatives": []
+     }
+    ],
+    "disambiguation": [
+     {
+      "mention": "Chengjie Wang",
+      "entity_type": "Researcher",
+      "candidates": [
+       {
+        "id": "researcher:openalex:A5023834700",
+        "label": "Researcher",
+        "name": "Chengjie Wang",
+        "key": null,
+        "surfaces": [],
+        "year": null,
+        "sector": null,
+        "country_code": null,
+        "openalex_id": "A5023834700",
+        "paper_count": 22,
+        "wikipedia_url": null,
+        "match_tier": 0,
+        "affiliations": [
+         "Tencent (China)",
+         "Shanghai Jiao Tong University"
+        ]
+       },
+       {
+        "id": "researcher:openalex:A5101560553",
+        "label": "Researcher",
+        "name": "Chengjie Wang",
+        "key": null,
+        "surfaces": [],
+        "year": null,
+        "sector": null,
+        "country_code": null,
+        "openalex_id": "A5101560553",
+        "paper_count": 2,
+        "wikipedia_url": null,
+        "match_tier": 0,
+        "affiliations": [
+         "Tencent (China)"
+        ]
+       }
+      ]
+     }
+    ],
+    "answer": "Several researchers match that name. Choose the one you mean.",
+    "answer_source": "results",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "steps": [],
+    "subgraph_nodes": [],
+    "subgraph_edges": [],
+    "paper_ids": [],
+    "ai_generated_label": "Written from graph query results",
+    "latency_s": 0.852
+   }
+  },
+  {
+   "demo_id": "demo-05-causal-lift",
+   "title": "Organizations specialized in causal inference by lift",
+   "question": "Which organizations specialize most in Causal inference by lift?",
+   "requested_mode": "auto",
+   "first_event_s": 0.847,
+   "first_step_s": 2.084,
+   "first_token_s": 2.084,
+   "total_latency_s": 2.084,
+   "result": {
+    "status": "ok",
+    "question": "Which organizations specialize most in Causal inference by lift?",
+    "mode": "multi_hop",
+    "parsed": {
+     "entities": [
+      {
+       "text": "Causal inference",
+       "entity_type": "Task"
+      },
+      {
+       "text": "lift",
+       "entity_type": "Method"
+      }
+     ],
+     "year_min": null,
+     "year_max": null,
+     "after_year": null,
+     "venue": null,
+     "intent": "ranking",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "Causal inference",
+      "entity_type": "Topic",
+      "id": "topic:causal-inference",
+      "name": "Causal inference",
+      "paper_count": 182,
+      "selection_reason": "most_papers",
+      "implied_kind": null,
+      "alternatives": [
+       {
+        "id": "task:e8299f0a4fe25a12",
+        "label": "Task",
+        "name": "causal inference",
+        "paper_count": 7
+       },
+       {
+        "id": "method:9907c4f31b488686",
+        "label": "Method",
+        "name": "causal inference",
+        "paper_count": 6
+       }
+      ],
+      "kind_choices": [
+       {
+        "id": "task:e8299f0a4fe25a12",
+        "label": "Task",
+        "name": "causal inference",
+        "paper_count": 7
+       },
+       {
+        "id": "method:9907c4f31b488686",
+        "label": "Method",
+        "name": "causal inference",
+        "paper_count": 6
+       }
+      ]
+     },
+     {
+      "text": "lift",
+      "entity_type": "Method",
+      "id": null,
+      "name": null
+     }
+    ],
+    "plan": [
+     {
+      "tool": "rank",
+      "args": {
+       "network": "N2",
+       "scope": "topic:causal-inference",
+       "measure": "lift",
+       "limit": 10
+      },
+      "purpose": ""
+     }
+    ],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "rank",
+      "purpose": "",
+      "args": {
+       "network": "N2",
+       "scope": "topic:causal-inference",
+       "measure": "lift",
+       "limit": 10
+      },
+      "status": "ok",
+      "empty": false,
+      "row_count": 10,
+      "rows": [
+       {
+        "id": "organization:I9341345",
+        "name": "University of Lübeck",
+        "score": 0.0005185175448575047,
+        "ppr_score": 0.0005185175448575047,
+        "global_pagerank": 2.345298162804017e-05,
+        "lift": 22.1088,
+        "rca": 49.8791,
+        "subject_papers": 4,
+        "total_papers": 6,
+        "rank": 1
+       },
+       {
+        "id": "organization:I180203408",
+        "name": "Yokohama National University",
+        "score": 0.0007221996346865197,
+        "ppr_score": 0.0007221996346865197,
+        "global_pagerank": 4.287355840619393e-05,
+        "lift": 16.8449,
+        "rca": 37.4093,
+        "subject_papers": 4,
+        "total_papers": 8,
+        "rank": 2
+       },
+       {
+        "id": "organization:I170239107",
+        "name": "University of South Australia",
+        "score": 0.00040317954534436156,
+        "ppr_score": 0.00040317954534436156,
+        "global_pagerank": 3.364689411128e-05,
+        "lift": 11.9827,
+        "rca": 51.7975,
+        "subject_papers": 9,
+        "total_papers": 13,
+        "rank": 3
+       },
+       {
+        "id": "organization:I139024713",
+        "name": "Guangdong University of Technology",
+        "score": 0.0014167214595789852,
+        "ppr_score": 0.0014167214595789852,
+        "global_pagerank": 0.00020550298483330707,
+        "lift": 6.8939,
+        "rca": 19.4529,
+        "subject_papers": 13,
+        "total_papers": 50,
+        "rank": 4
+       },
+       {
+        "id": "organization:I32574673",
+        "name": "Shantou University",
+        "score": 0.00025513909903125985,
+        "ppr_score": 0.00025513909903125985,
+        "global_pagerank": 3.883470566821161e-05,
+        "lift": 6.5699,
+        "rca": 27.2068,
+        "subject_papers": 4,
+        "total_papers": 11,
+        "rank": 5
+       },
+       {
+        "id": "organization:I8204097",
+        "name": "Ludwig-Maximilians-Universität München",
+        "score": 0.0005272623317179536,
+        "ppr_score": 0.0005272623317179536,
+        "global_pagerank": 0.00012064172467894284,
+        "lift": 4.3705,
+        "rca": 10.3198,
+        "subject_papers": 4,
+        "total_papers": 29,
+        "rank": 6
+       },
+       {
+        "id": "organization:I4210128801",
+        "name": "Helmholtz Center for Information Security",
+        "score": 0.00039578391711617665,
+        "ppr_score": 0.00039578391711617665,
+        "global_pagerank": 0.00011012790004845495,
+        "lift": 3.5939,
+        "rca": 10.2025,
+        "subject_papers": 3,
+        "total_papers": 22,
+        "rank": 7
+       },
+       {
+        "id": "organization:I91712215",
+        "name": "Saarland University",
+        "score": 0.00044306009288965365,
+        "ppr_score": 0.00044306009288965365,
+        "global_pagerank": 0.00012596506456140328,
+        "lift": 3.5173,
+        "rca": 6.9599,
+        "subject_papers": 4,
+        "total_papers": 43,
+        "rank": 8
+       },
+       {
+        "id": "organization:I5124864",
+        "name": "École Polytechnique Fédérale de Lausanne",
+        "score": 0.0007109482983690336,
+        "ppr_score": 0.0007109482983690336,
+        "global_pagerank": 0.00020566572331136594,
+        "lift": 3.4568,
+        "rca": 6.0664,
+        "subject_papers": 3,
+        "total_papers": 37,
+        "rank": 9
+       },
+       {
+        "id": "organization:I78577930",
+        "name": "Columbia University",
+        "score": 0.0009839711907842683,
+        "ppr_score": 0.0009839711907842683,
+        "global_pagerank": 0.00030107063418087905,
+        "lift": 3.2682,
+        "rca": 9.0689,
+        "subject_papers": 8,
+        "total_papers": 66,
+        "rank": 10
+       }
+      ],
+      "source_kind": "precomputed_analysis_v2",
+      "note": "Precomputed personalized PageRank lift (analysis-final-exam-v2) for Topic 'Causal inference' (182 papers).",
+      "paper_ids": [],
+      "evidence_ids": [],
+      "result_kind": "ranking",
+      "metric": "lift",
+      "metric_label": "Lift of personalized PageRank",
+      "total_count": null,
+      "population_papers": null,
+      "basis": null,
+      "caveats": [],
+      "context_rows": [],
+      "depends_on": []
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "Ranked by lift of personalized PageRank for Causal inference [step 1]:\n1. University of Lübeck: 22.11 times (4 of 6 papers on the subject)\n2. Yokohama National University: 16.84 times (4 of 8 papers on the subject)\n3. University of South Australia: 11.98 times (9 of 13 papers on the subject)\n4. Guangdong University of Technology: 6.89 times (13 of 50 papers on the subject)\n5. Shantou University: 6.57 times (4 of 11 papers on the subject)\n6. Ludwig-Maximilians-Universität München: 4.37 times (4 of 29 papers on the subject)\n7. Helmholtz Center for Information Security: 3.59 times (3 of 22 papers on the subject)\n8. Saarland University: 3.52 times (4 of 43 papers on the subject)\n9. École Polytechnique Fédérale de Lausanne: 3.46 times (3 of 37 papers on the subject)\n10. Columbia University: 3.27 times (8 of 66 papers on the subject)",
+    "answer_source": "results",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [
+     {
+      "id": "topic:causal-inference",
+      "label": "Topic",
+      "name": "Causal inference",
+      "role": "anchor",
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I9341345",
+      "label": "Organization",
+      "name": "University of Lübeck",
+      "role": "result",
+      "rank": 1,
+      "value": 22.1088,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I180203408",
+      "label": "Organization",
+      "name": "Yokohama National University",
+      "role": "result",
+      "rank": 2,
+      "value": 16.8449,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I170239107",
+      "label": "Organization",
+      "name": "University of South Australia",
+      "role": "result",
+      "rank": 3,
+      "value": 11.9827,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I139024713",
+      "label": "Organization",
+      "name": "Guangdong University of Technology",
+      "role": "result",
+      "rank": 4,
+      "value": 6.8939,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I32574673",
+      "label": "Organization",
+      "name": "Shantou University",
+      "role": "result",
+      "rank": 5,
+      "value": 6.5699,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I8204097",
+      "label": "Organization",
+      "name": "Ludwig-Maximilians-Universität München",
+      "role": "result",
+      "rank": 6,
+      "value": 4.3705,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I4210128801",
+      "label": "Organization",
+      "name": "Helmholtz Center for Information Security",
+      "role": "result",
+      "rank": 7,
+      "value": 3.5939,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I91712215",
+      "label": "Organization",
+      "name": "Saarland University",
+      "role": "result",
+      "rank": 8,
+      "value": 3.5173,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I5124864",
+      "label": "Organization",
+      "name": "École Polytechnique Fédérale de Lausanne",
+      "role": "result",
+      "rank": 9,
+      "value": 3.4568,
+      "hop": 1,
+      "role_step": 1
+     },
+     {
+      "id": "organization:I78577930",
+      "label": "Organization",
+      "name": "Columbia University",
+      "role": "result",
+      "rank": 10,
+      "value": 3.2682,
+      "hop": 1,
+      "role_step": 1
+     }
+    ],
+    "subgraph_edges": [
+     {
+      "edge_id": "edge:721b6f5f41d766bdce43b33e60b006afda1cdd3e1239af3b50844dfaeb2c0654",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I91712215",
+      "target": "organization:I9341345",
+      "support_count": 1,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:a013ddf6d050972233ee5b806d4affc7abfdba478e29bcc33ace05685e738a2d",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I139024713",
+      "target": "organization:I32574673",
+      "support_count": 6,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "edge:aa8c83cdbd406b00ab0e973ae10574911b13143935b312772d27511a4cb459d5",
+      "relation": "COLLABORATED_WITH",
+      "source": "organization:I4210128801",
+      "target": "organization:I91712215",
+      "support_count": 5,
+      "kind": "graph",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I9341345:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I9341345",
+      "target": "topic:causal-inference",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I180203408:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I180203408",
+      "target": "topic:causal-inference",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I170239107:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I170239107",
+      "target": "topic:causal-inference",
+      "support_count": 9,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I139024713:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I139024713",
+      "target": "topic:causal-inference",
+      "support_count": 13,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I32574673:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I32574673",
+      "target": "topic:causal-inference",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I8204097:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I8204097",
+      "target": "topic:causal-inference",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I4210128801:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I4210128801",
+      "target": "topic:causal-inference",
+      "support_count": 3,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I91712215:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I91712215",
+      "target": "topic:causal-inference",
+      "support_count": 4,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I5124864:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I5124864",
+      "target": "topic:causal-inference",
+      "support_count": 3,
+      "kind": "computed",
+      "hop": 1
+     },
+     {
+      "edge_id": "computed:SHARED_PAPERS:organization:I78577930:topic:causal-inference",
+      "relation": "SHARED_PAPERS",
+      "source": "organization:I78577930",
+      "target": "topic:causal-inference",
+      "support_count": 8,
+      "kind": "computed",
+      "hop": 1
+     }
+    ],
+    "paper_ids": [],
+    "citations": [],
+    "result_papers": [],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "Written from graph query results",
+    "latency_s": 2.084
+   }
+  },
+  {
+   "demo_id": "demo-06-global-communities",
+   "title": "Main research communities in AAAI/IJCAI 2021-2025 (Global Search)",
+   "question": "What are the main research communities in the enriched AAAI and IJCAI 2021-2025 knowledge graph?",
+   "requested_mode": "global",
+   "first_event_s": 1.328,
+   "first_step_s": 29.646,
+   "first_token_s": 29.646,
+   "total_latency_s": 29.646,
+   "result": {
+    "status": "ok",
+    "question": "What are the main research communities in the enriched AAAI and IJCAI 2021-2025 knowledge graph?",
+    "mode": "global",
+    "parsed": {
+     "entities": [
+      {
+       "text": "AAAI",
+       "entity_type": "Organization"
+      },
+      {
+       "text": "IJCAI",
+       "entity_type": "Organization"
+      }
+     ],
+     "year_min": null,
+     "year_max": null,
+     "after_year": null,
+     "venue": null,
+     "intent": "lookup",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "AAAI",
+      "entity_type": "Venue",
+      "id": "venue:aaai",
+      "name": "AAAI Conference on Artificial Intelligence",
+      "alternatives": []
+     },
+     {
+      "text": "IJCAI",
+      "entity_type": "Organization",
+      "id": null,
+      "name": null
+     }
+    ],
+    "plan": [],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "community_report",
+      "purpose": "global map-reduce",
+      "status": "ok",
+      "empty": false,
+      "row_count": 12,
+      "rows": [
+       {
+        "claim": "Community N1:87 focuses on NLP, planning, and causal inference with strong ties to Indian IITs and IBM Research.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2021:17138",
+         "paper:ijcai:2021:536",
+         "paper:aaai:2025:33724"
+        ]
+       },
+       {
+        "claim": "Research community L0:122 focuses on Causal Inference with growing 2024-2025 activity and 182 papers.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2022:20789",
+         "paper:aaai:2025:33626",
+         "paper:ijcai:2025:1013"
+        ]
+       },
+       {
+        "claim": "Research community L0:47 focuses on multimodal learning with rising CLIP and GPT-4o adoption.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32879",
+         "paper:aaai:2025:33554",
+         "paper:aaai:2025:34075"
+        ]
+       },
+       {
+        "claim": "Community N1:42 focuses on Graph Neural Networks and Vision-Language Learning with strong regional collaboration.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:ijcai:2021:214",
+         "paper:aaai:2021:16431",
+         "paper:aaai:2021:16542"
+        ]
+       },
+       {
+        "claim": "The research community L0:50 focuses on Composed Image Retrieval and Multi-Intent Spoken Language Understanding with Optimal Transport and LLMs.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2025:32301",
+         "paper:aaai:2024:28081",
+         "paper:aaai:2024:29738"
+        ]
+       },
+       {
+        "claim": "Community research:L0:27 focuses on skeleton-based action recognition using deep learning and self-supervised methods.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2024:28409",
+         "paper:aaai:2024:28590",
+         "paper:aaai:2022:19957"
+        ]
+       },
+       {
+        "claim": "Research community L0:90 focuses on NLP and LLMs with rising methodological trends.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:ijcai:2021:525",
+         "paper:aaai:2024:29917",
+         "paper:aaai:2022:21301"
+        ]
+       },
+       {
+        "claim": "Community N2:10 focuses on Graph Machine Learning and Multimodal Learning.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2021:17315",
+         "paper:aaai:2021:16330",
+         "paper:aaai:2023:26192"
+        ]
+       },
+       {
+        "claim": "Node classification is the dominant task with 58 papers, showing a stable trend with 30 papers in 2024-2025.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2025:33413"
+        ]
+       },
+       {
+        "claim": "Graph Attention Networks remain a stable method with 12 papers published in 2024-2025.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:ijcai:2021:425",
+         "paper:aaai:2021:17203",
+         "paper:aaai:2025:33410"
+        ]
+       },
+       {
+        "claim": "Fine-tuning is the most prevalent method with 12 papers, yet it is classified as having insufficient data support.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:ijcai:2025:922",
+         "paper:ijcai:2025:916"
+        ]
+       },
+       {
+        "claim": "The 'Efficient machine learning systems' topic accounts for 1411 papers, representing the dominant theme in the community.",
+        "importance": 1,
+        "paper_ids": [
+         "paper:aaai:2023:25894",
+         "paper:ijcai:2022:246"
+        ]
+       }
+      ],
+      "source_kind": "global_search",
+      "result_kind": "findings",
+      "note": "Synthesized over 14 community reports.",
+      "paper_ids": [
+       "paper:aaai:2021:17138",
+       "paper:ijcai:2021:536",
+       "paper:aaai:2025:33724",
+       "paper:aaai:2022:20789",
+       "paper:aaai:2025:33626",
+       "paper:ijcai:2025:1013",
+       "paper:aaai:2025:32879",
+       "paper:aaai:2025:33554",
+       "paper:aaai:2025:34075",
+       "paper:ijcai:2021:214",
+       "paper:aaai:2021:16431",
+       "paper:aaai:2021:16542",
+       "paper:aaai:2025:32301",
+       "paper:aaai:2024:28081",
+       "paper:aaai:2024:29738",
+       "paper:aaai:2024:28409",
+       "paper:aaai:2024:28590",
+       "paper:aaai:2022:19957",
+       "paper:ijcai:2021:525",
+       "paper:aaai:2024:29917",
+       "paper:aaai:2022:21301",
+       "paper:aaai:2021:17315",
+       "paper:aaai:2021:16330",
+       "paper:aaai:2023:26192",
+       "paper:aaai:2025:33413",
+       "paper:ijcai:2021:425",
+       "paper:aaai:2021:17203",
+       "paper:aaai:2025:33410",
+       "paper:ijcai:2025:922",
+       "paper:ijcai:2025:916",
+       "paper:aaai:2023:25894",
+       "paper:ijcai:2022:246"
+      ],
+      "evidence_ids": []
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "The main research communities in the enriched AAAI and IJCAI 2021-2025 knowledge graph are:\n\n* **Community N1:87**: Focuses on NLP, planning, and causal inference.\n* **Research community L0:122**: Focuses on Causal Inference.\n* **Research community L0:47**: Focuses on multimodal learning.\n* **Community N1:42**: Focuses on Graph Neural Networks and Vision-Language Learning.\n* **Research community L0:50**: Focuses on Composed Image Retrieval and Multi-Intent Spoken Language Understanding.\n* **Community research:L0:27**: Focuses on skeleton-based action recognition.\n* **Research community L0:90**: Focuses on NLP and LLMs.\n* **Community N2:10**: Focuses on Graph Machine Learning and Multimodal Learning.\n\nAdditionally, specific topics within these communities include **Node classification** (the dominant task), **Graph Attention Networks** (a stable method), **Fine-tuning** (the most prevalent method), and **Efficient machine learning systems** (the dominant theme).",
+    "answer_source": "model",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [],
+    "subgraph_edges": [],
+    "paper_ids": [
+     "paper:aaai:2021:17138",
+     "paper:ijcai:2021:536",
+     "paper:aaai:2025:33724",
+     "paper:aaai:2022:20789",
+     "paper:aaai:2025:33626",
+     "paper:ijcai:2025:1013",
+     "paper:aaai:2025:32879",
+     "paper:aaai:2025:33554",
+     "paper:aaai:2025:34075",
+     "paper:ijcai:2021:214",
+     "paper:aaai:2021:16431",
+     "paper:aaai:2021:16542",
+     "paper:aaai:2025:32301",
+     "paper:aaai:2024:28081",
+     "paper:aaai:2024:29738",
+     "paper:aaai:2024:28409",
+     "paper:aaai:2024:28590",
+     "paper:aaai:2022:19957",
+     "paper:ijcai:2021:525",
+     "paper:aaai:2024:29917",
+     "paper:aaai:2022:21301",
+     "paper:aaai:2021:17315",
+     "paper:aaai:2021:16330",
+     "paper:aaai:2023:26192",
+     "paper:aaai:2025:33413",
+     "paper:ijcai:2021:425",
+     "paper:aaai:2021:17203",
+     "paper:aaai:2025:33410",
+     "paper:ijcai:2025:922",
+     "paper:ijcai:2025:916",
+     "paper:aaai:2023:25894",
+     "paper:ijcai:2022:246"
+    ],
+    "citations": [],
+    "result_papers": [
+     {
+      "step": 1,
+      "tool": "community_report",
+      "role": "papers_in_result",
+      "paper_ids": [
+       "paper:aaai:2021:17138",
+       "paper:ijcai:2021:536",
+       "paper:aaai:2025:33724",
+       "paper:aaai:2022:20789",
+       "paper:aaai:2025:33626",
+       "paper:ijcai:2025:1013",
+       "paper:aaai:2025:32879",
+       "paper:aaai:2025:33554",
+       "paper:aaai:2025:34075",
+       "paper:ijcai:2021:214",
+       "paper:aaai:2021:16431",
+       "paper:aaai:2021:16542",
+       "paper:aaai:2025:32301",
+       "paper:aaai:2024:28081",
+       "paper:aaai:2024:29738",
+       "paper:aaai:2024:28409",
+       "paper:aaai:2024:28590",
+       "paper:aaai:2022:19957",
+       "paper:ijcai:2021:525",
+       "paper:aaai:2024:29917",
+       "paper:aaai:2022:21301",
+       "paper:aaai:2021:17315",
+       "paper:aaai:2021:16330",
+       "paper:aaai:2023:26192",
+       "paper:aaai:2025:33413",
+       "paper:ijcai:2021:425",
+       "paper:aaai:2021:17203",
+       "paper:aaai:2025:33410",
+       "paper:ijcai:2025:922",
+       "paper:ijcai:2025:916",
+       "paper:aaai:2023:25894",
+       "paper:ijcai:2022:246"
+      ]
+     }
+    ],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "AI-generated from graph data",
+    "latency_s": 29.646
+   }
+  },
+  {
+   "demo_id": "demo-07-local-gnn",
+   "title": "Local GraphRAG overview of graph neural networks",
+   "question": "Summarize graph neural networks research and related benchmarks in this corpus.",
+   "requested_mode": "local",
+   "first_event_s": 2.049,
+   "first_step_s": 2.298,
+   "first_token_s": 6.423,
+   "total_latency_s": 6.423,
+   "result": {
+    "status": "ok",
+    "question": "Summarize graph neural networks research and related benchmarks in this corpus.",
+    "mode": "local",
+    "parsed": {
+     "entities": [
+      {
+       "text": "graph neural networks",
+       "entity_type": "Method"
+      }
+     ],
+     "year_min": null,
+     "year_max": null,
+     "after_year": null,
+     "venue": null,
+     "intent": "lookup",
+     "top_n": null,
+     "language": "en"
+    },
+    "linked": [
+     {
+      "text": "graph neural networks",
+      "entity_type": "Method",
+      "id": "method:Q107750691",
+      "name": "graph neural networks",
+      "paper_count": 296,
+      "selection_reason": "only_match",
+      "implied_kind": "Dataset",
+      "alternatives": [
+       {
+        "id": "method:00e21afd91288cef",
+        "label": "Method",
+        "name": "Heterogeneous Graph Neural Networks",
+        "paper_count": 12
+       },
+       {
+        "id": "method:0b9206925de53252",
+        "label": "Method",
+        "name": "Hypergraph Neural Networks",
+        "paper_count": 6
+       },
+       {
+        "id": "method:17b303281327f121",
+        "label": "Method",
+        "name": "relational graph neural network",
+        "paper_count": 4
+       },
+       {
+        "id": "method:1cf68d6abfd37eb7",
+        "label": "Method",
+        "name": "Spatial-Temporal Graph Neural Networks",
+        "paper_count": 3
+       },
+       {
+        "id": "method:d1da034512cfb1b6",
+        "label": "Method",
+        "name": "message passing graph neural network",
+        "paper_count": 3
+       }
+      ],
+      "kind_choices": []
+     }
+    ],
+    "plan": [],
+    "steps": [
+     {
+      "step": 1,
+      "tool": "local_search",
+      "purpose": "entity-centric neighborhood + chunks",
+      "status": "ok",
+      "empty": false,
+      "row_count": 42,
+      "rows": [
+       {
+        "section": "Entity descriptions"
+       },
+       {
+        "section": "1-hop graph neighbors"
+       },
+       {
+        "section": "Related community reports"
+       },
+       {
+        "section": "Abstract sentence chunks"
+       }
+      ],
+      "source_kind": "local_search",
+      "result_kind": "context",
+      "note": "Packed 4 context sections.",
+      "paper_ids": [
+       "paper:aaai:2022:21422",
+       "paper:aaai:2023:26575",
+       "paper:aaai:2024:29189",
+       "paper:aaai:2025:34110",
+       "paper:aaai:2021:16112",
+       "paper:aaai:2021:16209",
+       "paper:aaai:2022:20608",
+       "paper:aaai:2024:29307",
+       "paper:ijcai:2022:184",
+       "paper:ijcai:2025:821",
+       "paper:ijcai:2021:425",
+       "paper:aaai:2021:17203",
+       "paper:aaai:2025:33410",
+       "paper:ijcai:2021:441",
+       "paper:aaai:2022:20521",
+       "paper:aaai:2025:33671",
+       "paper:aaai:2023:25233",
+       "paper:aaai:2022:20819",
+       "paper:aaai:2022:21344",
+       "paper:ijcai:2021:473",
+       "paper:aaai:2022:21266",
+       "paper:aaai:2022:20292",
+       "paper:aaai:2025:32690",
+       "paper:aaai:2025:33466",
+       "paper:aaai:2024:29911",
+       "paper:aaai:2022:20897",
+       "paper:aaai:2023:26219",
+       "paper:aaai:2022:20377",
+       "paper:aaai:2024:29138",
+       "paper:ijcai:2021:214",
+       "paper:aaai:2021:16431",
+       "paper:aaai:2021:16542",
+       "paper:aaai:2021:16177",
+       "paper:aaai:2022:20050",
+       "paper:aaai:2022:20030",
+       "paper:ijcai:2021:381",
+       "paper:aaai:2022:21385",
+       "paper:aaai:2021:17211",
+       "paper:aaai:2021:16093",
+       "paper:ijcai:2023:464",
+       "paper:ijcai:2022:497",
+       "paper:aaai:2022:20912"
+      ],
+      "evidence_ids": []
+     }
+    ],
+    "stopped_reason": null,
+    "stopped_at_step": null,
+    "outcome": "answered",
+    "language": "en",
+    "answer": "Graph neural networks research in this corpus is dominated by graph convolutional neural networks, which appear in 6 AAAI/IJCAI 2021-2025 papers, and graph networks, which appear in 4 papers across representation learning, multimodal learning, and natural language processing. The primary tasks include node classification tasks, where models evaluate their ability to classify nodes within heterogeneous graph structures, and graph representation learning, which exploits statistical correlations despite challenges in generalization against confounding effects. Key benchmarks such as the Open Graph Benchmark, appearing in 3 AAAI/IJCAI 2021-2025 papers, are central to Graph machine learning, while Recurrent Graph Neural Networks are also studied in 3 papers, particularly in robotics and embodied AI. Community reports indicate that Graph machine learning is the dominant topic with 1279 papers, and graph neural networks account for 296 papers, representing the most prevalent method in the Graph Machine Learning Research Community.",
+    "answer_source": "model",
+    "faithfulness_passed": true,
+    "faithfulness_errors": [],
+    "subgraph_nodes": [
+     {
+      "id": "method:9e0123cf2e9b780e",
+      "label": "Method",
+      "name": "graph networks",
+      "role": "anchor"
+     },
+     {
+      "id": "paper:aaai:2022:21422",
+      "label": "Paper",
+      "name": "Hierarchical Cross-Modality Semantic Correlation Learning Model for Multimodal Summarization",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2023:26575",
+      "label": "Paper",
+      "name": "RWEN-TTS: Relation-Aware Word Encoding Network for Natural Text-to-Speech Synthesis",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2024:29189",
+      "label": "Paper",
+      "name": "Deep Incomplete Multi-View Learning Network with Insufficient Label Information",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2025:34110",
+      "label": "Paper",
+      "name": "Collaborative Semantic Consistency Alignment for Blended-Target Domain Adaptation",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "method:739ff7cc355e398a",
+      "label": "Method",
+      "name": "graph convolutional neural network",
+      "role": "anchor"
+     },
+     {
+      "id": "paper:aaai:2021:16112",
+      "label": "Paper",
+      "name": "RNA Secondary Structure Representation Network for RNA-proteins Binding Prediction",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2021:16209",
+      "label": "Paper",
+      "name": "Similarity Reasoning and Filtration for Image-Text Matching",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2022:20608",
+      "label": "Paper",
+      "name": "Learning from the Dark: Boosting Graph Convolutional Neural Networks with Diverse Negative Samples",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:aaai:2024:29307",
+      "label": "Paper",
+      "name": "ASWT-SGNN: Adaptive Spectral Wavelet Transform-Based Self-Supervised Graph Neural Network",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:ijcai:2022:184",
+      "label": "Paper",
+      "name": "Emotion-Controllable Generalized Talking Face Generation",
+      "role": "result",
+      "value": 1
+     },
+     {
+      "id": "paper:ijcai:2025:821",
+      "label": "Paper",
+      "name": "Advancing Community Detection with Graph Convolutional Neural Networks: Bridging Topological and Attributive Cohesion",
+      "role": "result",
+      "value": 1
+     }
+    ],
+    "subgraph_edges": [
+     {
+      "edge_id": "edge:2fe8c8093dee98b420d69f15dd39ab23190d52aa00498fc7454435fe34b0c8b8",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2022:21422",
+      "target": "method:9e0123cf2e9b780e",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:171b7a3a2fbdc3feef137395cf0791254b100e276aa51d47863fd46c341651db",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2023:26575",
+      "target": "method:9e0123cf2e9b780e",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:ecaae65e1881c6fc89dc6dc2f2ff6fcab48f89d9ec60b7e5644118428152bbaf",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2024:29189",
+      "target": "method:9e0123cf2e9b780e",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:903fbaa1fc94c512b767b10a082cdbd634127b85d0ff65c68f3fff8b28b83b6c",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2025:34110",
+      "target": "method:9e0123cf2e9b780e",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:180821a4ab89cd1f8cf495af2d51be18103ed993f69596e0b89c74fee3dd58e3",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2021:16112",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:7539e44005e57e43c45439067a25911e1e8d40640a89a41c28e85b6b8fbe5669",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2021:16209",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:3e405787397ce4ad910d09df1e689f7d642e9fd2e5e6aa0e1d9762266e96229b",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2022:20608",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:22169287f0639e238b1337695c617f3799975fa275d0249e4dc95a1d49566495",
+      "relation": "USES_METHOD",
+      "source": "paper:aaai:2024:29307",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:3603a82d4f1fb3d35e75acaa09da3b5784847b0ea1b9d12b3b64817bbddd8739",
+      "relation": "USES_METHOD",
+      "source": "paper:ijcai:2022:184",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     },
+     {
+      "edge_id": "edge:763254a9e3b933bd13a7e1cd6b9a4fc45a11643462c309a23a3da96efe882158",
+      "relation": "USES_METHOD",
+      "source": "paper:ijcai:2025:821",
+      "target": "method:739ff7cc355e398a",
+      "support_count": 1,
+      "kind": "graph"
+     }
+    ],
+    "paper_ids": [
+     "paper:aaai:2022:21422",
+     "paper:aaai:2023:26575",
+     "paper:aaai:2024:29189",
+     "paper:aaai:2025:34110",
+     "paper:aaai:2021:16112",
+     "paper:aaai:2021:16209",
+     "paper:aaai:2022:20608",
+     "paper:aaai:2024:29307",
+     "paper:ijcai:2022:184",
+     "paper:ijcai:2025:821",
+     "paper:ijcai:2021:425",
+     "paper:aaai:2021:17203",
+     "paper:aaai:2025:33410",
+     "paper:ijcai:2021:441",
+     "paper:aaai:2022:20521",
+     "paper:aaai:2025:33671",
+     "paper:aaai:2023:25233",
+     "paper:aaai:2022:20819",
+     "paper:aaai:2022:21344",
+     "paper:ijcai:2021:473",
+     "paper:aaai:2022:21266",
+     "paper:aaai:2022:20292",
+     "paper:aaai:2025:32690",
+     "paper:aaai:2025:33466",
+     "paper:aaai:2024:29911",
+     "paper:aaai:2022:20897",
+     "paper:aaai:2023:26219",
+     "paper:aaai:2022:20377",
+     "paper:aaai:2024:29138",
+     "paper:ijcai:2021:214",
+     "paper:aaai:2021:16431",
+     "paper:aaai:2021:16542",
+     "paper:aaai:2021:16177",
+     "paper:aaai:2022:20050",
+     "paper:aaai:2022:20030",
+     "paper:ijcai:2021:381",
+     "paper:aaai:2022:21385",
+     "paper:aaai:2021:17211",
+     "paper:aaai:2021:16093",
+     "paper:ijcai:2023:464",
+     "paper:ijcai:2022:497",
+     "paper:aaai:2022:20912"
+    ],
+    "citations": [],
+    "result_papers": [
+     {
+      "step": 1,
+      "tool": "local_search",
+      "role": "papers_in_result",
+      "paper_ids": [
+       "paper:aaai:2022:21422",
+       "paper:aaai:2023:26575",
+       "paper:aaai:2024:29189",
+       "paper:aaai:2025:34110",
+       "paper:aaai:2021:16112",
+       "paper:aaai:2021:16209",
+       "paper:aaai:2022:20608",
+       "paper:aaai:2024:29307",
+       "paper:ijcai:2022:184",
+       "paper:ijcai:2025:821",
+       "paper:ijcai:2021:425",
+       "paper:aaai:2021:17203",
+       "paper:aaai:2025:33410",
+       "paper:ijcai:2021:441",
+       "paper:aaai:2022:20521",
+       "paper:aaai:2025:33671",
+       "paper:aaai:2023:25233",
+       "paper:aaai:2022:20819",
+       "paper:aaai:2022:21344",
+       "paper:ijcai:2021:473",
+       "paper:aaai:2022:21266",
+       "paper:aaai:2022:20292",
+       "paper:aaai:2025:32690",
+       "paper:aaai:2025:33466",
+       "paper:aaai:2024:29911",
+       "paper:aaai:2022:20897",
+       "paper:aaai:2023:26219",
+       "paper:aaai:2022:20377",
+       "paper:aaai:2024:29138",
+       "paper:ijcai:2021:214",
+       "paper:aaai:2021:16431",
+       "paper:aaai:2021:16542",
+       "paper:aaai:2021:16177",
+       "paper:aaai:2022:20050",
+       "paper:aaai:2022:20030",
+       "paper:ijcai:2021:381",
+       "paper:aaai:2022:21385",
+       "paper:aaai:2021:17211",
+       "paper:aaai:2021:16093",
+       "paper:ijcai:2023:464",
+       "paper:ijcai:2022:497",
+       "paper:aaai:2022:20912"
+      ]
+     }
+    ],
+    "moved_inline_paper_ids": [],
+    "evidence_labelling": "evidence-labels-v1",
+    "ai_generated_label": "AI-generated from graph data",
+    "latency_s": 6.423
+   }
+  }
+ ]
+}

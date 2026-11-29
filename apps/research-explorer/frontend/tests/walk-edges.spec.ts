@@ -6,9 +6,13 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { buildTurnModel, edgeKind, graphModelToCanvasSubgraph, type AskTurnLike, type GraphModel } from "../src/lib/askModel";
 
-// Read only: the recorded answers are never rewritten.
-const cache = JSON.parse(readFileSync(new URL("../../../../reports/final-exam/rag-v1/demo-cache.json", import.meta.url), "utf8"));
-const recorded: Array<{ demo_id: string; question: string; result: any }> = Array.isArray(cache.demos) ? cache.demos : Object.values(cache.demos);
+// Read only: the recorded answers are never rewritten. Both recordings must keep drawing: the
+// first holds results saved before D046, the second the current result shape.
+const recorded: Array<{ demo_id: string; question: string; result: any }> = ["demo-cache.json", "demo-cache-v2.json"].flatMap((file) => {
+  const cache = JSON.parse(readFileSync(new URL(`../../../../reports/final-exam/rag-v1/${file}`, import.meta.url), "utf8"));
+  const demos: Array<{ demo_id: string; question: string; result: any }> = Array.isArray(cache.demos) ? cache.demos : Object.values(cache.demos);
+  return demos.map((d) => ({ ...d, demo_id: `${file.replace(".json", "")}/${d.demo_id}` }));
+});
 // The cache stores the subgraph as two lists; the API serves them as `subgraph`.
 const demos = recorded.map((d) => ({ ...d, result: { ...d.result, subgraph: { nodes: d.result.subgraph_nodes || [], edges: d.result.subgraph_edges || [] } } }));
 
@@ -74,7 +78,8 @@ test("no recorded demo draws a relation its data does not name, and every walk n
     if (!data.has("RELATED_TO")) expect(graph.edges.map((e) => e.relation), demo.demo_id).not.toContain("RELATED_TO");
   }
   // The check means nothing if the walks stop being built.
-  expect(withWalk).toEqual(expect.arrayContaining(["demo-01-worked-example", "demo-03-method-task-cooccurrence", "demo-05-causal-lift", "demo-07-local-gnn"]));
+  const expected = ["demo-01-worked-example", "demo-03-method-task-cooccurrence", "demo-05-causal-lift", "demo-07-local-gnn"];
+  expect(withWalk).toEqual(expect.arrayContaining(["demo-cache", "demo-cache-v2"].flatMap((file) => expected.map((id) => `${file}/${id}`))));
 });
 
 test("RELATED_TO is drawn only for the link whose row says so; a link with no relation is Ask's own", () => {

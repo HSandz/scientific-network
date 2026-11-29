@@ -31,7 +31,7 @@ APP = REPO / "apps" / "research-explorer"
 FRONTEND = APP / "frontend"
 
 # Every browser spec belongs to exactly one group; tests/test_test_tiers.py holds that.
-CONTRACT_SPECS = ("contracts", "design-tokens", "routes", "walk-edges", "path-walk")
+CONTRACT_SPECS = ("contracts", "design-tokens", "routes", "walk-edges", "path-walk", "ask-evidence")
 ENRICHED_SPECS = (
     "analysis-pages", "api-guards", "chat-memory", "conversation", "explore-mode",
     "navigator", "node-card", "phone", "walk-canvas",

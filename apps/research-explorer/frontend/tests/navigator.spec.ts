@@ -359,7 +359,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await page.getByTestId("ev-tab-papers").click();
     await expect(page.getByTestId("ask-papers")).toContainText("Cited in the answer");
     await page.getByTestId("ask-how").click();
-    await expect(page.getByRole("dialog")).toContainText("ever affiliated");
+    await expect(page.getByRole("dialog")).toContainText("only when an author listed it on that paper");
     await page.keyboard.press("Escape");
   });
 

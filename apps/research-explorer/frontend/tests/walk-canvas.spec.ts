@@ -40,15 +40,29 @@ async function expectAllNamed(page: Page) {
 }
 
 test("the cached demo grows on the canvas before the answer finishes, with every node named", async ({ page }) => {
+  // The first step is on screen for under a second, which a busy machine can miss by polling,
+  // so every state the canvas passes through is recorded as the page changes.
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as any).__states = []);
+    new MutationObserver(() => {
+      const nodes = [...document.querySelectorAll('[data-testid="walk-node"]')];
+      const unnamed = nodes.filter((el) => !el.querySelector(".walk-text")?.textContent?.trim() || !el.getAttribute("title") || !el.getAttribute("aria-label")).length;
+      const line = document.querySelector('[data-testid="walk-status"]')?.textContent || "";
+      const checked = document.querySelector('[data-testid="faithfulness-badge"]') ? "checked" : "unchecked";
+      seen.push(`${nodes.length} nodes, ${unnamed} unnamed, ${checked}: ${line}`);
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
   await runDemo(page);
-  // Step 1: the strongest 30 of 100 collaborators and the question's organization.
-  await expect(nodes(page)).toHaveCount(31, { timeout: 20_000 });
-  await expect(status(page)).toContainText("Step 1 of 2 · 100 collaborators found, 30 strongest shown");
-  await expect(page.getByTestId("faithfulness-badge")).toHaveCount(0);
-  await expectAllNamed(page);
   await finished(page);
-  await expect(nodes(page)).toHaveCount(37);
-  await expect(status(page)).toContainText("37 nodes · 15 ranked results");
+  // Step 1: the strongest 30 of 222 collaborators and the question's organization, all named,
+  // before the answer is there.
+  const states: string[] = await page.evaluate(() => (window as any).__states);
+  expect(states).toContain("31 nodes, 0 unnamed, unchecked: Step 1 of 2 · 222 collaborators found, 30 strongest shown");
+  // The recording lists 10 of the 43 that qualified: 20 other collaborators, those 10, the
+  // organization asked about and the subject.
+  await expect(nodes(page)).toHaveCount(32);
+  await expect(status(page)).toContainText("32 nodes · 10 ranked results");
+  await expect(page.getByTestId("ask-subgraph")).toContainText("Of 43 that grew their share");
   await expectAllNamed(page);
   // The spoken name begins with the visible one.
   const mismatched = await nodes(page).evaluateAll((els) =>
@@ -83,7 +97,7 @@ test("pointing at or focusing a citation highlights what it names on the canvas"
   await expect(cited).toHaveCount(0);
   const second = page.getByTestId("answer-footnote").nth(1);
   await second.hover();
-  await expect(cited.first()).toHaveAttribute("aria-label", /Beijing National Research Center/);
+  await expect(cited.first()).toHaveAttribute("aria-label", /China Telecom/);
   await expect(status(page)).toContainText("citation 2");
   await page.mouse.move(1, 450);
   await expect(cited).toHaveCount(0);
@@ -140,14 +154,14 @@ test("Open walk in Explore dashes Ask's links and names every node; Show overvie
   await expect(page).toHaveURL("/explore");
   await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
   const overlay = page.locator('path[role="button"][data-edge-id^="walk:"]');
-  await expect(overlay).toHaveCount(15, { timeout: 20_000 });
+  await expect(overlay).toHaveCount(17, { timeout: 20_000 });
   await expect(overlay.first()).toHaveAttribute("stroke-dasharray", "5 5");
   await expect(overlay.first()).toHaveAttribute("aria-label", /Ask walk; not a graph edge/);
   await expect(page.locator('path[aria-label*="RELATED_TO"]')).toHaveCount(0);
   await expect(page.locator("[data-focus-label-summary]")).toBeHidden();
   await expect
     .poll(() => page.evaluate(() => JSON.parse(document.querySelector<HTMLElement>("[data-rendered-labels]")?.dataset.renderedLabels || "[]").length))
-    .toBe(37);
+    .toBe(32);
 
   await page.getByTestId("nav-ask").click();
   await page.getByTestId("canvas-back-to-explore").click();
@@ -283,7 +297,7 @@ test("no two names overlap at any moment while the walk grows", async ({ page })
     return { frames: r.frames, shown: r.shown, overlaps: [...r.overlaps.entries()] };
   });
   expect(seen.frames).toBeGreaterThan(30);
-  expect(seen.shown).toBe(37);
+  expect(seen.shown).toBe(32);
   expect(seen.overlaps).toEqual([]);
 });
 

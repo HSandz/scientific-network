@@ -1,5 +1,5 @@
 /**
- * D044: the canvas follows each new question, off-topic replies show no evidence, follow-ups send a
+ * D044 and D046: the canvas follows each new question, off-topic replies show no evidence, follow-ups send a
  * minimal history, and a conversation stops at its token limit. Only POST /api/ask is replaced;
  * the rest runs against the real API (Bolt 7690), as in walk-canvas.spec.ts.
  */
@@ -173,13 +173,33 @@ test("a typed follow-up sends a minimal history and shows how it was read", asyn
   expect(sent[2].tokens_used).toBe(3600);
   await ask(page, "and now?");
   await expect.poll(() => sent.length).toBe(4);
-  // Only the previous research question goes, in its complete form, not the words typed.
+  // The latest research question, in its complete form, not the words typed. These answers carry
+  // no result context, as from an older server, so one earlier question goes, never more.
   expect(sent[3].history).toEqual([{ question: readAs, results: ["Second set 1", "Second set 2"] }]);
   await expect(meter(page)).toHaveText("6.9K of 50K tokens");
   await page.reload();
   await expect(meter(page)).toHaveText("6.9K of 50K tokens");
   await expect(turns(page).nth(2).getByTestId("ask-read-as")).toContainText(`Read as: ${readAs}`);
   await expect(turns(page).nth(1).getByTestId("ask-chat-note")).toBeVisible();
+});
+
+test("a long conversation sends three earlier questions at most, with what each returned", async ({ page }) => {
+  const context = (n: number) => ({
+    context: { entities: [{ id: `organization:T${n}`, name: `Org ${n}`, type: "Organization", rank: 1, value: n }], subjects: [], metric: "paper_count", filters: { venue: null, year_min: 2024, year_max: 2024 } },
+  });
+  const sent = await script(page, ...[1, 2, 3, 4, 5].map((n) => answer(`Turn${n}`, 100, context(n))));
+  await home(page);
+  for (let n = 1; n <= 5; n++) {
+    await ask(page, `Question number ${n}?`);
+    await expect(turns(page)).toHaveCount(n);
+    await expect.poll(() => sent.length).toBe(n);
+  }
+  const history = sent[4].history as Array<Record<string, any>>;
+  expect(history.map((h) => h.question)).toEqual(["Question number 2?", "Question number 3?", "Question number 4?"]);
+  // What a follow-up refers to travels as IDs with names, so it is never looked up again by name.
+  expect(history[2].entities).toEqual([{ id: "organization:T4", name: "Org 4", type: "Organization", rank: 1, value: 4 }]);
+  expect(history[2].filters).toEqual({ venue: null, year_min: 2024, year_max: 2024 });
+  expect(JSON.stringify(history)).not.toContain("answer.");
 });
 
 test("tokens spent before a failure, and on each retry, are counted", async ({ page }) => {

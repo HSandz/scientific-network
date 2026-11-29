@@ -151,7 +151,7 @@ def create_app(
             return JSONResponse(status_code=414, content={"detail": "Query string too long."})
         if request.method == "POST":
             # Stream a bounded body before letting Pydantic parse it.
-            max_body = 8192 if request.url.path == "/api/ask" else 4096
+            max_body = 16384 if request.url.path == "/api/ask" else 4096
             body = bytearray()
             async for chunk in request.stream():
                 body.extend(chunk)

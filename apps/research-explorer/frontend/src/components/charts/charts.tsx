@@ -199,6 +199,8 @@ export interface BarItem {
   kind?: string;
   href?: string;
   onClick?: () => void;
+  /** Shown for comparison only: drawn as an outline. */
+  muted?: boolean;
 }
 
 export const BarList: React.FC<{
@@ -228,13 +230,13 @@ export const BarList: React.FC<{
             </>
           );
           return (
-            <li key={`${it.name}-${i}`}>
+            <li key={`${it.name}-${i}`} data-muted={it.muted || undefined}>
               {it.onClick ? (
-                <button type="button" className="barlist-row is-link" onClick={it.onClick}>
+                <button type="button" className={`barlist-row is-link ${it.muted ? "is-muted" : ""}`} onClick={it.onClick}>
                   {body}
                 </button>
               ) : (
-                <div className="barlist-row">{body}</div>
+                <div className={`barlist-row ${it.muted ? "is-muted" : ""}`}>{body}</div>
               )}
             </li>
           );

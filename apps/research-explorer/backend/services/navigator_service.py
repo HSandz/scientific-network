@@ -6,6 +6,7 @@ import csv
 from collections import defaultdict
 import gzip
 import json
+import logging
 from pathlib import Path
 import sys
 from typing import Any, Iterator
@@ -19,6 +20,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from scientific_network.rag import conversation  # noqa: E402
+from scientific_network.rag.affiliations import AffiliationIndex  # noqa: E402
 from scientific_network.rag.answer import label_answer_evidence, stream_ask  # noqa: E402
 from scientific_network.rag.dev_eval import SCRIPTED_DEMO_QUESTIONS  # noqa: E402
 from scientific_network.rag.llm import LLMClient, LLMConfig  # noqa: E402
@@ -28,6 +30,8 @@ from scientific_network.rag.tools import (  # noqa: E402
     Neo4jToolBackend,
     RAGToolset,
 )
+
+logger = logging.getLogger(__name__)
 
 ENRICHED_LABELS: tuple[str, ...] = (
     "Researcher",
@@ -351,7 +355,10 @@ class NavigatorService:
 
     def _load_demo_cache(self) -> dict[str, Any]:
         if self._demo_cache_data is None:
-            self._demo_cache_data = _read_json(self.rag_dir / "demo-cache.json") or {}
+            # The newest recording; the first one stays for the record (D046).
+            self._demo_cache_data = (
+                _read_json(self.rag_dir / "demo-cache-v2.json") or _read_json(self.rag_dir / "demo-cache.json") or {}
+            )
         return self._demo_cache_data
 
     def close(self) -> None:
@@ -433,6 +440,7 @@ class NavigatorService:
                     password=self.settings.neo4j_password,
                     database=self.settings.neo4j_database,
                     timeout=max(float(self.settings.query_timeout_seconds), 15.0),
+                    affiliations=AffiliationIndex.load(self.settings.affiliation_index_path),
                 )
             else:
                 backend = InMemoryGraphBackend({"nodes": [], "edges": []})
@@ -1845,7 +1853,7 @@ class NavigatorService:
                 return res
         return None
 
-    def _llm_fallback_response(self, question: str, error_msg: str) -> dict[str, Any]:
+    def _llm_fallback_response(self, question: str) -> dict[str, Any]:
         cached = self._lookup_cached_demo(question)
         if cached is not None:
             cached["fallback_reason"] = "llm_unavailable_served_cached_demo"
@@ -1865,7 +1873,8 @@ class NavigatorService:
             "subgraph_edges": [],
             "paper_ids": [],
             "from_cache": False,
-            "fallback_reason": error_msg,
+            "outcome": "model_unavailable",
+            "fallback_reason": "llm_unavailable",
             "fallback_available_demos": [
                 {"demo_id": d["demo_id"], "title": d["title"], "question": d["question"]}
                 for d in SCRIPTED_DEMO_QUESTIONS
@@ -1956,6 +1965,9 @@ class NavigatorService:
             if cached is not None:
                 # A recording calls no model, so it uses none of the conversation's tokens.
                 cached["usage"] = self._usage_payload(0)
+                context = conversation.result_context(cached)
+                if context:
+                    cached["context"] = context
                 yield {"event": "status", "data": {"stage": "cached", "mode": cached.get("mode", mode)}}
                 yield {"event": "parsed", "data": {"parsed": cached.get("parsed", {}), "linked": cached.get("linked", [])}}
                 yield {"event": "plan", "data": {"plan": cached.get("plan", []), "linked": cached.get("linked", [])}}
@@ -1992,6 +2004,9 @@ class NavigatorService:
             result["usage"] = self._usage_payload(spent())
             if read_as:
                 result["read_as"] = read_as
+            context = conversation.result_context(result)
+            if context:
+                result["context"] = context
             return result
 
         try:
@@ -2013,9 +2028,12 @@ class NavigatorService:
                 yield {"event": "understood", "data": {"category": category, "read_as": read_as}}
                 yield from usage_events()
 
+            toolset = self._get_toolset()
+            earlier = conversation.known_entities(history or [], toolset)
             for ev in stream_ask(
                 asked,
-                toolset=self._get_toolset(),
+                toolset=toolset,
+                known_entities=earlier,
                 llm=meter,
                 mode=mode,
                 resolved_overrides=resolved_overrides,
@@ -2039,8 +2057,10 @@ class NavigatorService:
         except Exception as exc:
             if exc.__class__.__name__ != "LLMError" and "environment variable" not in str(exc) and "request failed" not in str(exc):
                 raise
+            # The detail may hold endpoints or provider messages, so it stays in the server log.
+            logger.warning("Language model unavailable: %s", exc)
             yield from usage_events()
-            fb = finish(self._llm_fallback_response(asked, str(exc)))
+            fb = finish(self._llm_fallback_response(asked))
             yield {"event": "status", "data": {"stage": "fallback", "mode": fb.get("mode", mode)}}
             if fb.get("from_cache"):
                 yield {"event": "parsed", "data": {"parsed": fb.get("parsed", {}), "linked": fb.get("linked", [])}}

@@ -51,8 +51,8 @@ def build_navigator_bundle(root: Path, output: Path, *, allow_existing: bool = F
         "qa-eval-v1": [
             (root / "reports" / "final-exam" / "qa-eval-v1" / "results.json", "results.json"),
         ],
-        "navigator-affiliations-v1": [
-            (root / "data/processed/navigator-affiliations-v1/index.json.gz", "index.json.gz"),
+        "navigator-affiliations-v2": [
+            (root / "data/processed/navigator-affiliations-v2/index.json.gz", "index.json.gz"),
         ],
         "config": [
             (root / "configs" / "rag-v1.yaml", "rag-v1.yaml"),

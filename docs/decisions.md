@@ -1606,3 +1606,20 @@ The user asked for faster, tiered tests without rate-limit pauses.
 - `apps/research-explorer/scripts/run_tests.py` defines the tiers `quick`, `browser`, `live` and `v4` and reports what a run left out. It starts its own servers on free ports and does not manage containers.
 - Playwright no longer reuses a running server unless `PLAYWRIGHT_REUSE_SERVERS=1`, and its default UI port moved from 5173 to 5175: a reused server had let a stale API into a run, and another project uses 5173.
 - CI workflows are unchanged. Related work: [WORK-2026-11-29-004](work-log/2026-11-29-004-tiered-tests.md).
+
+
+## D046 — Ask correctness: attribution, whole-population counts, answers from rows, follow-ups (2026-11-29)
+
+The user asked for Ask to be made correct and usable. App behaviour only: graph v4, graph v5, configs, `qa-eval-v1` outputs and `demo-cache.json` are unchanged.
+
+- **Attribution.** A paper counts for an organization only when an author listed it on that paper (the `affiliation_observations` triples). Several organizations on a paper count once each; counts are of distinct papers and coverage (13,181 of 13,617 papers) is stated. The researcher-level join is never used as a substitute. Without the index, the question is reported as unavailable. Index v2 adds who listed each organization on each paper; with v1, organization counts are the same, a co-author breakdown is disclosed as such, and paper-filtered organization collaboration is unsupported.
+- **Counting and metrics.** Counts and rankings cover the whole matching set before the list is cut. The requested measure orders the result; a measure that is not available is explained and no other one replaces it.
+- **Plans.** Years and venue stated in the question are kept, including a venue written with its year. An open range ("since 2023") is not closed by the plan. A plan that cannot answer as asked runs nothing in its place; the old neighbourhood and rising-method fallbacks are gone.
+- **Answers.** Rankings, comparisons, counts, paper lists, neighbourhoods, paths and trends are written from the rows, in English or Vietnamese. A model writes only what needs prose, and a failed check falls back to the rows.
+- **Follow-ups.** Replaces D044's one-question history: up to three successful questions with IDs, names, order, metric and filters, never answers or rows. Entries shown after a short ranking are marked and are used only when a place is named. "The second one" is resolved by counting in code. The browser sends one question to a server that returns no context, because the earlier API refuses more.
+- **Prompt versions:** `rag-plan-v5` (and `-retry`), `rag-answer-v6`, `rag-local-answer-v5`, `ask-follow-up-v2`. A Vietnamese instruction is added to community synthesis only for Vietnamese questions.
+- **Benchmark scope.** `qa-eval-v1` results (2026-11-25, commit `36f0a65`) describe that code and those prompts. `qa-eval` calls the same pipeline, so a run on current code would be a different system; none was run and no new score is claimed. `configs/qa-eval-v1.yaml` and the evaluation reference queries are unchanged.
+- **Recorded demos.** New recording `demo-cache-v2.json` (local Qwen3.5-4B, LLM cache off, `enriched-cb371912e308`, scripted demo questions only). The app prefers it and falls back to v1. It was recorded before the last plan-repair and follow-up fixes of this decision.
+- **Models.** Unchanged: course and local configuration Qwen3.5-4B (`configs/rag-v1.yaml`); production Qwen3.5-9B through OpenRouter under D043. The new prompts were not run on the production model.
+- **Not deployed.** `backend/config.py` changed, so the runtime-contract fingerprint changed: automatic delivery must refuse the new image until an operator approves a coordinated release.
+- Related work: [WORK-2026-11-29-005](work-log/2026-11-29-005-ask-stabilization.md).

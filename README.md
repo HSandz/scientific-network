@@ -130,7 +130,7 @@ uv run research-network final-analysis all --config configs/analysis-final-exam-
 # Without this file, group and organization pages list no papers.
 uv run python apps/research-explorer/backend/scripts/build_affiliation_index.py \
   --graph data/processed/release-graph-v4/graph.json \
-  --output data/processed/navigator-affiliations-v1/index.json.gz
+  --output data/processed/navigator-affiliations-v2/index.json.gz
 
 # Local language model (one at a time; 8 GB GPU), OpenAI-compatible on 127.0.0.1:8080
 docker compose -f ops/llm/compose.yaml --env-file ops/llm/qwen3.5-4b-q4km-live.env up -d
@@ -154,9 +154,11 @@ Port and memory notes:
 - If port 8080 is taken, start the model with `LLM_PORT=8081` and point `EXPLORER_LLM_BASE_URL` at
   it.
 - Without a model, Ask serves the seven cached scripted demos.
-- Ask's graph tools and the benchmark reference queries still count an organization's papers through
-  its researchers' affiliations, which credits more papers than the per-paper triples used on the
-  Groups pages. The benchmark scores use that broader definition.
+- The app, Ask included, counts a paper for an organization only when an author listed it on that
+  paper (D046). The frozen `qa-eval-v1` reference queries counted through researchers' affiliations,
+  which credits more papers. Its scores belong to commit `36f0a65` and were not recomputed for the
+  current code.
+- Product tests of Ask, separate from the benchmark: `tests/test_rag_ask_acceptance.py`.
 - Browser tests, from `apps/research-explorer/frontend`: `navigator.spec.ts` needs the API on the
   enriched database (7690); the other specs need the API on the frozen v4 database (7689). Run them
   separately: the API limits each client to 180 requests per minute.

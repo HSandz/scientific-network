@@ -132,6 +132,8 @@ table.data th .th-sort:hover { color: var(--ink); }
 .barlist-track { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); position: relative; }
 .barlist-bar { display: block; height: 100%; border-radius: 4px; background: var(--ink); opacity: .78; }
 .barlist-value { font-weight: 700; white-space: nowrap; text-align: right; min-width: 4ch; }
+.barlist-row.is-muted .barlist-bar { background: transparent; border: 1.5px solid var(--muted); box-sizing: border-box; opacity: 1; }
+.barlist-row.is-muted .barlist-name > span, .barlist-row.is-muted .barlist-value { color: var(--muted); font-weight: 400; }
 .dumbbell { margin: 12px 0 0; }
 .dumbbell-legend { display: flex; gap: 18px; color: var(--muted); font-size: 0.875rem; margin-bottom: 6px; }
 .dumbbell-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }

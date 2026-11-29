@@ -9,7 +9,16 @@ import { INTERRUPTED, STOPPED, type TurnView } from "./askRun";
 
 type Marks = { blocks: number[]; nonce: number } | null;
 
-const MODEL_LINE = "Written by a language model from the graph";
+/** How the answer under it was written, said for that answer. */
+function answerNote(result: { answer_source?: string; faithfulness?: { passed: boolean } } | null): { warn: boolean; text: string } {
+  if (result?.answer_source === "results")
+    return { warn: false, text: "Written from the query results: no model wrote the names or numbers. A model read the question and planned the queries." };
+  if (result?.answer_source === "fallback")
+    return { warn: true, text: "The model’s summary did not pass the checks against the graph, so the retrieved items are listed instead." };
+  if (result?.faithfulness?.passed)
+    return { warn: false, text: "Written by a language model from the graph. Its numbers and names were checked against the retrieved data; the check cannot prove every sentence." };
+  return { warn: true, text: "Some statements could not be matched to the retrieved data, so read this answer against the Table tab." };
+}
 
 /** Short wording for a failed turn. Raw server detail goes to the console only. */
 export function failureText(error: string | null): string {
@@ -135,12 +144,15 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
   };
   const chat = !!turn.chat;
   const running = turn.status === "running";
-  const stepFailed = turn.steps.some((s) => s.error);
+  const stepFailed = turn.steps.some((s) => s.error || s.status === "error");
+  const incomplete = turn.result?.outcome === "partial";
+  /** Nothing was searched or written from data, so there is nothing to vouch for. */
+  const unanswered = turn.result?.outcome === "unsupported" && !turn.steps.length ? true : turn.result?.outcome === "not_found" && !turn.steps.length;
   // Open while it runs, folded once answered, unless the person has chosen.
   const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
-  const open = chosenOpen ?? (running || stepFailed);
+  const open = chosenOpen ?? (running || stepFailed || incomplete);
   const visibleSteps = model.plainSteps.filter((s) => s.state !== "pending");
-  const passed = turn.result?.faithfulness?.passed;
+  const note = answerNote(turn.result);
   const errors = turn.result?.faithfulness?.errors || [];
   const kindChoices = turn.linked.filter((l) => Array.isArray(l.kind_choices) && l.kind_choices.length);
   const ambiguous = turn.result?.ambiguous || [];
@@ -230,7 +242,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
             <Icon name="warning" size={18} />
             <span>
               {failureText(turn.error)}
-              {turn.error === STOPPED ? " What had arrived is kept." : " Recorded answers can be turned on in Settings."}
+              {turn.error === STOPPED ? " What had arrived is kept." : " Try again, or ask a narrower question."}
             </span>
           </div>
           <div className="turn-actions">{retry}</div>
@@ -254,20 +266,14 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
 
       {!chat && turn.result && turn.status === "done" && (
         <>
-          {passed ? (
-            <div className="checkline" data-testid="faithfulness-badge" data-passed="true">
-              <Icon name="shield" size={18} strokeWidth={2} />
+          {unanswered ? null : (
+            <div className={`checkline ${note.warn ? "is-warn" : ""}`} data-testid="faithfulness-badge" data-passed={String(!note.warn)} data-source={turn.result.answer_source || "recorded"} role={note.warn ? "alert" : undefined}>
+              <Icon name={note.warn ? "warning" : "shield"} size={18} strokeWidth={2} />
               <span>
-                Every number is checked against the retrieved data. {MODEL_LINE}
-                {shownLatency != null ? `, ${shownLatency.toFixed(1)} s` : ""}.{turn.fromCache ? " This is a recorded answer." : ""}
-              </span>
-            </div>
-          ) : (
-            <div className="checkline is-warn" data-testid="faithfulness-badge" data-passed="false" role="alert">
-              <Icon name="warning" size={18} />
-              <span>
-                Some statements could not be matched to the retrieved data, so read this answer against the Table tab.
-                {errors.length > 0 && (
+                {note.text}
+                {shownLatency != null ? ` ${shownLatency.toFixed(1)} s.` : ""}
+                {turn.fromCache ? " This is a recorded answer." : ""}
+                {note.warn && errors.length > 0 && (
                   <details>
                     <summary>What did not match</summary>
                     <ul>
@@ -280,9 +286,9 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
               </span>
             </div>
           )}
-          {stepFailed && (
+          {(stepFailed || incomplete) && (
             <div className="turn-actions">
-              <span className="small-note">One step failed, so this answer may be incomplete.</span>
+              <span className="small-note">{stepFailed ? "One step failed, so this answer may be incomplete." : "Part of this question could not be answered; the plan shows which step."}</span>
               {retry}
             </div>
           )}

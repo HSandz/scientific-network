@@ -45,6 +45,33 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [noWebgl, setNoWebgl] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [full, setFull] = useState(false);
+  const canFull = typeof document !== "undefined" && !!document.fullscreenEnabled;
+
+  useEffect(() => {
+    const read = () => setFull(document.fullscreenElement === root.current);
+    document.addEventListener("fullscreenchange", read);
+    return () => document.removeEventListener("fullscreenchange", read);
+  }, []);
+
+  const camera = (to: "in" | "out" | "reset") => {
+    const view = sigmaRef.current?.getCamera();
+    if (!view) return;
+    const duration = reducedMotion() ? 0 : ENTER_MS;
+    if (to === "reset") void view.animatedReset({ duration });
+    else if (to === "in") void view.animatedZoom({ duration });
+    else void view.animatedUnzoom({ duration });
+  };
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void root.current?.requestFullscreen().catch((err) => console.warn("Walk canvas: full screen was refused.", err));
+  };
+  /** The details card lives outside the canvas, so leave full screen before opening it. */
+  const pick = (node: GNode | null) => {
+    if (node && document.fullscreenElement === root.current) void document.exitFullscreen();
+    onPick(node);
+  };
 
   useLayoutEffect(() => {
     const el = viewport.current;
@@ -210,8 +237,23 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
   const focusId = hover || selectedId;
 
   return (
-    <div className="walk" data-testid="ask-subgraph" data-graph-mode={model.mode} data-graph-nodes={model.nodes.length} data-graph-revealed={revealed < 0 ? 0 : Math.min(revealed, model.steps)} data-webgl={noWebgl ? "none" : "on"}>
+    <div className="walk" ref={root} data-testid="ask-subgraph" data-graph-mode={model.mode} data-graph-nodes={model.nodes.length} data-graph-revealed={revealed < 0 ? 0 : Math.min(revealed, model.steps)} data-webgl={noWebgl ? "none" : "on"}>
       <p className="sr-only">{`Graph of ${model.nodes.length} entities and ${model.edges.length} links. ${model.caption}`}</p>
+      <div className="walk-tools" role="group" aria-label="Graph view">
+        {/* A stacked or scrolling walk is read by scrolling the page, not by moving a camera. */}
+        {!noWebgl && !scrolls && (
+          <>
+            <button type="button" className="walk-tool" onClick={() => camera("in")} aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" className="walk-tool" onClick={() => camera("out")} aria-label="Zoom out" title="Zoom out">−</button>
+            <button type="button" className="walk-tool is-text" onClick={() => camera("reset")} title="Show the whole graph">Reset view</button>
+          </>
+        )}
+        {canFull && (
+          <button type="button" className="walk-tool is-text" onClick={toggleFull} aria-pressed={full}>
+            {full ? "Leave full screen" : "Full screen"}
+          </button>
+        )}
+      </div>
       <div className="walk-viewport" ref={viewport} data-testid="walk-viewport">
         <div className={`walk-stage ${scrolls ? "is-scrolling" : ""} ${layout?.stacked ? "is-stacked" : ""}`} style={{ height: layout ? layout.height : "100%" }}>
           <svg ref={lines} className="walk-lines" aria-hidden="true">
@@ -250,25 +292,25 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
             {layout &&
               model.nodes.map((n) => {
                 const at = layout.nodes.get(n.id)!;
-                const meaning = n.value ? (n.highlight ? `share ${n.value.startsWith("−") ? "down" : "up"} ${n.value.replace(/^[+−]/, "")} points` : n.value) : "";
-                const full = `${n.name}${meaning ? `: ${meaning}` : ""}`;
+                const meaning = n.meaning || n.value || "";
+                const described = `${n.name}${meaning ? `: ${meaning}` : ""}`;
                 // The accessible name starts with the words on screen, then adds what they leave out.
                 const shown = n.short || n.name;
-                const spoken = [`${shown}${n.value ? ` ${n.value}` : ""}`, shown !== n.name ? n.name : "", n.highlight ? meaning : "", n.label].filter(Boolean).join(", ");
+                const spoken = [`${shown}${n.value ? ` ${n.value}` : ""}`, shown !== n.name ? n.name : "", n.meaning || "", n.label].filter(Boolean).join(", ");
                 return (
                   <button
                     key={n.id}
                     type="button"
-                    className={`walk-node side-${at.side} ${n.strong ? "is-strong" : ""} ${dimmed(n) ? "is-dim" : ""} ${matched.has(n.id) ? "is-cited" : ""} ${selectedId === n.id ? "is-selected" : ""}`}
+                    className={`walk-node side-${at.side} ${n.strong ? "is-strong" : ""} ${n.context ? "is-context" : ""} ${dimmed(n) ? "is-dim" : ""} ${matched.has(n.id) ? "is-cited" : ""} ${selectedId === n.id ? "is-selected" : ""}`}
                     style={{ "--r": `${at.r}px`, "--w": `${at.maxWidth}px` } as React.CSSProperties}
                     data-node-id={n.id}
                     data-testid="walk-node"
                     data-cited={matched.has(n.id) || undefined}
                     data-dim={dimmed(n) || undefined}
-                    title={`${full} (${n.label})`}
+                    title={`${described} (${n.label})`}
                     aria-label={spoken}
                     aria-pressed={selectedId === n.id}
-                    onClick={() => onPick(selectedId === n.id ? null : n)}
+                    onClick={() => pick(selectedId === n.id ? null : n)}
                     onMouseEnter={() => setHover(n.id)}
                     onMouseLeave={() => setHover(null)}
                     onFocus={() => setHover(n.id)}
@@ -310,6 +352,12 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
             Appear in the same papers (not a graph edge)
           </span>
         )}
+        {kinds.includes("computed") && (
+          <span>
+            <i className="walk-line is-computed" />
+            Matching papers, counted by this query (not a graph edge)
+          </span>
+        )}
         {kinds.includes("walk") && (
           <span>
             <i className="walk-line is-walk" />
@@ -319,7 +367,8 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
         {ring && (
           <span>
             <i className="walk-ringkey" />
-            {ring.label}, change in points
+            {ring.label}
+            {model.mode === "funnel" ? ", change in points" : ""}
           </span>
         )}
       </div>

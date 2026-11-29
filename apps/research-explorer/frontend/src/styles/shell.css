@@ -186,8 +186,9 @@
   .search-trigger { flex: 1; width: auto; max-width: none; }
   .search-trigger kbd { display: none; }
   .view { padding: 8px 16px 32px; }
-  .main-content { padding-bottom: 64px; }
-  .main-content--bleed { overflow-y: auto; display: block; padding-bottom: 64px; }
+  /* The scroll area ends above the fixed tab bar, so a focused row is never scrolled behind it. */
+  .main-content { margin-bottom: 64px; }
+  .main-content--bleed { overflow-y: auto; display: block; }
   .tabbar {
     display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
     background: var(--surface); border-top: 1px solid var(--rule); z-index: 30;

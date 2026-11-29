@@ -34,7 +34,7 @@ if (nav/'manifest.json').exists():
     assert nm['graph_version']=='enriched-cb371912e308'
     for row in nm['files']:
         assert hashlib.sha256((nav/row['dest']).read_bytes()).hexdigest()==row['sha256'], row['dest']
-    assert (nav/'navigator-affiliations-v1/index.json.gz').is_file()
+    assert (nav/'navigator-affiliations-v2/index.json.gz').is_file()
 print('All artifact hashes passed')
 PY
 

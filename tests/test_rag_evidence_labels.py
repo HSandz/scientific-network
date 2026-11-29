@@ -111,8 +111,11 @@ def test_current_prompt_is_summary_first_and_keeps_v4_evidence_rules():
         _STEP_REF_PROMPTS,
     )
 
-    assert CURRENT_ANSWER_PROMPT == "rag-answer-v5"
-    assert CURRENT_LOCAL_ANSWER_PROMPT == "rag-local-answer-v4"
+    assert CURRENT_ANSWER_PROMPT == "rag-answer-v6"
+    assert CURRENT_LOCAL_ANSWER_PROMPT == "rag-local-answer-v5"
+    # v6 keeps every v5 rule and adds the answer language.
+    assert _ANSWER_SYSTEMS["rag-answer-v6"].startswith(_ANSWER_SYS_V5)
+    assert "Answer language" in _ANSWER_SYSTEMS["rag-answer-v6"]
     assert _ANSWER_SYSTEMS["rag-answer-v5"] is _ANSWER_SYS_V5
     # Older versions stay registered so frozen benchmark runs remain reproducible.
     assert _ANSWER_SYSTEMS["rag-answer-v3"] is not _ANSWER_SYS_V5
@@ -122,7 +125,7 @@ def test_current_prompt_is_summary_first_and_keeps_v4_evidence_rules():
     assert "The full ranking of K is in the table." in _ANSWER_SYS_V5
     assert "[step N]" in _ANSWER_SYS_V5
     assert "NEVER attach paper IDs to aggregate claims" in _ANSWER_SYS_V5
-    assert {"rag-answer-v5", "rag-local-answer-v4"} <= _STEP_REF_PROMPTS
+    assert {"rag-answer-v5", "rag-local-answer-v4", "rag-answer-v6", "rag-local-answer-v5"} <= _STEP_REF_PROMPTS
 
 
 def test_local_v5_prompt_asks_for_no_step_references():

@@ -87,7 +87,8 @@ def local_search(
         subgraph_edges.extend(nb.subgraph_edges[:15])
         paper_ids.extend(nb.paper_ids)
         for r in nb.rows[:10]:
-            neighbor_lines.append(f"- {eid} --[{r['relation']}]--> {r['neighbor_name']} ({r['neighbor_id']}, support={r['support_count']})")
+            support = f", support={r['support_count']}" if r.get("support_count") is not None else ""
+            neighbor_lines.append(f"- {eid} --[{r['relation']}]--> {r['neighbor_name']} ({r['neighbor_id']}{support})")
 
     report_lines = []
     for rep in matched_reports:
@@ -133,8 +134,13 @@ def global_search(
     batch_size: int = 5,
     prompt_version: str = "rag-global-v3",
     map_max_tokens: int = 1024,
+    language: str | None = None,
 ) -> dict[str, Any]:
-    """Corpus-wide map-reduce over community reports (spec §6.2)."""
+    """Corpus-wide map-reduce over community reports (spec §6.2).
+
+    A Vietnamese question gets a Vietnamese summary with technical names left as the findings
+    write them, which is what the name check compares against. The English prompt is unchanged.
+    """
     all_reports = json.loads(reports_path.read_text(encoding="utf-8")).get("reports", []) if reports_path.exists() else []
     if not all_reports:
         return {
@@ -219,6 +225,11 @@ def global_search(
         "NEVER write placeholder citations like [paper:...] or [...].\n"
         "- Only state numbers and entity names present in the findings or question."
     )
+    if language == "vi":
+        reduce_sys += (
+            "\n- Write in Vietnamese. Keep every topic, method, task, dataset and organization name in English, "
+            "exactly as the findings write it. Do not use bold text."
+        )
     reduce_user = f"Question: {query}\n\nRanked community findings:\n" + json.dumps(top_points, ensure_ascii=False)
     answer_text = ""
     last_errs: list[str] = []

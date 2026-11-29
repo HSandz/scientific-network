@@ -79,12 +79,13 @@ export const TopicMethodNote: React.FC<{ source?: string | null; caveats?: strin
 
 /** Shared wording: Ask and the benchmark references count an organization's papers more broadly than the other pages. */
 export const ORG_ATTRIBUTION_NOTE =
-  "For questions about an organization, Ask counts every paper by any researcher who was ever affiliated with it, which overstates that organization's papers. The benchmark's reference answers count the same way. The Groups pages count only papers on which an author listed the organization.";
+  "Ask and the Groups pages count a paper for an organization only when an author listed it on that paper, so a paper with several organizations counts once for each. Papers with no recorded affiliation count for none, so these are lower bounds. The published question-answering benchmark was run earlier, with references that counted every paper of any researcher ever affiliated with the organization, so its scores do not measure the current counting.";
 
 export const AskMethodNote: React.FC = () => (
   <>
-    <p>A small language model reads the question, plans steps over the knowledge graph and writes the answer from what the steps return.</p>
-    <p>The automatic check tests that numbers, citations and names in the answer appear in the retrieved data. It does not test that the reasoning or the underlying data is correct.</p>
+    <p>A small language model reads the question and plans steps over the knowledge graph. Each plan is checked before it runs.</p>
+    <p>Counts, rankings, lists, comparisons, trends and connections are written directly from the rows the steps return. Summaries of research communities and topics are written by the model.</p>
+    <p>For model-written text, an automatic check tests that its numbers, citations and names appear in the retrieved data. No check tests that the plan matches what you meant or that the underlying data is correct, so read the plan and the Table tab.</p>
     <p>{ORG_ATTRIBUTION_NOTE}</p>
     <p className="muted">Methods, tasks and datasets were extracted from paper text and checked by an AI reviewer (AI-assessed), not by human annotators. Benchmark figures on About are partly AI-assessed too.</p>
   </>

@@ -68,6 +68,17 @@ class OnDemandPPRCompute:
         vals = g4.pagerank(damping=DAMPING, directed=False)
         return dict(zip(ids4, (float(v) for v in vals)))
 
+    def _attributed_org_papers(self) -> dict[str, set[str]]:
+        """Organization papers from the per-paper affiliation triples.
+
+        Without them organizations get no paper counts, so none qualifies for a ranking; the
+        researcher-level AFFILIATED_WITH edge is never used as a substitute.
+        """
+        index = getattr(self.backend, "affiliations", None)
+        if index is None:
+            return {}
+        return {org: set(pids) for org, pids in index.group_by_organization(None).items()}
+
     def _build_from_in_memory(self) -> bool:
         nodes_dict = getattr(self.backend, "nodes", None)
         edges_list = getattr(self.backend, "edges", None)
@@ -93,7 +104,6 @@ class OnDemandPPRCompute:
 
         subj_papers: dict[str, set[str]] = defaultdict(set)
         res_papers: dict[str, set[str]] = defaultdict(set)
-        res_orgs: dict[str, set[str]] = defaultdict(set)
         rel_to_kind = set(SUBJECT_RELATIONS.values())
         for e in edges_list:
             if e.get("validation_status", "accepted") != "accepted":
@@ -103,14 +113,8 @@ class OnDemandPPRCompute:
                 subj_papers[e["target_id"]].add(e["source_id"])
             elif rel == "AUTHORED":
                 res_papers[e["source_id"]].add(e["target_id"])
-            elif rel == "AFFILIATED_WITH":
-                res_orgs[e["source_id"]].add(e["target_id"])
 
-        org_papers: dict[str, set[str]] = defaultdict(set)
-        for rid, oids in res_orgs.items():
-            pids = res_papers.get(rid, set())
-            for oid in oids:
-                org_papers[oid].update(pids)
+        org_papers = self._attributed_org_papers()
 
         self._finish_init(nodes, ids4, idx4, g4, subj_papers, org_papers, res_papers)
         return True
@@ -184,7 +188,6 @@ class OnDemandPPRCompute:
         edge_pairs: list[tuple[int, int]] = []
         subj_papers: dict[str, set[str]] = defaultdict(set)
         res_papers: dict[str, set[str]] = defaultdict(set)
-        res_orgs: dict[str, set[str]] = defaultdict(set)
         rel_set = set(SUBJECT_RELATIONS.values())
         for r in edge_rows:
             src, rel, dst = r.get("src"), r.get("rel"), r.get("dst")
@@ -194,18 +197,12 @@ class OnDemandPPRCompute:
                 subj_papers[dst].add(src)
             elif rel == "AUTHORED":
                 res_papers[src].add(dst)
-            elif rel == "AFFILIATED_WITH":
-                res_orgs[src].add(dst)
 
         g4 = ig.Graph(n=len(ids4), edges=edge_pairs, directed=False)
         g4.vs["id"] = ids4
         g4.simplify(multiple=True, loops=True)
 
-        org_papers: dict[str, set[str]] = defaultdict(set)
-        for rid, oids in res_orgs.items():
-            pids = res_papers.get(rid, set())
-            for oid in oids:
-                org_papers[oid].update(pids)
+        org_papers = self._attributed_org_papers()
 
         self._finish_init(nodes, ids4, idx4, g4, subj_papers, org_papers, res_papers)
         return True

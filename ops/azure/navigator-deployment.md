@@ -71,3 +71,33 @@ Only after these gates pass, update the root-owned CI contract approval for the
 reviewed configuration, push `main`, and verify both GitHub Actions and the
 existing Pages project's exact production commit. This push does not publish the
 `data-v1` draft, change the course report Site, or change frozen evaluations.
+
+## 5. Ask correctness release (D046): prepared, not deployed
+
+This needs a **coordinated operator release**. `backend/config.py` is part of the runtime-contract
+fingerprint, so after a push the build runs and activation stops at `Artifact contract changed`.
+That is intended; do not edit the fingerprint file list to get round it.
+
+1. Build the v2 index from the unchanged release graph
+   (`build_affiliation_index.py --output data/processed/navigator-affiliations-v2/index.json.gz`).
+   Expect 56,273 observations and 2,047 organizations.
+2. Export into a **new** artifact directory with `prepare-navigator-artifacts.py`. The bundle must
+   hold `navigator-affiliations-v2/` and `rag-v1/demo-cache-v2.json`, and no `chunks.json`. No graph
+   or vector store changes, so the database volume stays as it is.
+3. Back up the VM's Compose file, `.env`, `.ci-approval.json` and verification scripts, as in
+   section 4. Install the new `compose.yaml` and point `EXPLORER_NAVIGATOR_ARTIFACT_DIR` at the new
+   directory. `verify.sh` now expects the v2 path, so install it only with those two changes.
+4. After reviewing the diff to the contract files, move the old approval aside and run
+   `install-ci-vm.sh` from the released commit, then re-run the deploy workflow.
+5. Smoke test, a few calls only (production uses a paid model): the organization with the most
+   publications is Chinese Academy of Sciences with **576** (not 840); then "Which papers did the
+   second one publish?" lists Zhejiang University (**570**); "Which organization has published the
+   most papers at AAAI 2022?" gives University of Chinese Academy of Sciences, **51**; one Vietnamese
+   ranking; one cached demo. The new prompts have **not** been run on the production Qwen3.5-9B, so
+   treat a wrong plan or rewrite there as a release blocker.
+6. Roll back by restoring the saved Compose, `.env`, approval and scripts and the previous image.
+
+**Pages and API ship separately.** The new pages work with the earlier API: they read its older
+result shape and send it one history question. The earlier pages work with the new API. If the API
+is rolled back while a browser holds answers from the new one, follow-ups after two or more of them
+can be refused (HTTP 422) until a new conversation is started.

@@ -159,6 +159,11 @@
 
 /* The walk: links below, Sigma's dots, then names as buttons. */
 .walk { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.walk:fullscreen { background: var(--surface); padding: 8px 0 0; }
+.walk-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 4px 12px 0; flex: none; }
+.walk-tool { min-width: 28px; min-height: 28px; padding: 0 8px; border: 1px solid var(--control); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-13); line-height: 1; cursor: pointer; }
+.walk-tool:hover { border-color: var(--ink); }
+.walk-tool:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .walk-viewport { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .walk-stage { position: relative; overflow: hidden; }
 .walk-lines, .walk-sigma, .walk-labels { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -169,6 +174,7 @@
 .walk-edge { stroke: var(--control); stroke-opacity: .6; transition: stroke-opacity .2s; }
 .walk-edge.is-walk { stroke: var(--muted); stroke-dasharray: 5 5; }
 .walk-edge.is-cooccur { stroke-dasharray: 1.5 4; stroke-linecap: round; stroke-opacity: .85; }
+.walk-edge.is-computed { stroke: var(--heat); stroke-dasharray: 6 4; stroke-opacity: .7; }
 .walk-edge.is-hot { stroke: var(--ink); stroke-opacity: 1; }
 .walk-edge.is-faded { stroke-opacity: .18; }
 /* Stacked, every link runs down the same margin: keep them quiet until one is pointed at. */
@@ -210,6 +216,7 @@
 .walk-node.is-strong.side-left .walk-name { top: calc(50% - 17px); text-align: right; justify-content: flex-end; }
 .walk-node.is-strong.side-below .walk-name { text-align: center; justify-content: center; flex-wrap: wrap; width: var(--w); }
 .walk-node.is-dim .walk-name { color: var(--muted); opacity: .7; }
+.walk-node.is-context .walk-name { color: var(--muted); }
 .walk-node.is-cited .walk-text, .walk-node.is-selected .walk-text, .walk-node:hover .walk-text, .walk-node:focus-visible .walk-text { background: var(--ink); color: var(--surface); }
 .walk-status { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 16px; font-size: var(--fs-13); font-variant-numeric: tabular-nums; border-top: 1px solid var(--rule); flex: none; }
 .walk-status.is-inline { justify-content: center; border: 0; color: var(--ink); }
@@ -219,6 +226,7 @@
 .walk-line { width: 20px; border-top: 2px solid var(--control); }
 .walk-line.is-walk { border-top: 2px dashed var(--muted); }
 .walk-line.is-cooccur { border-top: 3px dotted var(--control); }
+.walk-line.is-computed { border-top: 2px dashed var(--heat); }
 .walk-ringkey { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--heat); display: inline-block; }
 .walk-caption { margin: 0; padding: 2px 16px 10px; color: var(--muted); font-size: var(--fs-12); flex: none; }
 @media (prefers-reduced-motion: reduce) {
@@ -227,7 +235,10 @@
 .seg-steps { display: flex; gap: 6px; flex-wrap: wrap; }
 .seg-steps button { border: 1px solid var(--rule); background: var(--surface); border-radius: 999px; padding: 4px 12px; cursor: pointer; font-size: 0.875rem; text-align: left; }
 .seg-steps button[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.table-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
 .table-scroll { overflow-x: auto; margin-top: 12px; }
+table.data tr.is-context td { color: var(--muted); }
+table.data .cell-link { text-align: left; font: inherit; }
 .table-scroll table.data th { position: sticky; top: -20px; }
 .cites { list-style: none; padding: 0; margin: 12px 0 0; }
 .cites > li { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 12px 8px; border-radius: 8px; outline: none; }
@@ -326,6 +337,8 @@ dialog.canvas-sheet::backdrop { background: rgb(16 24 32 / .35); overflow: hidde
 @media (pointer: coarse) {
   .send { width: 44px; height: 44px; }
   .convo-head .btn, .canvas-sheet-head .btn, .ev-actions .btn { min-height: 44px; }
+  .walk-tool { min-width: 44px; min-height: 44px; }
+  .table-head .btn, .evidence .th-sort { min-height: 44px; }
   .tab { min-height: 44px; }
   .composer-chip button, .fn { position: relative; }
   .composer-chip button::after { content: ""; position: absolute; inset: -11px; }

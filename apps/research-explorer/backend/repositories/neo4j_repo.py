@@ -1,6 +1,7 @@
 """Read-only Neo4j repository with parameterized Cypher, label/relation allowlists, and timeouts."""
 
 import os
+import sys
 from typing import Any
 import unicodedata
 from urllib.parse import urlsplit
@@ -21,8 +22,15 @@ from ..config import (
     EXPECTED_TOTAL_EDGES,
     EXPECTED_TOTAL_NODES,
     RAG_INDEX_LABELS,
+    REPO_ROOT,
     Settings,
 )
+
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from scientific_network.rag.affiliations import AffiliationIndex  # noqa: E402
 
 
 V4_LABELS: frozenset[str] = frozenset({
@@ -826,10 +834,27 @@ class Neo4jRepository:
         rows = self.run_read(cypher, {"edge_ids": edge_ids[:50]})
         return self._format_edge_rows(rows)
 
+    def _affiliation_index(self) -> AffiliationIndex | None:
+        if not hasattr(self, "_affiliations"):
+            self._affiliations = AffiliationIndex.load(self.settings.affiliation_index_path)
+        return self._affiliations
+
+    def _organization_support(self, relation: str, source_id: str, target_id: str) -> list[str]:
+        """Candidate papers for an organization's derived edge; none without the affiliation index."""
+        index = self._affiliation_index()
+        if index is None:
+            return []
+        if relation == "CONTRIBUTES_TO_TOPIC":
+            return sorted(index.papers_of(source_id))
+        if index.has_authorships:
+            return index.collaborators(source_id).get(target_id, [])
+        return sorted(index.papers_of(source_id) & index.papers_of(target_id))
+
     def resolve_derived_supporting_papers_cypher(
         self, relation: str, source_id: str, target_id: str, limit: int = 20
     ) -> list[dict[str, Any]]:
         """Fallback Cypher query to resolve supporting core papers for derived edges if graph.json is absent."""
+        extra: dict[str, Any] = {}
         if relation == "COAUTHORED_WITH":
             cypher = (
                 "MATCH (a:Researcher {id: $source_id})-[:AUTHORED]->(p:Paper)<-[:AUTHORED]-(b:Researcher {id: $target_id}) "
@@ -844,24 +869,24 @@ class Neo4jRepository:
                 "OPTIONAL MATCH (p)-[:PUBLISHED_IN]->(v:Venue) "
                 "RETURN p, v.name AS venue_name ORDER BY p.year DESC, p.id ASC LIMIT $limit"
             )
-        elif relation == "CONTRIBUTES_TO_TOPIC":
+        elif relation in ("CONTRIBUTES_TO_TOPIC", "COLLABORATED_WITH"):
+            # An organization's papers are those on which an author listed it. Following
+            # researcher-level AFFILIATED_WITH would give it every paper of anyone ever there.
+            paper_ids = self._organization_support(relation, source_id, target_id)
+            if not paper_ids:
+                return []
+            topic = "-[:HAS_TOPIC]->(:Topic {id: $target_id})" if relation == "CONTRIBUTES_TO_TOPIC" else ""
             cypher = (
-                "MATCH (o:Organization {id: $source_id})<-[:AFFILIATED_WITH]-(r:Researcher)-[:AUTHORED]->(p:Paper)-[:HAS_TOPIC]->(t:Topic {id: $target_id}) "
-                "WHERE p.is_core = true "
+                f"MATCH (p:Paper){topic} "
+                "WHERE p.id IN $paper_ids AND p.is_core = true "
                 "OPTIONAL MATCH (p)-[:PUBLISHED_IN]->(v:Venue) "
                 "RETURN DISTINCT p, v.name AS venue_name ORDER BY p.year DESC, p.id ASC LIMIT $limit"
             )
-        elif relation == "COLLABORATED_WITH":
-            cypher = (
-                "MATCH (o1:Organization {id: $source_id})<-[:AFFILIATED_WITH]-(r1:Researcher)-[:AUTHORED]->(p:Paper)<-[:AUTHORED]-(r2:Researcher)-[:AFFILIATED_WITH]->(o2:Organization {id: $target_id}) "
-                "WHERE p.is_core = true AND r1.id <> r2.id "
-                "OPTIONAL MATCH (p)-[:PUBLISHED_IN]->(v:Venue) "
-                "RETURN DISTINCT p, v.name AS venue_name ORDER BY p.year DESC, p.id ASC LIMIT $limit"
-            )
+            extra["paper_ids"] = paper_ids
         else:
             return []
 
-        rows = self.run_read(cypher, {"source_id": source_id, "target_id": target_id, "limit": limit})
+        rows = self.run_read(cypher, {"source_id": source_id, "target_id": target_id, "limit": limit, **extra})
         papers = []
         for row in rows:
             p = dict(row["p"])

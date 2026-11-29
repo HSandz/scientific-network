@@ -8,7 +8,7 @@ triples, so the API reads this small derived file. The input graph is only read.
 
     uv run python apps/research-explorer/backend/scripts/build_affiliation_index.py \
         --graph data/processed/release-graph-v4/graph.json \
-        --output data/processed/navigator-affiliations-v1/index.json.gz
+        --output data/processed/navigator-affiliations-v2/index.json.gz
 """
 
 from __future__ import annotations
@@ -25,14 +25,21 @@ def build(graph_path: Path) -> dict:
     raw = graph_path.read_bytes()
     graph = json.loads(raw)
     organizations: dict[str, set[str]] = defaultdict(set)
+    authorships: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for obs in graph["affiliation_observations"]:
         organizations[obs["organization_id"]].add(obs["paper_id"])
+        authorships[obs["organization_id"]][obs["paper_id"]].add(obs["researcher_id"])
     return {
         "method": "affiliation-observation-triples",
         "source_graph_version": graph["graph_version"],
         "source_sha256": hashlib.sha256(raw).hexdigest(),
         "observations": len(graph["affiliation_observations"]),
         "organizations": {org: sorted(papers) for org, papers in sorted(organizations.items())},
+        # organization -> paper -> the researchers who listed it there
+        "authorships": {
+            org: {paper: sorted(researchers) for paper, researchers in sorted(papers.items())}
+            for org, papers in sorted(authorships.items())
+        },
     }
 
 

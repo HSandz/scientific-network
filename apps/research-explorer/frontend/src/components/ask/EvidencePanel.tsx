@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartSpec, Footnote, GNode, GraphModel, StepTable } from "../../lib/askModel";
-import { formatCell, graphModelToCanvasSubgraph } from "../../lib/askModel";
+import { formatCell, formatScore, graphModelToCanvasSubgraph } from "../../lib/askModel";
+import { sortedOrder, tableCsv, type SortState } from "../../lib/tableData";
 import { useHealth } from "../shell/StaleApiNotice";
 import type { EvidenceTab } from "../../lib/askSession";
 import { navigate } from "../../lib/router";
@@ -40,7 +41,7 @@ export interface CanvasState {
 }
 
 const unitFormat = (u: string) => (v: number) =>
-  u === "pct" ? `${(v * 100).toFixed(1)}%` : u === "x" ? `${v.toFixed(1)}×` : u === "score" ? (v < 0.01 ? v.toExponential(1) : v.toFixed(3)) : v.toLocaleString("en");
+  u === "pct" ? `${(v * 100).toFixed(1)}%` : u === "x" ? `${v.toFixed(1)}×` : u === "score" ? formatScore(v) : v.toLocaleString("en");
 
 export const EvidencePanel: React.FC<{
   data: EvidenceData | null;
@@ -80,6 +81,16 @@ export const EvidencePanel: React.FC<{
     const store = useExplorerStore.getState();
     if (store.graphViewScope.kind === "walk") store.restorePriorGraphScope();
     navigate("/explore");
+  };
+  /** An entity named in a chart or table that is also drawn on the graph can be shown there. */
+  const showOnGraph = (id: string | null | undefined): (() => void) | undefined => {
+    const node = id ? data?.graph?.nodes.find((n) => n.id === id) : undefined;
+    return node
+      ? () => {
+          onTab("Graph");
+          canvas.onPick(node);
+        }
+      : undefined;
   };
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const counts: Record<EvidenceTab, string> = {
@@ -170,9 +181,9 @@ export const EvidencePanel: React.FC<{
               </div>
             )
           ) : tab === "Chart" ? (
-            <EvidenceChart spec={data.chart} />
+            <EvidenceChart spec={data.chart} showOnGraph={showOnGraph} />
           ) : tab === "Table" ? (
-            <EvidenceTables tables={data.tables} />
+            <EvidenceTables tables={data.tables} showOnGraph={showOnGraph} />
           ) : (
             <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flash} cited={canvas.citedNumber} />
           )}
@@ -200,7 +211,9 @@ const EmptyGraphArt: React.FC = () => (
   </svg>
 );
 
-const EvidenceChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
+type ShowOnGraph = (id: string | null | undefined) => (() => void) | undefined;
+
+const EvidenceChart: React.FC<{ spec: ChartSpec; showOnGraph: ShowOnGraph }> = ({ spec, showOnGraph }) => {
   if (spec.kind === "none")
     return (
       <div className="ev-empty">
@@ -247,7 +260,7 @@ const EvidenceChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
               </>
             ) : undefined
           }
-          items={panel.items}
+          items={panel.items.map((it) => ({ ...it, onClick: showOnGraph(it.id) }))}
           format={unitFormat(panel.unit)}
         />
       ))}
@@ -255,7 +268,7 @@ const EvidenceChart: React.FC<{ spec: ChartSpec }> = ({ spec }) => {
   );
 };
 
-const EvidenceTables: React.FC<{ tables: StepTable[] }> = ({ tables }) => {
+const EvidenceTables: React.FC<{ tables: StepTable[]; showOnGraph: ShowOnGraph }> = ({ tables, showOnGraph }) => {
   const [which, setWhich] = useState(tables.length - 1);
   useEffect(() => setWhich(tables.length - 1), [tables.length]);
   if (!tables.length)
@@ -277,35 +290,86 @@ const EvidenceTables: React.FC<{ tables: StepTable[] }> = ({ tables }) => {
           ))}
         </div>
       )}
-      <p className="ev-caption" style={{ marginTop: 12 }}>
-        {t.title}. {t.rows.length.toLocaleString("en")} {t.rows.length === 1 ? "row" : "rows"}
-        {t.totalRows > t.rows.length ? `, of ${t.totalRows.toLocaleString("en")} found` : ""}.
+      {/* A new table starts in the server's order. */}
+      <ResultTable key={`${t.step}-${t.title}`} table={t} showOnGraph={showOnGraph} />
+    </div>
+  );
+};
+
+const ResultTable: React.FC<{ table: StepTable; showOnGraph: ShowOnGraph }> = ({ table: t, showOnGraph }) => {
+  const [sort, setSort] = useState<SortState>(null);
+  const order = useMemo(() => sortedOrder(t, sort), [t, sort]);
+  const sortBy = (key: string, numeric?: boolean) =>
+    setSort((s) => {
+      // Numbers are most useful largest first, names from A.
+      const first = numeric ? "descending" : "ascending";
+      if (s?.key !== key) return { key, dir: first };
+      return { key, dir: s.dir === "ascending" ? "descending" : "ascending" };
+    });
+  const download = () => {
+    const url = URL.createObjectURL(new Blob(["\uFEFF", tableCsv(t, order)], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ask-result-step-${t.step}.csv`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+  const sorted = sort && t.columns.find((c) => c.key === sort.key);
+  return (
+    <>
+      <div className="table-head">
+        <p className="ev-caption">
+          {t.title}. {t.rows.length.toLocaleString("en")} {t.rows.length === 1 ? "row" : "rows"}
+          {t.totalRows > t.rows.length ? `, of ${t.totalRows.toLocaleString("en")} found` : ""}.{t.note ? ` ${t.note}` : ""}
+        </p>
+        <button type="button" className="btn btn-secondary" onClick={download} data-testid="ask-table-csv">
+          Download CSV
+        </button>
+      </div>
+      <p className="sr-only" role="status">
+        {sorted ? `Sorted by ${sorted.label}, ${sort!.dir}.` : ""}
       </p>
       <div className="table-scroll">
         <table className="data" data-testid="ask-table">
           <thead>
             <tr>
               {t.columns.map((c) => (
-                <th key={c.key} className={c.numeric ? "num" : ""} scope="col">
-                  {c.label}
+                <th key={c.key} className={c.numeric ? "num" : ""} scope="col" aria-sort={sort?.key === c.key ? sort.dir : undefined}>
+                  <button type="button" className="th-sort" onClick={() => sortBy(c.key, c.numeric)}>
+                    {c.label}
+                    <span aria-hidden="true">{sort?.key === c.key ? (sort.dir === "ascending" ? "▲" : "▼") : ""}</span>
+                  </button>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {t.rows.map((r, i) => (
-              <tr key={i}>
-                {t.columns.map((c) => (
-                  <td key={c.key} className={c.numeric ? "num" : ""}>
-                    {formatCell(r[c.key], c.format)}
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {order.map((i) => {
+              const r = t.rows[i];
+              const show = showOnGraph(t.rowIds[i]);
+              return (
+                <tr key={i} className={r._context ? "is-context" : undefined}>
+                  {t.columns.map((c) => {
+                    const text = formatCell(r[c.key], c.format);
+                    return (
+                      <td key={c.key} className={c.numeric ? "num" : ""}>
+                        {c.key === "name" && show ? (
+                          <button type="button" className="textlink cell-link" onClick={show} title="Show on the graph">
+                            {text}
+                          </button>
+                        ) : (
+                          text
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
-    </div>
+    </>
   );
 };
 

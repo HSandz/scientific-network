@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,19 +14,40 @@ from ..services.navigator_service import NavigatorService
 from scientific_network.rag import conversation
 
 navigator_router = APIRouter(prefix="/api", tags=["navigator"])
+logger = logging.getLogger(__name__)
 
 
 def get_navigator_service(request: Request) -> NavigatorService:
     return request.app.state.navigator_service
 
 
+class HistoryEntity(BaseModel):
+    id: str = Field(..., min_length=3, max_length=120, pattern=r"^[a-z]+:[A-Za-z0-9_:.\-]+$")
+    name: str = Field(..., min_length=1, max_length=120)
+    type: str = Field(..., max_length=20)
+    rank: int | None = Field(None, ge=1, le=1_000_000)
+    value: float | None = None
+    #: Shown after a short ranking, not part of the answer.
+    next: bool = False
+
+
+class HistoryFilters(BaseModel):
+    venue: str | None = Field(None, max_length=20)
+    year_min: int | None = Field(None, ge=1900, le=2100)
+    year_max: int | None = Field(None, ge=1900, le=2100)
+
+
 class HistoryTurn(BaseModel):
-    """The previous research question, as small as the model needs it: never answers or rows."""
+    """One earlier successful question and what its result was about: never answers or rows."""
 
     question: str = Field(..., min_length=1, max_length=conversation.HISTORY_QUESTION_CHARS)
     results: list[Annotated[str, Field(max_length=conversation.HISTORY_RESULT_CHARS)]] = Field(
         default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS
     )
+    entities: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS)
+    subjects: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_SUBJECTS)
+    metric: str | None = Field(None, max_length=60)
+    filters: HistoryFilters = Field(default_factory=HistoryFilters)
 
 
 class AskRequest(BaseModel):
@@ -33,7 +55,9 @@ class AskRequest(BaseModel):
     mode: Literal["auto", "local", "global"] = "auto"
     stream: bool = True
     use_cache: bool = False
-    resolved_overrides: dict[str, str] | None = None
+    resolved_overrides: dict[
+        Annotated[str, Field(max_length=200)], Annotated[str, Field(max_length=120)]
+    ] | None = Field(None, max_length=8)
     history: list[HistoryTurn] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_TURNS)
     #: Tokens the browser has counted for this conversation. The server keeps no conversation state.
     tokens_used: int = Field(0, ge=0)
@@ -223,20 +247,28 @@ def list_ask_demos(
     return service.list_ask_demos()
 
 
+#: What a reader is told when a request fails; the detail goes to the server log only.
+ASK_FAILED = "ask_failed: the question could not be answered because of a server problem. Try again."
+
+
 @navigator_router.post("/ask", response_model=None)
 def post_ask(
     req: AskRequest,
     service: Annotated[NavigatorService, Depends(get_navigator_service)],
 ):
     if not req.stream:
-        res = service.ask(
-            question=req.question,
-            mode=req.mode,
-            use_cache=req.use_cache,
-            resolved_overrides=req.resolved_overrides,
-            history=[turn.model_dump() for turn in req.history],
-            tokens_used=req.tokens_used,
-        )
+        try:
+            res = service.ask(
+                question=req.question,
+                mode=req.mode,
+                use_cache=req.use_cache,
+                resolved_overrides=req.resolved_overrides,
+                history=[turn.model_dump(exclude_none=True) for turn in req.history],
+                tokens_used=req.tokens_used,
+            )
+        except Exception:
+            logger.exception("Ask request failed")
+            return JSONResponse(status_code=500, content={"detail": ASK_FAILED})
         return JSONResponse(content=res)
 
     def _event_stream():
@@ -246,15 +278,15 @@ def post_ask(
                 mode=req.mode,
                 use_cache=req.use_cache,
                 resolved_overrides=req.resolved_overrides,
-                history=[turn.model_dump() for turn in req.history],
+                history=[turn.model_dump(exclude_none=True) for turn in req.history],
                 tokens_used=req.tokens_used,
             ):
                 etype = ev.get("event", "message")
                 payload = json.dumps(ev.get("data", {}), ensure_ascii=False)
                 yield f"event: {etype}\ndata: {payload}\n\n"
-        except Exception as exc:
-            err_payload = json.dumps({"error": f"{type(exc).__name__}: {str(exc)[:200]}"})
-            yield f"event: error\ndata: {err_payload}\n\n"
+        except Exception:
+            logger.exception("Ask stream failed")
+            yield f"event: error\ndata: {json.dumps({'error': ASK_FAILED})}\n\n"
 
     return StreamingResponse(
         _event_stream(),

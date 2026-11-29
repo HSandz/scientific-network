@@ -41,7 +41,7 @@ def test_prepare_navigator_bundle_excludes_chunks_and_hashes_all(tmp_path: Path)
     (root / "reports/final-exam/qa-eval-v1/results.json").write_text('{"protocol_version": "qa-eval-v1"}\n', encoding="utf-8")
     (root / "configs/rag-v1.yaml").write_text("version: rag-v1\n", encoding="utf-8")
 
-    affiliation = root / "data/processed/navigator-affiliations-v1/index.json.gz"
+    affiliation = root / "data/processed/navigator-affiliations-v2/index.json.gz"
     affiliation.parent.mkdir(parents=True)
     affiliation.write_bytes(gzip.compress(b'{"organizations": {"organization:fixture": ["paper:fixture"]}}'))
 
@@ -57,6 +57,6 @@ def test_prepare_navigator_bundle_excludes_chunks_and_hashes_all(tmp_path: Path)
     assert not list(out.rglob("chunks.json"))
     assert (out / "vectors.sqlite").is_file()
     assert (out / "manifest.json").is_file()
-    assert gzip.decompress((out / "navigator-affiliations-v1/index.json.gz").read_bytes()) == gzip.decompress(affiliation.read_bytes())
+    assert gzip.decompress((out / "navigator-affiliations-v2/index.json.gz").read_bytes()) == gzip.decompress(affiliation.read_bytes())
     assert (out / "analysis-v2/smallworld/smallworld.json").is_file()
     assert json.loads((out / "qa-eval-v1/results.json").read_text())["protocol_version"] == "qa-eval-v1"

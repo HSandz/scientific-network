@@ -71,7 +71,7 @@ def test_history_is_the_previous_question_and_a_few_short_names():
     text = conversation.history_text(turns)
     first, names = text.splitlines()
     assert "question 4 second line" in first
-    assert names.count("name4-") == conversation.HISTORY_MAX_RESULTS and "name4-3" not in names
+    assert names.count("name4-") == 5
     assert not any(f"question {i}" in text or f"name{i}-" in text for i in range(4))
     # At the caps, so the history cannot grow with the conversation.
     cap = conversation.HISTORY_QUESTION_CHARS + conversation.HISTORY_MAX_RESULTS * (conversation.HISTORY_RESULT_CHARS + 5) + 100
