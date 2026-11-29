@@ -33,7 +33,8 @@
       "relationships_with_edge_id": 242048,
       "distinct_edge_ids": 242048,
       "relationship_stream_sha256": "0a2e119175d2614a6464d78918d89fd35895e1d18ff2e855c1ff075fcd9c60ba"
-    }
+    },
+    "source_dump_sha256": "dcc310cff46b59c80b2960d3f72217c90112d43d689cbc08fa40c847132e25d7"
   },
   "artifacts": {
     "navigator_format": "navigator-runtime-v1",

@@ -56,4 +56,4 @@ Resolve the known Ask attribution/reasoning and accessibility acceptance items i
 
 ## Corrections
 
-None.
+2026-11-29T18:54+07:00: added the already verified source dump SHA-256 to the public receipt; deployment results and graph fingerprints unchanged.
