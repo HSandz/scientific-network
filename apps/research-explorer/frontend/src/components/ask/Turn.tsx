@@ -14,6 +14,7 @@ const MODEL_LINE = "Written by a language model from the graph";
 /** Short wording for a failed turn. Raw server detail goes to the console only. */
 export function failureText(error: string | null): string {
   if (error === STOPPED) return "You stopped this answer.";
+  if (error?.startsWith("conversation_full")) return "This conversation does not have enough of its token limit left for this question.";
   if (error === INTERRUPTED || !error) return "This question was interrupted before it was answered.";
   const status = /HTTP (\d{3})/.exec(error)?.[1];
   if (status) return `The answer could not be started. ${userMessage({ status: Number(status) })}`;
@@ -105,6 +106,13 @@ export interface TurnProps {
   /** A citation is pointed at or focused (null when it is left). */
   onCite: (n: number | null) => void;
   marks: Marks;
+  /** False once the conversation has used its token limit: nothing here can ask again. */
+  canAsk: boolean;
+  /** Questions offered after a message that was not a research question. */
+  examples: Array<{ key: string; question: string }>;
+  onExample: (key: string) => void;
+  /** The typed words, without the rewrite that used the previous question. */
+  onAskAsTyped: () => void;
   /** A new question in this thread. */
   onAsk: (question: string) => void;
   /** The same question with a choice made: a candidate researcher, or the other kind of subject. */
@@ -114,7 +122,18 @@ export interface TurnProps {
   evidenceAction: { label: string; testId: string; className?: string; run: () => void } | null;
 }
 
-export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onCite, marks, onAsk, onChoose, onRetry, evidenceAction }) => {
+/** Marks a button that starts another question: using it must not select the turn it sits under. */
+const ASKS = { "data-asks": "" };
+
+export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onCite, marks, canAsk, examples, onExample, onAskAsTyped, onAsk, onChoose, onRetry, evidenceAction }) => {
+  /**
+   * Pointing at a turn shows its evidence. A button that asks something new is left out: it
+   * selects the new turn, and its focus or click reaching this one would select this one again.
+   */
+  const select = (e: React.SyntheticEvent) => {
+    if (!(e.target as Element).closest?.("[data-asks]")) onSelect();
+  };
+  const chat = !!turn.chat;
   const running = turn.status === "running";
   const stepFailed = turn.steps.some((s) => s.error);
   // Open while it runs, folded once answered, unless the person has chosen.
@@ -134,16 +153,26 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         : `${model.plainSteps.length} steps, ${model.plainSteps.every((s) => s.state === "done") ? "all done" : "finished with a warning"}`;
 
   const retry = (
-    <button type="button" className="btn btn-secondary retry-btn" onClick={onRetry} data-testid="ask-retry">
+    <button type="button" className="btn btn-secondary retry-btn" onClick={onRetry} disabled={!canAsk} data-testid="ask-retry">
       Try again
     </button>
   );
 
   return (
-    <article className={`turn ${selected ? "is-selected" : ""}`} aria-label={`Question: ${turn.question}`} onFocus={onSelect} onClick={onSelect} data-testid="ask-turn">
+    <article className={`turn ${selected ? "is-selected" : ""}`} aria-label={`Question: ${turn.question}`} onFocus={select} onClick={select} data-testid="ask-turn">
       <div className="msg-user">{turn.question}</div>
+      {turn.readAs && (
+        <p className="read-as" data-testid="ask-read-as">
+          Read as: {turn.readAs}{" "}
+          {!running && (
+            <button type="button" className="textlink" onClick={onAskAsTyped} disabled={!canAsk} data-testid="ask-as-typed" {...ASKS}>
+              Ask exactly what I typed
+            </button>
+          )}
+        </p>
+      )}
 
-      {turn.status !== "error" || visibleSteps.length > 1 ? (
+      {!chat && (turn.status !== "error" || visibleSteps.length > 1) ? (
         <div className={`plan ${open ? "" : "collapsed"}`} data-testid="ask-trace">
           <button type="button" className="plan-title" aria-expanded={open} onClick={() => setChosenOpen(!open)}>
             <span>Plan</span>
@@ -181,7 +210,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
               </p>
               <div className="chips">
                 {a.candidates.map((c: any) => (
-                  <button key={c.id} type="button" className="chip-btn" onClick={() => onChoose(a.slot, c.id)} title={c.id} data-testid="ask-candidate">
+                  <button key={c.id} type="button" className="chip-btn" onClick={() => onChoose(a.slot, c.id)} disabled={!canAsk} title={c.id} data-testid="ask-candidate" {...ASKS}>
                     {c.name}
                     {Array.isArray(c.affiliations) && c.affiliations.length ? `, ${c.affiliations.slice(0, 2).map((x: string) => orgName(x)).join(" and ")}` : ""}
                     {typeof c.paper_count === "number" ? `, ${c.paper_count} ${c.paper_count === 1 ? "paper" : "papers"}` : ""}
@@ -208,7 +237,22 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </>
       )}
 
-      {turn.result && turn.status === "done" && (
+      {chat && turn.answer && (
+        <p className="small-note" data-testid="ask-chat-note">
+          A reply from the language model. It is not based on graph data.
+        </p>
+      )}
+      {chat && turn.status === "done" && examples.length > 0 && (
+        <div className="followups" aria-label="Example questions" role="group">
+          {examples.map((e) => (
+            <button key={e.key} type="button" className="followup" onClick={() => onExample(e.key)} disabled={!canAsk} data-testid="ask-chat-example" {...ASKS}>
+              {e.question}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!chat && turn.result && turn.status === "done" && (
         <>
           {passed ? (
             <div className="checkline" data-testid="faithfulness-badge" data-passed="true">
@@ -250,7 +294,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
               Read “{l.text}” as {l.entity_type ? `a ${l.entity_type.toLowerCase()}` : "a subject"}
               {typeof l.paper_count === "number" ? ` (${l.paper_count} papers)` : ""}.{" "}
               {l.kind_choices!.map((c) => (
-                <button key={c.id} type="button" className="textlink" data-testid="ask-kind-choice" onClick={() => onChoose(String(l.text), c.id)}>
+                <button key={c.id} type="button" className="textlink" data-testid="ask-kind-choice" onClick={() => onChoose(String(l.text), c.id)} disabled={!canAsk} {...ASKS}>
                   Use the {c.label.toLowerCase()} instead{typeof c.paper_count === "number" ? ` (${c.paper_count})` : ""}
                 </button>
               ))}
@@ -259,7 +303,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
           {model.follow.length > 0 && (
             <div className="followups" aria-label="Follow-up questions" role="group">
               {model.follow.map((f) => (
-                <button key={f} type="button" className="followup" onClick={() => onAsk(f)} data-testid="ask-followup">
+                <button key={f} type="button" className="followup" onClick={() => onAsk(f)} disabled={!canAsk} data-testid="ask-followup" {...ASKS}>
                   {f}
                 </button>
               ))}
@@ -268,7 +312,7 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </>
       )}
 
-      {evidenceAction && (turn.status === "done" || (turn.status === "error" && turn.steps.length > 0)) && (
+      {!chat && evidenceAction && (turn.status === "done" || (turn.status === "error" && turn.steps.length > 0)) && (
         <button type="button" className={`btn btn-secondary evidence-action ${evidenceAction.className || ""}`} onClick={evidenceAction.run} data-testid={evidenceAction.testId}>
           {evidenceAction.label}
         </button>

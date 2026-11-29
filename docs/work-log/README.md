@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-29-002 — Ask conversation: graph refresh, off-topic replies, history, 50K limit](2026-11-29-002-chat-history-and-token-limit.md): partial; canvas bug fixed, model scope check, one-question history and 50K-token limit built (D044); pytest 811/1 skipped, Navigator 9/9; `explore-mode` 6/7, v4 and contracts not run; Stop undercounts tokens; not deployed.
+
 - [WORK-2026-11-29-001 — Repository review and production deployment](2026-11-29-001-production-deployment.md): complete; deployment packaging corrected, enriched graph fingerprint-matched and deployed to Azure/Pages; CI, 29 public API checks and 9 browser routes passed; OpenRouter 9B production-only exception D043; known acceptance issues retained.
 
 - [WORK-2026-11-28-004 — Chat-first redesign: review fixes and acceptance pass](2026-11-28-004-chat-first-fixups.md): all seven review items fixed; acceptance run, with failures in clipping, contrast, phone focus, two load times and the recorded-demo one-second check; Navigator 86/86, v4 50/50 after 12 baselines.

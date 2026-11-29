@@ -50,14 +50,16 @@ export const EvidencePanel: React.FC<{
   canvas: CanvasState;
   /** The inspector card, over the canvas edge. */
   overlay?: React.ReactNode;
-}> = ({ data, tab, onTab, flash, canvas, overlay }) => {
+  /** Why there is no evidence, when that is a property of the selected turn. Replaces the overview. */
+  emptyText?: string;
+}> = ({ data, tab, onTab, flash, canvas, overlay, emptyText }) => {
   const health = useHealth();
   /** The side canvas exists only on wide screens; narrower ones skip the overview. */
   const wide = useMediaQuery("(min-width: 1001px)");
   const emptyPane = (
     <div className="ev-empty">
       <EmptyGraphArt />
-      <p>The graph walk, charts, result rows and cited papers for an answer appear here.</p>
+      <p data-testid="ev-empty-text">{emptyText || "The graph walk, charts, result rows and cited papers for an answer appear here."}</p>
     </div>
   );
   const exploreOverview = () => {
@@ -141,9 +143,9 @@ export const EvidencePanel: React.FC<{
         )}
       </div>
       <div className="ev-stage">
-        <div className={`ev-body ${graphTab || (!data && wide) ? "is-canvas" : ""}`} id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={graphTab ? -1 : 0}>
+        <div className={`ev-body ${graphTab || (!data && wide && !emptyText) ? "is-canvas" : ""}`} id="ev-body" role="tabpanel" aria-labelledby={`ev-tab-${tab}`} tabIndex={graphTab ? -1 : 0}>
           {!data ? (
-            wide ? <OverviewMap fallback={emptyPane} /> : emptyPane
+            wide && !emptyText ? <OverviewMap fallback={emptyPane} /> : emptyPane
           ) : tab === "Graph" ? (
             data.graph ? (
               <WalkCanvas

@@ -1208,6 +1208,8 @@ export interface PlainStep {
 export interface AskTurnLike {
   id: string;
   question: string;
+  /** The complete question a follow-up was read as. */
+  readAs?: string;
   mode: AskGraphMode;
   status: "running" | "done" | "error" | "ambiguous";
   stage: string | null;
@@ -1346,7 +1348,7 @@ export function buildTurnModel(t: AskTurnLike): TurnPresentation {
     plainSteps,
     executedCount: t.steps.length,
     blocks,
-    follow: t.status === "done" ? followUps(t.question, t.linked, t.steps) : [],
+    follow: t.status === "done" ? followUps(t.readAs || t.question, t.linked, t.steps) : [],
     evidence: {
       graph,
       graphEmptyReason,

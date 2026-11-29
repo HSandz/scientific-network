@@ -16,7 +16,9 @@ if str(APP_DIR) not in sys.path:
 from backend.config import load_settings  # noqa: E402
 from backend.main import create_app  # noqa: E402
 from backend.repositories.artifact_store import ArtifactStore  # noqa: E402
+from backend.services import navigator_service  # noqa: E402
 from backend.tests.test_unit import FakeNeo4jRepository  # noqa: E402
+from scientific_network.rag.llm import LLMResult  # noqa: E402
 
 
 @pytest.fixture()
@@ -487,3 +489,115 @@ def test_openrouter_production_model_is_disclosed_without_relabelling_frozen_eva
     assert "exceeds the course 9B limit" in about["runtime_model"]["production_exception"]
     assert "not evaluations of this hosted runtime" in about["runtime_model"]["production_exception"]
     assert service._get_llm().config.extra_body == {"reasoning": {"effort": "none"}}
+
+
+class _ScriptedLLM:
+    """Replies in order; every call costs 110 tokens."""
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls: list[str] = []
+
+    def complete(self, **kwargs):
+        self.calls.append(kwargs["prompt_version"])
+        value = self.replies.pop(0)
+        return LLMResult(str(value), value if isinstance(value, dict) else None, 100, 10, "stop", False, 1, "in", "out")
+
+
+def _events(text: str) -> list[tuple[str, dict]]:
+    blocks = [b.split("\n", 1) for b in text.strip().split("\n\n")]
+    return [(name.removeprefix("event: "), json.loads(data.removeprefix("data: "))) for name, data in blocks]
+
+
+@pytest.fixture()
+def pipeline(nav_client: TestClient, monkeypatch):
+    """Stands in for the graph pipeline and records what reaches it. It makes one model call."""
+    asked: list[str] = []
+
+    def fake_stream_ask(question, *, llm, **_kwargs):
+        asked.append(question)
+        llm.complete(prompt_version="rag-parse", system="s", user="u")
+        yield {"event": "parsed", "data": {"parsed": {}, "linked": []}}
+        yield {"event": "done", "data": {"status": "ok", "question": question, "mode": "multi_hop", "answer": "An answer.", "steps": [], "faithfulness_passed": True, "faithfulness_errors": []}}
+
+    service = nav_client.app.state.navigator_service
+    monkeypatch.setattr(navigator_service, "stream_ask", fake_stream_ask)
+    monkeypatch.setattr(service, "_get_toolset", lambda: None)
+    monkeypatch.setattr(service, "_get_vector_store", lambda: None)
+    monkeypatch.setattr(service, "_get_embed_fn", lambda: None)
+
+    def use(*replies) -> _ScriptedLLM:
+        service._injected_llm = _ScriptedLLM(*replies)
+        service._llm_client = None
+        return service._injected_llm
+
+    return use, asked
+
+
+def test_off_topic_message_gets_a_reply_and_no_graph_search(nav_client: TestClient, pipeline):
+    use, asked = pipeline
+    llm = use({"category": "small_talk"}, "Hello! Ask me about these papers.")
+    events = _events(nav_client.post("/api/ask", json={"question": "hello", "use_cache": True}).text)
+    assert asked == []
+    assert llm.calls == ["ask-scope-v1", "ask-reply-v1"]
+    assert [name for name, _ in events] == ["status", "understood", "usage", "usage", "token", "final"]
+    final = events[-1][1]
+    assert final["mode"] == "chat" and final["category"] == "small_talk"
+    assert final["steps"] == [] and final["citations"] == [] and final["paper_ids"] == []
+    assert final["usage"]["question_tokens"] == 220
+
+
+def test_follow_up_reaches_the_pipeline_as_a_complete_question(nav_client: TestClient, pipeline):
+    use, asked = pipeline
+    standalone = "Which organizations published the most papers on federated learning in 2023?"
+    llm = use({"category": "research_question"}, {"category": "research_question", "needs_history": True, "standalone": standalone}, "x")
+    history = [{"question": "Which organizations published the most papers on federated learning in 2024?", "results": ["Zhejiang University"]}]
+    events = _events(nav_client.post("/api/ask", json={"question": "what about 2023?", "history": history}).text)
+    assert asked == [standalone]
+    assert llm.calls == ["ask-scope-v1", "ask-follow-up-v1", "rag-parse"]
+    assert dict(events)["understood"]["read_as"] == standalone
+    # Usage is reported as the calls happen, not only at the end.
+    assert [d["question_tokens"] for n, d in events if n == "usage"] == [220, 330]
+    assert dict(events)["final"]["read_as"] == standalone
+    assert dict(events)["final"]["usage"]["question_tokens"] == 330
+
+
+def test_first_question_and_chosen_candidate_skip_the_extra_calls(nav_client: TestClient, pipeline):
+    use, asked = pipeline
+    llm = use({"category": "research_question"}, "x")
+    body = nav_client.post("/api/ask", json={"question": "Who is Bo An?", "stream": False}).json()
+    assert llm.calls == ["ask-scope-v1", "rag-parse"] and "read_as" not in body
+    llm = use("x")
+    history = [{"question": "earlier question", "results": []}]
+    nav_client.post("/api/ask", json={"question": "Who is Bo An?", "stream": False, "history": history, "resolved_overrides": {"Bo An": "researcher:openalex:A5017743551"}})
+    assert llm.calls == ["rag-parse"] and asked == ["Who is Bo An?", "Who is Bo An?"]
+
+
+def test_conversation_token_limit(nav_client: TestClient, pipeline):
+    use, asked = pipeline
+    limits = nav_client.get("/api/ask/demos").json()["limits"]
+    assert limits == {"token_limit": 50_000, "token_reserve": 12_000}
+    llm = use()
+    events = _events(nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_001}).text)
+    assert llm.calls == [] and asked == []
+    assert [name for name, _ in events] == ["error"]
+    assert events[0][1]["error"].startswith("conversation_full")
+    assert nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_001, "stream": False}).json()["status"] == "conversation_full"
+    # Exactly the reserve left is still accepted.
+    use({"category": "research_question"}, "x")
+    assert "event: final" in nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_000}).text
+
+
+def test_recorded_answer_calls_no_model_and_uses_no_tokens(nav_client: TestClient, pipeline):
+    use, asked = pipeline
+    llm = use()
+    q = "Which organizations collaborating with Tsinghua University increased their share of large-language-model papers after 2022?"
+    body = nav_client.post("/api/ask", json={"question": q, "stream": False, "use_cache": True}).json()
+    assert body["from_cache"] is True and body["usage"]["question_tokens"] == 0
+    assert llm.calls == [] and asked == []
+
+
+def test_history_is_capped_by_the_api(nav_client: TestClient):
+    turn = {"question": "q", "results": []}
+    for history in ([turn] * 2, [{"question": "q" * 301, "results": []}], [{"question": "q", "results": ["a"] * 4}], [{"question": "q", "results": ["a" * 81]}]):
+        assert nav_client.post("/api/ask", json={"question": "Who is Bo An?", "history": history}).status_code == 422

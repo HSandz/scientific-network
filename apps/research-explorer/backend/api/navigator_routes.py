@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..services.navigator_service import NavigatorService
+from scientific_network.rag import conversation
 
 navigator_router = APIRouter(prefix="/api", tags=["navigator"])
 
@@ -18,12 +19,24 @@ def get_navigator_service(request: Request) -> NavigatorService:
     return request.app.state.navigator_service
 
 
+class HistoryTurn(BaseModel):
+    """The previous research question, as small as the model needs it: never answers or rows."""
+
+    question: str = Field(..., min_length=1, max_length=conversation.HISTORY_QUESTION_CHARS)
+    results: list[Annotated[str, Field(max_length=conversation.HISTORY_RESULT_CHARS)]] = Field(
+        default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS
+    )
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=1500)
     mode: Literal["auto", "local", "global"] = "auto"
     stream: bool = True
     use_cache: bool = False
     resolved_overrides: dict[str, str] | None = None
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_TURNS)
+    #: Tokens the browser has counted for this conversation. The server keeps no conversation state.
+    tokens_used: int = Field(0, ge=0)
 
 
 @navigator_router.get("/trends")
@@ -221,6 +234,8 @@ def post_ask(
             mode=req.mode,
             use_cache=req.use_cache,
             resolved_overrides=req.resolved_overrides,
+            history=[turn.model_dump() for turn in req.history],
+            tokens_used=req.tokens_used,
         )
         return JSONResponse(content=res)
 
@@ -231,6 +246,8 @@ def post_ask(
                 mode=req.mode,
                 use_cache=req.use_cache,
                 resolved_overrides=req.resolved_overrides,
+                history=[turn.model_dump() for turn in req.history],
+                tokens_used=req.tokens_used,
             ):
                 etype = ev.get("event", "message")
                 payload = json.dumps(ev.get("data", {}), ensure_ascii=False)

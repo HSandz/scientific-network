@@ -9,6 +9,7 @@ import type { AskDemoItem } from "../../types/navigator";
 import type { AskMode } from "./askRun";
 import { Composer } from "./Composer";
 import { Turn } from "./Turn";
+import { DEFAULT_LIMITS, isFull } from "../../lib/conversationLimit";
 import { useDismiss } from "./useDismiss";
 import { useThread } from "./useThread";
 
@@ -164,7 +165,26 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
     return demo?.latency_seconds ?? recorded ?? null;
   };
 
-  const composer = <Composer idPrefix={idPrefix} followUp={!empty} running={running} onSend={(q, overrides) => send(q, { overrides })} />;
+  const limits = demosQuery.data?.limits || DEFAULT_LIMITS;
+  const used = conversation?.tokensUsed || 0;
+  const full = isFull(used, limits);
+  const newConversation = () => {
+    openThread(null);
+    setWantsFocus(true);
+    if (!docked) navigate(pathFor("ask"));
+  };
+  const examples = starters(demos).slice(0, 3);
+
+  const composer = (
+    <Composer
+      idPrefix={idPrefix}
+      followUp={!empty}
+      running={running}
+      tokens={empty ? null : { used, limit: limits.token_limit, full }}
+      onNewConversation={newConversation}
+      onSend={(q, overrides) => send(q, { overrides })}
+    />
+  );
 
   return (
     <div className={`convo ${empty ? "is-empty" : ""}`} data-testid="conversation">
@@ -180,11 +200,7 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
           type="button"
           className="btn btn-ghost"
           disabled={!threadId}
-          onClick={() => {
-            openThread(null);
-            setWantsFocus(true);
-            if (!docked) navigate(pathFor("ask"));
-          }}
+          onClick={newConversation}
           data-testid="ask-new-thread"
         >
           New conversation
@@ -237,9 +253,16 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
               onFootnote={(n) => onOpenEvidence(t.id, n)}
               onCite={(n) => setCite(n == null ? null : { turnId: t.id, footnote: n })}
               marks={marks?.turnId === t.id ? marks : null}
-              onAsk={(q) => send(q)}
-              onChoose={(slot, id) => send(t.question, { mode: t.mode, overrides: { ...t.overrides, [slot]: id } })}
-              onRetry={() => send(t.question, { mode: t.mode, overrides: t.overrides, turnId: t.id })}
+              canAsk={!full}
+              examples={examples}
+              onExample={(key) => {
+                const example = examples.find((s) => s.key === key);
+                if (example) send(example.question, { mode: example.mode, standalone: true });
+              }}
+              onAskAsTyped={() => send(t.question, { mode: t.mode, standalone: true })}
+              onAsk={(q) => send(q, { standalone: true })}
+              onChoose={(slot, id) => send(t.question, { mode: t.mode, readAs: t.readAs, overrides: { ...t.overrides, [slot]: id } })}
+              onRetry={() => send(t.question, { mode: t.mode, readAs: t.readAs, overrides: t.overrides, turnId: t.id })}
               evidenceAction={
                 docked
                   ? { label: "Show on canvas", testId: "show-on-canvas", run: () => onOpenEvidence(t.id) }

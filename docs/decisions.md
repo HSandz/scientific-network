@@ -1585,3 +1585,15 @@ Recorded in [WORK-2026-11-26-002](work-log/2026-11-26-002-final-non-report-fixes
 - Qwen3.5-4B remains the selected course model; frozen evaluations, scores and cached demo provenance stay unchanged. The production model is identified separately through runtime metadata and deployment documentation. No new benchmark result is claimed.
 - Use a new restored enriched database volume and immutable Navigator artifacts; retain the existing v4 production volume, image, artifacts and protected configuration for rollback. No v4 graph/audit/report files are edited.
 - Related work: [WORK-2026-11-29-001](work-log/2026-11-29-001-production-deployment.md).
+
+## D044 — Ask conversations: model scope check, minimal history, 50K-token limit (2026-11-29)
+
+The user asked that unrelated messages stop getting research answers (decided by a language model, not rules), that Ask keep a very small conversation history, and that each conversation be limited to 50K tokens.
+
+- **App only.** The new layer is `src/scientific_network/rag/conversation.py`, called by the Navigator service. `answer.stream_ask`, which the benchmark calls, and its prompts are unchanged; no frozen score or recorded demo changes.
+- **Scope check.** One call reads the message alone and returns research question, small talk or out of scope. A failed call lets the message through. Other messages get a new response type, `mode: "chat"`: a short model reply with no graph search, plan, faithfulness badge or evidence, labelled as not based on graph data. A reply with a number other than 2021 or 2025, or no reply, becomes a fixed text.
+- **History.** The browser sends the previous research question (as rewritten) and at most three names from its last result step, never answers, rows or off-topic messages. A second call rewrites a follow-up as a complete question; the app shows "Read as: …" and offers to ask the typed words instead. A rewrite that adds a number found in neither the message nor the history is dropped. Suggested follow-ups, examples and chosen candidates send no history. One earlier question replaced three and then two after the local model picked the wrong turn.
+- **50K means total tokens:** prompt plus completion of every model call made for the conversation, retries included. Recorded answers use none. A new question is accepted only while 12K is left; the largest measured question used 10,814. This is a margin, not a proven bound.
+- **Where it is enforced.** The server stays stateless: it reports usage as calls finish and refuses a request whose reported total leaves less than the reserve. The browser keeps the total. This limits conversation length. It does not protect cost: a new conversation starts at zero and a client can report any number.
+- Not deployed. Production would add one paid call per research question and a second for follow-ups; Qwen3.5-9B through OpenRouter is untested with these prompts.
+- Related work: [WORK-2026-11-29-002](work-log/2026-11-29-002-chat-history-and-token-limit.md).

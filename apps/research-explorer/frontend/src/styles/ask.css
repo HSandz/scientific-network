@@ -82,6 +82,8 @@
 .followup::before { content: "↳ " / ""; color: var(--muted); }
 .followup:hover { background: var(--subtle); }
 .followup:active { background: var(--active); }
+.followup:disabled { color: var(--muted); cursor: default; background: none; }
+.read-as { margin: 6px 0 0 auto; max-width: 92%; width: fit-content; text-align: right; color: var(--muted); font-size: var(--fs-12); }
 .turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .turn-actions .small-note { margin: 0; }
 .evidence-action { margin-top: 14px; }
@@ -101,6 +103,8 @@
 .composer-chip button:hover { background: var(--active); }
 .composer-row { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .composer-hint { color: var(--muted); font-size: var(--fs-12); }
+.composer-tokens { color: var(--muted); font-size: var(--fs-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.composer-full { margin: 0 4px 8px 0; font-size: var(--fs-13); color: var(--ink); }
 .send { margin-left: auto; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); cursor: pointer; display: grid; place-items: center; flex: none; }
 .send:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 84%, var(--surface)); }
 .send:disabled { opacity: .4; cursor: default; }

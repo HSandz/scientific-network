@@ -18,7 +18,8 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from scientific_network.rag.answer import label_answer_evidence, run_ask, stream_ask  # noqa: E402
+from scientific_network.rag import conversation  # noqa: E402
+from scientific_network.rag.answer import label_answer_evidence, stream_ask  # noqa: E402
 from scientific_network.rag.dev_eval import SCRIPTED_DEMO_QUESTIONS  # noqa: E402
 from scientific_network.rag.llm import LLMClient, LLMConfig  # noqa: E402
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore  # noqa: E402
@@ -1827,7 +1828,11 @@ class NavigatorService:
                     "latency_seconds": c.get("total_latency_s") or c.get("latency_seconds"),
                 }
             )
-        return {"demos": demos, "generated_at": cache_payload.get("generated_at")}
+        return {
+            "demos": demos,
+            "generated_at": cache_payload.get("generated_at"),
+            "limits": {"token_limit": conversation.TOKEN_LIMIT, "token_reserve": conversation.TOKEN_RESERVE},
+        }
 
     def _lookup_cached_demo(self, question: str) -> dict[str, Any] | None:
         cache_payload = self._load_demo_cache()
@@ -1868,6 +1873,48 @@ class NavigatorService:
             "ai_generated_label": "AI-generated from graph data",
         })
 
+    @staticmethod
+    def _usage_payload(tokens: int) -> dict[str, int]:
+        """Tokens used by this question so far, with the limit its conversation is held to."""
+        return {
+            "question_tokens": tokens,
+            "token_limit": conversation.TOKEN_LIMIT,
+            "token_reserve": conversation.TOKEN_RESERVE,
+        }
+
+    @staticmethod
+    def _conversation_full(tokens_used: int) -> bool:
+        return tokens_used + conversation.TOKEN_RESERVE > conversation.TOKEN_LIMIT
+
+    @staticmethod
+    def _full_message() -> str:
+        return f"conversation_full: this conversation has too little of its {conversation.TOKEN_LIMIT:,}-token limit left."
+
+    @staticmethod
+    def _chat_response(question: str, category: str, reply: str, tokens: int) -> dict[str, Any]:
+        """A reply to a message that is not a research question: no search, evidence or check."""
+        return {
+            "status": "ok",
+            "question": question,
+            "mode": "chat",
+            "category": category,
+            "answer": reply,
+            "plan": [],
+            "steps": [],
+            "linked": [],
+            "subgraph": {"nodes": [], "edges": []},
+            "subgraph_nodes": [],
+            "subgraph_edges": [],
+            "paper_ids": [],
+            "citations": [],
+            "result_papers": [],
+            "ambiguous": [],
+            "faithfulness": {"passed": True, "errors": []},
+            "from_cache": False,
+            "usage": NavigatorService._usage_payload(tokens),
+            "ai_generated_label": "AI-generated reply, not based on graph data",
+        }
+
     def ask(
         self,
         *,
@@ -1875,30 +1922,24 @@ class NavigatorService:
         mode: str = "auto",
         use_cache: bool = False,
         resolved_overrides: dict[str, str] | None = None,
+        history: list[dict[str, Any]] | None = None,
+        tokens_used: int = 0,
     ) -> dict[str, Any]:
-        if use_cache and not resolved_overrides:
-            cached = self._lookup_cached_demo(question)
-            if cached is not None:
-                return cached
-        try:
-            llm_client = self._get_llm()
-            res = run_ask(
-                question,
-                toolset=self._get_toolset(),
-                llm=llm_client,
-                mode=mode,
-                resolved_overrides=resolved_overrides,
-                vector_store=self._get_vector_store(),
-                embed_fn=self._get_embed_fn(),
-                reports_path=self.rag_dir / "community-reports.json",
-            )
-            res = self._normalize_ask_result(res)
-            res["from_cache"] = False
-            return res
-        except Exception as exc:
-            if exc.__class__.__name__ == "LLMError" or "environment variable" in str(exc) or "request failed" in str(exc):
-                return self._llm_fallback_response(question, str(exc))
-            raise
+        """The whole answer at once: the final result of the same events the stream sends."""
+        final: dict[str, Any] = {}
+        for ev in self.stream_ask_events(
+            question=question,
+            mode=mode,
+            use_cache=use_cache,
+            resolved_overrides=resolved_overrides,
+            history=history,
+            tokens_used=tokens_used,
+        ):
+            if ev["event"] in ("final", "ambiguous"):
+                final = ev["data"]
+            elif ev["event"] == "error":
+                return {"status": "conversation_full", "question": question, "error": ev["data"]["error"]}
+        return final
 
     def stream_ask_events(
         self,
@@ -1907,10 +1948,14 @@ class NavigatorService:
         mode: str = "auto",
         use_cache: bool = False,
         resolved_overrides: dict[str, str] | None = None,
+        history: list[dict[str, Any]] | None = None,
+        tokens_used: int = 0,
     ) -> Iterator[dict[str, Any]]:
         if use_cache and not resolved_overrides:
             cached = self._lookup_cached_demo(question)
             if cached is not None:
+                # A recording calls no model, so it uses none of the conversation's tokens.
+                cached["usage"] = self._usage_payload(0)
                 yield {"event": "status", "data": {"stage": "cached", "mode": cached.get("mode", mode)}}
                 yield {"event": "parsed", "data": {"parsed": cached.get("parsed", {}), "linked": cached.get("linked", [])}}
                 yield {"event": "plan", "data": {"plan": cached.get("plan", []), "linked": cached.get("linked", [])}}
@@ -1924,34 +1969,78 @@ class NavigatorService:
                 yield {"event": "final", "data": cached}
                 return
 
+        if self._conversation_full(tokens_used):
+            yield {"event": "error", "data": {"error": self._full_message()}}
+            return
+
+        meter: conversation.MeteredLLM | None = None
+        reported = 0
+        asked = question
+        read_as: str | None = None
+
+        def spent() -> int:
+            return meter.tokens if meter else 0
+
+        def usage_events() -> Iterator[dict[str, Any]]:
+            # Sent as the calls happen, so a stopped answer is still counted up to its last call.
+            nonlocal reported
+            if spent() > reported:
+                reported = spent()
+                yield {"event": "usage", "data": self._usage_payload(reported)}
+
+        def finish(result: dict[str, Any]) -> dict[str, Any]:
+            result["usage"] = self._usage_payload(spent())
+            if read_as:
+                result["read_as"] = read_as
+            return result
+
         try:
-            llm_client = self._get_llm()
+            meter = conversation.MeteredLLM(self._get_llm())
+            # A chosen candidate repeats a question that was already understood.
+            if not resolved_overrides:
+                yield {"event": "status", "data": {"stage": "understanding", "mode": mode}}
+                category = conversation.classify_message(question, meter)
+                if category != conversation.RESEARCH:
+                    yield {"event": "understood", "data": {"category": category}}
+                    yield from usage_events()
+                    reply = conversation.chat_reply(question, meter)
+                    yield from usage_events()
+                    yield {"event": "token", "data": {"text": reply}}
+                    yield {"event": "final", "data": self._chat_response(question, category, reply, spent())}
+                    return
+                asked = conversation.rewrite_follow_up(question, history or [], meter)
+                read_as = asked if asked != question else None
+                yield {"event": "understood", "data": {"category": category, "read_as": read_as}}
+                yield from usage_events()
+
             for ev in stream_ask(
-                question,
+                asked,
                 toolset=self._get_toolset(),
-                llm=llm_client,
+                llm=meter,
                 mode=mode,
                 resolved_overrides=resolved_overrides,
                 vector_store=self._get_vector_store(),
                 embed_fn=self._get_embed_fn(),
                 reports_path=self.rag_dir / "community-reports.json",
             ):
+                yield from usage_events()
                 etype = ev.get("event")
                 data = ev.get("data")
                 if etype == "stage":
                     yield {"event": "status", "data": data}
                 elif etype == "disambiguate":
-                    yield {"event": "ambiguous", "data": self._normalize_ask_result(data)}
+                    yield {"event": "ambiguous", "data": finish(self._normalize_ask_result(data))}
                 elif etype == "done":
                     norm = self._normalize_ask_result(data)
                     norm["from_cache"] = False
-                    yield {"event": "final", "data": norm}
+                    yield {"event": "final", "data": finish(norm)}
                 elif etype in ("parsed", "plan", "step", "subgraph", "token", "citations"):
                     yield {"event": etype, "data": data}
         except Exception as exc:
             if exc.__class__.__name__ != "LLMError" and "environment variable" not in str(exc) and "request failed" not in str(exc):
                 raise
-            fb = self._llm_fallback_response(question, str(exc))
+            yield from usage_events()
+            fb = finish(self._llm_fallback_response(asked, str(exc)))
             yield {"event": "status", "data": {"stage": "fallback", "mode": fb.get("mode", mode)}}
             if fb.get("from_cache"):
                 yield {"event": "parsed", "data": {"parsed": fb.get("parsed", {}), "linked": fb.get("linked", [])}}

@@ -1,4 +1,5 @@
 import {
+  type AskUsage,
   NodeProfileResponse,
   AskCitationsEvent,
   AskDemoItem,
@@ -13,6 +14,8 @@ import {
   TrendsResponse,
 } from "../types/navigator";
 import { ApiError } from "./errors";
+import type { HistoryTurn } from "./askHistory";
+import type { TokenLimits } from "./conversationLimit";
 
 export interface PaperMeta {
   id: string;
@@ -54,6 +57,8 @@ function qs(params: Record<string, unknown>): string {
 
 export interface AskStreamHandlers {
   onStatus?: (data: Record<string, unknown>) => void;
+  onUnderstood?: (data: { category: string; read_as?: string | null }) => void;
+  onUsage?: (data: AskUsage) => void;
   onParsed?: (data: { parsed?: Record<string, unknown>; linked?: Array<Record<string, unknown>> }) => void;
   onPlan?: (data: Record<string, unknown>) => void;
   onStep?: (data: Record<string, unknown>) => void;
@@ -63,6 +68,12 @@ export interface AskStreamHandlers {
   onCitations?: (data: AskCitationsEvent) => void;
   onFinal?: (data: AskResult) => void;
   onError?: (err: string) => void;
+}
+
+/** The API takes at most 8 KiB. A very long question in a three-byte script goes without history. */
+function askBody(payload: { history?: HistoryTurn[] }): string {
+  const body = JSON.stringify({ ...payload, stream: true });
+  return payload.history?.length && new TextEncoder().encode(body).length > 8000 ? JSON.stringify({ ...payload, history: [], stream: true }) : body;
 }
 
 export const navigatorApi = {
@@ -134,7 +145,7 @@ export const navigatorApi = {
   },
 
   getAskDemos: (signal?: AbortSignal) =>
-    getJson<{ demos: AskDemoItem[]; generated_at?: string | null }>("/ask/demos", signal),
+    getJson<{ demos: AskDemoItem[]; generated_at?: string | null; limits?: TokenLimits }>("/ask/demos", signal),
 
   async askStream(
     payload: {
@@ -142,6 +153,8 @@ export const navigatorApi = {
       mode: "auto" | "local" | "global";
       use_cache: boolean;
       resolved_overrides?: Record<string, string>;
+      history?: HistoryTurn[];
+      tokens_used?: number;
     },
     handlers: AskStreamHandlers,
     signal?: AbortSignal,
@@ -149,7 +162,7 @@ export const navigatorApi = {
     const res = await fetch(`${API_BASE}/ask`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify({ ...payload, stream: true }),
+      body: askBody(payload),
       signal,
     });
     if (!res.ok || !res.body) {
@@ -176,6 +189,8 @@ export const navigatorApi = {
         try {
           const parsed = JSON.parse(dataLines.join("\n"));
           if (evName === "status") handlers.onStatus?.(parsed);
+          else if (evName === "understood") handlers.onUnderstood?.(parsed);
+          else if (evName === "usage") handlers.onUsage?.(parsed);
           else if (evName === "parsed") handlers.onParsed?.(parsed);
           else if (evName === "plan") handlers.onPlan?.(parsed);
           else if (evName === "step") handlers.onStep?.(parsed);

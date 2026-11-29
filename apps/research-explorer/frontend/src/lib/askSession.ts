@@ -6,6 +6,7 @@
 import { create } from "zustand";
 import type { AskResult } from "../types/navigator";
 import { emptyTurn, INTERRUPTED, startRun, turnFromResult, type AskMode, type Run, type TurnView } from "../components/ask/askRun";
+import { historyBefore } from "./askHistory";
 import { newId, titleFor, useConversations, type StoredTurn } from "./conversations";
 
 export type EvidenceTab = "Graph" | "Chart" | "Table" | "Papers";
@@ -31,6 +32,8 @@ function toStored(t: TurnView): StoredTurn {
     result: t.status === "error" ? null : t.result,
     error: t.error,
     overrides: t.overrides,
+    readAs: t.readAs,
+    chat: t.chat,
     partial: arrived
       ? ({ answer: t.answer, plan: t.plan, steps: t.steps, linked: t.linked, subgraph: t.subgraph, parsed: t.parsed } as unknown as AskResult)
       : null,
@@ -38,9 +41,10 @@ function toStored(t: TurnView): StoredTurn {
 }
 
 export function turnFromStored(st: StoredTurn): TurnView {
-  if (st.result) return { ...turnFromResult(st.id, st.question, st.mode, st.result, st.elapsedSeconds), overrides: st.overrides };
+  const kept = { overrides: st.overrides, readAs: st.readAs, chat: st.chat };
+  if (st.result) return { ...turnFromResult(st.id, st.question, st.mode, st.result, st.elapsedSeconds), ...kept };
   const base = st.partial ? turnFromResult(st.id, st.question, st.mode, st.partial, st.elapsedSeconds) : turnFromResult(st.id, st.question, st.mode, null, st.elapsedSeconds, INTERRUPTED);
-  return { ...base, status: "error", error: st.error || INTERRUPTED, result: null, overrides: st.overrides };
+  return { ...base, status: "error", error: st.error || INTERRUPTED, result: null, ...kept };
 }
 
 /** An entity the next question is about, put in the question box by "Ask about this". */
@@ -55,6 +59,10 @@ interface AskOptions {
   overrides?: Record<string, string>;
   /** Run an existing turn again, in place. */
   turnId?: string;
+  /** How an earlier run of this question read it, so it is not rewritten again. */
+  readAs?: string;
+  /** A question the app wrote itself, such as a suggested follow-up: it needs no history. */
+  standalone?: boolean;
 }
 
 interface AskSession {
@@ -145,15 +153,29 @@ export const useAskSession = create<AskSession>((set, get) => {
       const current = get().threadId;
       const known = current && useConversations.getState().conversations.some((c) => c.id === current);
       const threadId = known ? (current as string) : newId("c");
-      const turn: TurnView = { ...emptyTurn(options.turnId || newId("t"), text, options.mode || get().mode), overrides: options.overrides };
+      const turn: TurnView = { ...emptyTurn(options.turnId || newId("t"), text, options.mode || get().mode), overrides: options.overrides, readAs: options.readAs };
+      // Read before the new turn is stored: its history is the turns before it.
+      const earlier = useConversations.getState().conversations.find((c) => c.id === threadId);
+      const history = options.standalone ? [] : historyBefore(earlier?.turns || [], options.turnId);
       store(threadId, turn);
+      let counted = 0;
+      const charge = (t: TurnView) => {
+        const used = t.tokens || 0;
+        if (used <= counted) return;
+        useConversations.getState().addTokens(threadId, used - counted);
+        counted = used;
+      };
       // A new question opens on the canvas, where its walk will grow.
       set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tab: "Graph", tabTouched: false, flash: null, cite: null, marks: null });
       // A chosen candidate changes the question's meaning, so it never replays a recording.
       run = startRun(
         turn,
         options.overrides ? false : get().useCache,
-        (live) => set({ live }),
+        { history, tokensUsed: earlier?.tokensUsed || 0 },
+        (live) => {
+          charge(live);
+          set({ live });
+        },
         (settled) => {
           if (settled.status === "error") console.warn("Ask stream failed:", settled.error);
           store(threadId, settled);

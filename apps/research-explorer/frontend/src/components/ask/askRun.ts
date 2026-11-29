@@ -1,6 +1,7 @@
 import { navigatorApi } from "../../lib/navigatorApi";
 import type { AskCitationsEvent, AskResult } from "../../types/navigator";
 import type { LinkedEntity, SubgraphData, TraceStep } from "../../lib/askModel";
+import type { HistoryTurn } from "../../lib/askHistory";
 
 export type AskMode = "auto" | "local" | "global";
 
@@ -27,6 +28,12 @@ export interface TurnView {
   restored: boolean;
   /** Researcher or subject choices already made for this question. */
   overrides?: Record<string, string>;
+  /** The complete question a follow-up was read as. */
+  readAs?: string;
+  /** Not a research question: a short reply, with no plan, check or evidence. */
+  chat?: boolean;
+  /** Tokens the language model has used for this run of the question. */
+  tokens?: number;
 }
 
 export function emptyTurn(id: string, question: string, mode: AskMode): TurnView {
@@ -76,6 +83,8 @@ export function turnFromResult(id: string, question: string, mode: AskMode, resu
     result,
     elapsedSeconds: elapsed ?? (result as any).latency_s ?? null,
     restored: true,
+    readAs: result.read_as,
+    chat: result.mode === "chat",
   };
 }
 
@@ -95,6 +104,10 @@ export function applyEvent(t: TurnView, ev: QueuedEvent): TurnView {
   switch (ev.type) {
     case "status":
       return { ...t, stage: String(d.stage || t.stage), fromCache: t.fromCache || d.stage === "cached" };
+    case "understood":
+      return { ...t, chat: d.category !== "research_question", readAs: d.read_as || t.readAs };
+    case "usage":
+      return { ...t, tokens: Math.max(t.tokens || 0, Number(d.question_tokens) || 0) };
     case "parsed":
       return { ...t, parsed: d.parsed || t.parsed, linked: Array.isArray(d.linked) ? d.linked : t.linked };
     case "plan":
@@ -109,7 +122,17 @@ export function applyEvent(t: TurnView, ev: QueuedEvent): TurnView {
       return { ...t, evidence: d || {} };
     case "ambiguous": {
       const res = d as AskResult;
-      return { ...t, status: "ambiguous", stage: null, result: res, answer: res.answer || "", answerDone: true, elapsedSeconds: seconds() };
+      return {
+        ...t,
+        status: "ambiguous",
+        stage: null,
+        result: res,
+        answer: res.answer || "",
+        answerDone: true,
+        elapsedSeconds: seconds(),
+        readAs: res.read_as || t.readAs,
+        tokens: Math.max(t.tokens || 0, res.usage?.question_tokens || 0),
+      };
     }
     case "final": {
       const res = d as AskResult;
@@ -127,6 +150,9 @@ export function applyEvent(t: TurnView, ev: QueuedEvent): TurnView {
         evidence: { citations: res.citations, result_papers: res.result_papers, paper_ids: res.paper_ids, evidence_labelling: res.evidence_labelling },
         fromCache: !!res.from_cache || t.fromCache,
         elapsedSeconds: seconds(),
+        readAs: res.read_as || t.readAs,
+        chat: res.mode === "chat",
+        tokens: Math.max(t.tokens || 0, res.usage?.question_tokens || 0),
       };
     }
     case "error":
@@ -163,6 +189,7 @@ export interface Run {
 export function startRun(
   initial: TurnView,
   useCache: boolean,
+  context: { history: HistoryTurn[]; tokensUsed: number },
   onChange: (turn: TurnView) => void,
   onSettle: (turn: TurnView) => void,
 ): Run {
@@ -216,8 +243,9 @@ export function startRun(
 
   const enqueue = (type: string, data: any) => {
     if (stopped) return;
-    // The cached flag must be known before pacing decisions, so status is applied at once.
-    if (type === "status") {
+    // The cached flag must be known before pacing decisions, so status is applied at once. So are
+    // the reading of the question and the token count, which must not be lost to Stop.
+    if (type === "status" || type === "understood" || type === "usage") {
       apply({ type, data });
       return;
     }
@@ -227,9 +255,19 @@ export function startRun(
 
   void navigatorApi
     .askStream(
-      { question: initial.question, mode: initial.mode, use_cache: useCache, resolved_overrides: initial.overrides },
+      {
+        // A turn that was already read as a complete question is sent that way, and needs no history.
+        question: initial.readAs || initial.question,
+        mode: initial.mode,
+        use_cache: useCache,
+        resolved_overrides: initial.overrides,
+        history: initial.readAs ? [] : context.history,
+        tokens_used: context.tokensUsed,
+      },
       {
         onStatus: (d) => enqueue("status", d),
+        onUnderstood: (d) => enqueue("understood", d),
+        onUsage: (d) => enqueue("usage", d),
         onParsed: (d) => enqueue("parsed", d),
         onPlan: (d) => enqueue("plan", d),
         onStep: (d) => enqueue("step", d),

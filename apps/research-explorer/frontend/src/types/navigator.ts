@@ -337,6 +337,18 @@ export interface AskResult {
   ai_generated_label?: string;
   from_cache?: boolean;
   cached_demo_id?: string;
+  /** For a message that was not a research question (mode "chat"). */
+  category?: string;
+  /** The complete question a follow-up was read as, when it differs from what was typed. */
+  read_as?: string;
+  usage?: AskUsage;
+}
+
+/** Tokens the language model has used for one question so far. */
+export interface AskUsage {
+  question_tokens: number;
+  token_limit: number;
+  token_reserve: number;
 }
 
 export interface AskDemoItem {

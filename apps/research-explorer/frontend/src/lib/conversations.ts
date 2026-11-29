@@ -19,6 +19,10 @@ export interface StoredTurn {
   partial?: AskResult | null;
   /** Researcher or subject choices already made for this question. */
   overrides?: Record<string, string>;
+  /** The complete question a follow-up was read as. */
+  readAs?: string;
+  /** Not a research question. */
+  chat?: boolean;
 }
 
 export interface Conversation {
@@ -27,6 +31,8 @@ export interface Conversation {
   createdAt: string;
   updatedAt: string;
   turns: StoredTurn[];
+  /** Tokens used by every run in this conversation, runs since replaced by "Try again" included. */
+  tokensUsed?: number;
 }
 
 const KEY = "rtn-conversations-v1";
@@ -78,6 +84,7 @@ export function titleFor(question: string): string {
 interface ConversationState {
   conversations: Conversation[];
   upsertTurn: (conversationId: string, turn: StoredTurn, title?: string) => void;
+  addTokens: (conversationId: string, tokens: number) => void;
   remove: (conversationId: string) => void;
   clear: () => void;
 }
@@ -102,6 +109,11 @@ export const useConversations = create<ConversationState>((set, get) => ({
     }
     persist(list);
     set({ conversations: list.slice(0, MAX_CONVERSATIONS) });
+  },
+  addTokens: (conversationId, tokens) => {
+    const list = get().conversations.map((c) => (c.id === conversationId ? { ...c, tokensUsed: (c.tokensUsed || 0) + tokens } : c));
+    persist(list);
+    set({ conversations: list });
   },
   remove: (conversationId) => {
     const list = get().conversations.filter((c) => c.id !== conversationId);

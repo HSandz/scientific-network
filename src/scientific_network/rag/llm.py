@@ -22,9 +22,11 @@ class LLMError(RuntimeError):
 
 
 class InvalidJSONError(LLMError):
-    def __init__(self, message: str, raw: str):
+    def __init__(self, message: str, raw: str, prompt_tokens: int = 0, completion_tokens: int = 0):
         super().__init__(message)
         self.raw = raw
+        self.prompt_tokens = prompt_tokens
+        self.completion_tokens = completion_tokens
 
 
 @dataclass(frozen=True)
@@ -231,7 +233,7 @@ class LLMClient:
         if error is not None:
             self._log_call(prompt_version, LLMResult(raw, None, prompt_tokens, completion_tokens, finish, False,
                                                      attempts, input_hash, sha256_text(raw)), elapsed, False, error)
-            raise InvalidJSONError(error, raw)
+            raise InvalidJSONError(error, raw, prompt_tokens, completion_tokens)
         result = LLMResult(raw, parsed if schema is not None else None, prompt_tokens, completion_tokens, finish,
                            False, attempts, input_hash, sha256_text(raw))
         if cache_path is not None:

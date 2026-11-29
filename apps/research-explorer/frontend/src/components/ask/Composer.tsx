@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useAskSession } from "../../lib/askSession";
+import { formatTokens } from "../../lib/conversationLimit";
 import { Icon } from "../shell/icons";
 import { EntityDot } from "../ui/primitives";
 import type { AskMode } from "./askRun";
@@ -52,7 +53,17 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
 };
 
 /** The question box. Its one button sends, and stops the answer while one is being written. */
-export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: boolean; onSend: (question: string, overrides?: Record<string, string>) => void }> = ({ idPrefix, followUp, running, onSend }) => {
+export const Composer: React.FC<{
+  idPrefix: string;
+  followUp: boolean;
+  running: boolean;
+  /** What the open conversation has used of its token limit; null before its first question. */
+  tokens: { used: number; limit: number; full: boolean } | null;
+  onNewConversation: () => void;
+  onSend: (question: string, overrides?: Record<string, string>) => void;
+}> = ({ idPrefix, followUp, running, tokens, onNewConversation, onSend }) => {
+  // A question already being answered can still be stopped.
+  const closed = !!tokens?.full && !running;
   const draft = useAskSession((s) => s.draft);
   const setDraft = useAskSession((s) => s.setDraft);
   const stop = useAskSession((s) => s.stop);
@@ -69,7 +80,7 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
   }, [wantsFocus, setWantsFocus]);
 
   const send = () => {
-    if (running || !draft.trim()) return;
+    if (running || closed || !draft.trim()) return;
     let question = draft.trim();
     let overrides: Record<string, string> | undefined;
     if (chip) {
@@ -90,6 +101,14 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
         send();
       }}
     >
+      {closed && (
+        <p className="composer-full" role="status" data-testid="ask-full">
+          This conversation is full: too little of its {formatTokens(tokens!.limit)}-token limit is left for another question. Its answers stay here.{" "}
+          <button type="button" className="textlink" onClick={onNewConversation}>
+            Start a new conversation
+          </button>
+        </p>
+      )}
       {chip && (
         <div className="composer-chip" data-testid="ask-chip">
           <EntityDot kind={chip.label} />
@@ -107,6 +126,7 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
         ref={box}
         rows={2}
         value={draft}
+        disabled={closed}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || e.shiftKey) return;
@@ -119,15 +139,21 @@ export const Composer: React.FC<{ idPrefix: string; followUp: boolean; running: 
       />
       <div className="composer-row">
         <AnswerSettings idPrefix={idPrefix} />
-        <span className="composer-hint" aria-hidden="true">
-          Press / to type
-        </span>
+        {tokens ? (
+          <span className="composer-tokens" title="Tokens the language model has read and written in this conversation" data-testid="ask-token-meter">
+            {formatTokens(tokens.used)} of {formatTokens(tokens.limit)} tokens
+          </span>
+        ) : (
+          <span className="composer-hint" aria-hidden="true">
+            Press / to type
+          </span>
+        )}
         {running ? (
           <button key="stop" type="button" className="send" aria-label="Stop answer" title="Stop answer" onClick={stop} data-testid="ask-stop">
             <span className="stop-square" aria-hidden="true" />
           </button>
         ) : (
-          <button key="send" type="submit" className="send" aria-label="Send question" title="Send question" disabled={!draft.trim()} data-testid="ask-submit">
+          <button key="send" type="submit" className="send" aria-label="Send question" title="Send question" disabled={closed || !draft.trim()} data-testid="ask-submit">
             <Icon name="send" size={18} strokeWidth={2} />
           </button>
         )}

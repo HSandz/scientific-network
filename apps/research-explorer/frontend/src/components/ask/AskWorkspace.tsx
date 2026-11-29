@@ -88,7 +88,8 @@ export const AskWorkspace: React.FC = () => {
   const showEvidence = useAskSession((s) => s.showEvidence);
   const evidenceRef = useRef<HTMLDivElement>(null);
   const selected = turns[selectedIndex] || null;
-  const evidence = selected ? models[selectedIndex].evidence : null;
+  // A reply to a message that was not a research question has nothing to show.
+  const evidence = selected && !selected.chat ? models[selectedIndex].evidence : null;
   const cite = useAskSession((s) => s.cite);
   const setMarks = useAskSession((s) => s.setMarks);
   const [pickedId, setPickedId] = useState<string | null>(null);
@@ -180,6 +181,7 @@ export const AskWorkspace: React.FC = () => {
     <div ref={evidenceRef} className="evidence-wrap">
       <EvidencePanel
         data={evidence}
+        emptyText={selected?.chat ? "This reply does not use the graph, so there is nothing to show for it. Pick an earlier answer to see its evidence." : undefined}
         tab={tab}
         onTab={setTab}
         flash={flash}
