@@ -103,6 +103,18 @@ class Settings:
     llm_model: str | None = None
     llm_provider: str | None = None
     llm_api_key_env: str | None = None
+    #: Replaces the per-client request limit for a test server; 0 turns it off. Ignored in production.
+    test_rate_limit_max_requests: int | None = None
+
+
+def _test_rate_limit(production: bool) -> int | None:
+    raw = os.environ.get("EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS", "").strip()
+    if production or not raw:
+        return None
+    value = int(raw)
+    if value < 0:
+        raise ValueError("EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS must be 0 (off) or a positive number")
+    return value
 
 
 def load_settings() -> Settings:
@@ -147,6 +159,8 @@ def load_settings() -> Settings:
     )
     cors_origins = tuple(origin.strip() for origin in raw_cors.split(",") if origin.strip() and origin.strip() != "*")
 
+    production = os.environ.get("EXPLORER_PRODUCTION", "").lower() == "true"
+
     return Settings(
         neo4j_uri=neo4j_uri,
         neo4j_username=neo4j_username,
@@ -155,7 +169,8 @@ def load_settings() -> Settings:
         host=host,
         port=port,
         cors_origins=cors_origins,
-        production=os.environ.get("EXPLORER_PRODUCTION", "").lower() == "true",
+        production=production,
+        test_rate_limit_max_requests=_test_rate_limit(production),
         ledger_sqlite_path=Path(os.environ["EXPLORER_LEDGER_SQLITE_PATH"]) if os.environ.get("EXPLORER_LEDGER_SQLITE_PATH") else None,
         query_timeout_seconds=float(os.environ.get("EXPLORER_QUERY_TIMEOUT", "15.0")),
         max_neighbor_limit=250,

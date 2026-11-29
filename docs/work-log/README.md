@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-29-004 — Faster tiered tests, no rate-limit pauses](2026-11-29-004-tiered-tests.md): complete; four test tiers, four browser workers, test-only request limit; browser 94/94 and v4 50/50 twice each; not pushed.
+
 - [WORK-2026-11-29-002 — Ask conversation: graph refresh, off-topic replies, history, 50K limit](2026-11-29-002-chat-history-and-token-limit.md): partial; canvas bug fixed, model scope check, one-question history and 50K-token limit built (D044); pytest 811/1 skipped, Navigator 9/9; `explore-mode` 6/7, v4 and contracts not run; Stop undercounts tokens; not deployed.
 
 - [WORK-2026-11-29-001 — Repository review and production deployment](2026-11-29-001-production-deployment.md): complete; deployment packaging corrected, enriched graph fingerprint-matched and deployed to Azure/Pages; CI, 29 public API checks and 9 browser routes passed; OpenRouter 9B production-only exception D043; known acceptance issues retained.

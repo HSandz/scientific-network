@@ -1,10 +1,14 @@
-.PHONY: setup test schema validate services
+.PHONY: setup test test-quick test-browser test-live test-v4 schema validate services
 
 setup:
 	uv sync --locked --group dev
 
 test:
 	uv run pytest
+
+# Tiered tests; see apps/research-explorer/README.md section 5.
+test-quick test-browser test-live test-v4:
+	uv run python apps/research-explorer/scripts/run_tests.py $(@:test-%=%)
 
 schema:
 	uv run research-network schema

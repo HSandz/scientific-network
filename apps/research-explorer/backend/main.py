@@ -111,6 +111,10 @@ def create_app(
     )
 
     request_log: OrderedDict[str, list[float]] = OrderedDict()
+    # A test server may raise or turn off the limit. Production never does, whatever the settings say.
+    test_limit = None if cfg.production else cfg.test_rate_limit_max_requests
+    if test_limit is not None:
+        logger.warning("Rate limit replaced for testing: %s", test_limit or "off")
 
     @app.middleware("http")
     async def security_and_rate_limit_middleware(request: Request, call_next):
@@ -134,12 +138,14 @@ def create_app(
         cutoff = now - RATE_LIMIT_WINDOW_SECONDS
         while timestamps and timestamps[0] < cutoff:
             timestamps.pop(0)
-        if len(timestamps) >= RATE_LIMIT_MAX_REQUESTS:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Rate limit exceeded. Please slow down requests."},
-            )
-        timestamps.append(now)
+        limit = RATE_LIMIT_MAX_REQUESTS if test_limit is None else test_limit
+        if limit:
+            if len(timestamps) >= limit:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Rate limit exceeded. Please slow down requests."},
+                )
+            timestamps.append(now)
 
         if len(request.url.query) > 8192:
             return JSONResponse(status_code=414, content={"detail": "Query string too long."})

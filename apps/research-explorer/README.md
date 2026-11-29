@@ -110,21 +110,37 @@ Open **`http://127.0.0.1:5173`** in your browser.
 
 ## 5. Testing Commands
 
-### Backend Unit & Live Neo4j Integration Tests
+Tests run in tiers, from the repository root. Each run ends with what it did not run.
+
+| Tier | Needs | What it runs |
+| --- | --- | --- |
+| `quick` | nothing | Python tests, app backend tests without a database, offline CLI check, frontend build, browser-free contracts (steps run together) |
+| `browser` | Neo4j enriched, 7690 | Enriched backend and RAG tool tests, and the enriched browser suites, with the language model unreachable |
+| `live` | 7690 and the model on 8080 | Browser tests tagged `@live` |
+| `v4` | Neo4j v4, 7689 | v4 backend integration tests and v4 browser suites |
+
 ```bash
-PYTHONPATH=apps/research-explorer:src uv run pytest apps/research-explorer/backend/tests -v
+make test-quick                  # before every commit
+make test-browser                # after a change to the app, API or RAG code
+make test-live                   # after a change to prompts or the model path
+make test-v4                     # after a change to shared frontend or backend code
+
+uv run python apps/research-explorer/scripts/run_tests.py quick browser
+uv run python apps/research-explorer/scripts/run_tests.py browser --only conversation chat-memory
+uv run python apps/research-explorer/scripts/run_tests.py --list
 ```
 
-### Frontend TypeScript & Production Build Verification
-```bash
-npm --prefix apps/research-explorer/frontend run build
-```
+The `browser` and `v4` tiers run four browser tests at once; after a failure, `--workers 1` shows
+whether parallel runs caused it. The runner starts its own API and frontend on free ports and never starts or stops a container;
+start what a tier needs with `docker start`. On a 12 GB machine, run `v4` without the other
+database and the model. Logs go to `reports/runs/tests/`. A new browser spec must be added to one
+group in `scripts/run_tests.py`; a test that calls the model gets the `@live` tag.
 
-### End-to-End Playwright Browser Tests
-With the backend (`127.0.0.1:8000`) and frontend (`127.0.0.1:5173`) running:
-```bash
-npx --prefix apps/research-explorer/frontend playwright test -c apps/research-explorer/frontend/playwright.config.ts
-```
+Test servers have no per-client request limit (`EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS=0`, set by
+`playwright.config.ts`), so suites run back to back. The backend ignores the variable when
+`EXPLORER_PRODUCTION=true`. Running Playwright directly also starts fresh servers (UI on 5175,
+API on 8000) and fails if a port is taken; `PLAYWRIGHT_REUSE_SERVERS=1` reuses yours, which may
+then be stale or rate limited.
 
 ---
 
@@ -228,14 +244,10 @@ in the dated verification report rather than suppressed.
 Focused checks (from repository root):
 
 ```bash
-npm --prefix apps/research-explorer/frontend run build
-(cd apps/research-explorer/frontend && npx playwright test -c playwright.contracts.config.ts)
-PLAYWRIGHT_API_PORT=8001 PLAYWRIGHT_UI_PORT=5174 \
-  npm --prefix apps/research-explorer/frontend run test:e2e
+uv run python apps/research-explorer/scripts/run_tests.py quick v4
 ```
 
-Alternate test ports avoid reusing stale development services; Vite proxies the
-configured isolated API on the same origin. Full browser checks need the existing
+See [Testing Commands](#5-testing-commands). Vite proxies the test API on the same origin. Full browser checks need the existing
 read-only database/artifacts. Pure contracts need no services/browser installation
 and run with build checks in `explorer-frontend.yml`. Reviewed Chromium visual
 baselines are under `frontend/tests/visual.spec.ts-snapshots/`; update intentionally

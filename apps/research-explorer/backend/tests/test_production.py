@@ -109,3 +109,36 @@ def test_forwarded_headers_cannot_bypass_rate_limit(monkeypatch):
         assert client.get('/api/live', headers={'X-Forwarded-For': '1.1.1.1'}).status_code == 200
         assert client.get('/api/live', headers={'X-Forwarded-For': '2.2.2.2'}).status_code == 200
         assert client.get('/api/live', headers={'X-Forwarded-For': '3.3.3.3'}).status_code == 429
+
+
+def _statuses(settings, requests: int) -> list[int]:
+    app = create_app(settings, repo=FakeNeo4jRepository(), background_warmup=False)
+    with TestClient(app) as client:
+        return [client.get('/api/live').status_code for _ in range(requests)]
+
+
+def test_rate_limit_is_on_by_default(monkeypatch):
+    monkeypatch.delenv('EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS', raising=False)
+    monkeypatch.delenv('EXPLORER_PRODUCTION', raising=False)
+    settings = load_settings()
+    assert settings.test_rate_limit_max_requests is None
+    assert _statuses(settings, 181)[-2:] == [200, 429]
+
+
+@pytest.mark.parametrize('value, expected', [('0', [200, 200, 200, 200]), ('3', [200, 200, 200, 429])])
+def test_test_server_can_turn_off_or_change_the_rate_limit(monkeypatch, value, expected):
+    monkeypatch.delenv('EXPLORER_PRODUCTION', raising=False)
+    monkeypatch.setenv('EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS', value)
+    monkeypatch.setattr('backend.main.RATE_LIMIT_MAX_REQUESTS', 1)
+    assert _statuses(load_settings(), 4) == expected
+
+
+def test_production_ignores_the_test_rate_limit(monkeypatch):
+    monkeypatch.setenv('EXPLORER_PRODUCTION', 'true')
+    monkeypatch.setenv('EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS', '0')
+    monkeypatch.setattr('backend.main.RATE_LIMIT_MAX_REQUESTS', 2)
+    settings = load_settings()
+    assert settings.test_rate_limit_max_requests is None
+    assert _statuses(settings, 3) == [200, 200, 429]
+    # Also when the settings object itself carries an override.
+    assert _statuses(replace(settings, test_rate_limit_max_requests=0), 3) == [200, 200, 429]

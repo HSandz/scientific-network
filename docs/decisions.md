@@ -1597,3 +1597,12 @@ The user asked that unrelated messages stop getting research answers (decided by
 - **Where it is enforced.** The server stays stateless: it reports usage as calls finish and refuses a request whose reported total leaves less than the reserve. The browser keeps the total. This limits conversation length. It does not protect cost: a new conversation starts at zero and a client can report any number.
 - Not deployed. Production would add one paid call per research question and a second for follow-ups; Qwen3.5-9B through OpenRouter is untested with these prompts.
 - Related work: [WORK-2026-11-29-002](work-log/2026-11-29-002-chat-history-and-token-limit.md).
+
+## D045 — Tiered tests and a test-only request limit (2026-11-29)
+
+The user asked for faster, tiered tests without rate-limit pauses.
+
+- `EXPLORER_TEST_RATE_LIMIT_MAX_REQUESTS` replaces the per-client limit of 180 requests a minute on a test server; 0 turns it off. It is **ignored when `EXPLORER_PRODUCTION=true`**, both when settings are loaded and again where the limit is applied. The production default and compose file are unchanged.
+- `apps/research-explorer/scripts/run_tests.py` defines the tiers `quick`, `browser`, `live` and `v4` and reports what a run left out. It starts its own servers on free ports and does not manage containers.
+- Playwright no longer reuses a running server unless `PLAYWRIGHT_REUSE_SERVERS=1`, and its default UI port moved from 5173 to 5175: a reused server had let a stale API into a run, and another project uses 5173.
+- CI workflows are unchanged. Related work: [WORK-2026-11-29-004](work-log/2026-11-29-004-tiered-tests.md).

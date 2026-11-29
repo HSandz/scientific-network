@@ -363,7 +363,7 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await page.keyboard.press("Escape");
   });
 
-  test("Ask (live): the local model streams steps before the checked answer", async ({
+  test("Ask (live): the local model streams steps before the checked answer", { tag: "@live" }, async ({
     page,
     request,
   }) => {
