@@ -1,0 +1,73 @@
+component,id,name,coreness,community,pagerank,papers
+0,organization:I76130692,Zhejiang University,31,4,0.014511989754374675,570
+0,organization:I99065089,Tsinghua University,31,2,0.011707051441994491,485
+0,organization:I19820366,Chinese Academy of Sciences,31,5,0.01072837498717008,576
+0,organization:I20231570,Peking University,31,2,0.010144433307124834,442
+0,organization:I2250653659,Tencent (China),31,2,0.009642839659611156,328
+0,organization:I183067930,Shanghai Jiao Tong University,31,2,0.009026107216905152,364
+0,organization:I4210165038,University of Chinese Academy of Sciences,31,5,0.008524913393287691,436
+0,organization:I165932596,National University of Singapore,31,6,0.008176856436532754,280
+0,organization:I126520041,University of Science and Technology of China,31,2,0.008168286413523932,376
+0,organization:I204983213,Harbin Institute of Technology,31,2,0.006868517330989313,282
+0,organization:I172675005,Nanyang Technological University,31,6,0.00685187382423193,250
+0,organization:I4210136793,Peng Cheng Laboratory,31,2,0.006450305020326028,244
+0,organization:I82880672,Beihang University,31,5,0.006421771682461699,260
+0,organization:I45928872,Alibaba Group (China),31,4,0.006336114830756114,238
+0,organization:I2250955327,Huawei Technologies (China),31,2,0.006326661632659214,206
+0,organization:I157773358,Sun Yat-sen University,31,2,0.006176599096006986,241
+0,organization:I40120149,University of Oxford,31,0,0.0055840771861494325,158
+0,organization:I24943067,Fudan University,31,2,0.005150976646616987,233
+0,organization:I74973139,Carnegie Mellon University,31,1,0.004960963570328288,189
+0,organization:I150229711,University of Electronic Science and Technology of China,31,6,0.004945766980692359,214
+0,organization:I881766915,Nanjing University,31,4,0.004589624865336746,248
+0,organization:I139759216,Beijing University of Posts and Telecommunications,31,5,0.004419497346208618,170
+0,organization:I177725633,Chinese University of Hong Kong,31,2,0.004409002453497664,175
+0,organization:I1290206253,Microsoft (United States),31,1,0.004408237311867218,134
+0,organization:I149594827,Xidian University,31,3,0.004241741897979474,180
+0,organization:I37461747,Wuhan University,31,3,0.004189604189493011,180
+0,organization:I191208505,Xiamen University,31,2,0.004152505393178704,159
+0,organization:I47720641,Huazhong University of Science and Technology,31,3,0.004113778042918825,173
+0,organization:I76569877,Southeast University,31,3,0.004076413847947622,167
+0,organization:I87445476,Xi'an Jiaotong University,31,2,0.004025217850247234,190
+0,organization:I125839683,Beijing Institute of Technology,31,2,0.003971254560267137,154
+0,organization:I162868743,Tianjin University,31,4,0.003877426213122056,169
+0,organization:I66867065,East China Normal University,31,2,0.0037894948927479225,148
+0,organization:I14243506,Hong Kong Polytechnic University,31,2,0.003566969028904117,128
+0,organization:I4210112150,Institute of Automation,31,5,0.003562841914986776,187
+0,organization:I90610280,South China University of Technology,31,2,0.0033785373480991828,122
+0,organization:I168719708,City University of Hong Kong,31,2,0.0033161373984581227,115
+0,organization:I200769079,Hong Kong University of Science and Technology,31,2,0.003163623040059354,128
+0,organization:I36399199,Nanjing University of Science and Technology,31,4,0.0031598646776739223,129
+0,organization:I129604602,The University of Sydney,31,3,0.00314211139937816,108
+0,organization:I56590836,Monash University,31,3,0.003124979146637169,89
+0,organization:I98301712,Baidu (China),31,2,0.0030700259100386105,112
+0,organization:I194450716,Jilin University,31,7,0.0030588487783492655,110
+0,organization:I180726961,Shenzhen University,31,2,0.0030534074355632853,134
+0,organization:I889458895,University of Hong Kong,31,2,0.002980234579114634,100
+0,organization:I154099455,Shandong University,31,10,0.0029115965347392874,94
+0,organization:I170215575,National University of Defense Technology,31,4,0.0028864652066789417,124
+0,organization:I17145004,Northwestern Polytechnical University,31,2,0.0028845318590691583,123
+0,organization:I21193070,Beijing Jiaotong University,31,5,0.0028411709376032187,113
+0,organization:I4391012619,Shanghai Artificial Intelligence Laboratory,31,2,0.0028405612489827733,100
+0,organization:I78988378,Renmin University of China,31,2,0.0026692056949919776,113
+0,organization:I4405270328,Ant Group (China),31,4,0.0025630078732412774,91
+0,organization:I4405256866,ByteDance (China),31,2,0.0024344945125285996,83
+0,organization:I4210090176,Institute of Computing Technology,31,5,0.002404400565472013,125
+0,organization:I204512498,University of Macau,31,2,0.0023770273623619307,91
+0,organization:I79891267,Singapore Management University,31,3,0.0023732824025346983,82
+0,organization:I4210116924,"Chinese University of Hong Kong, Shenzhen",31,2,0.0022263176769817096,93
+0,organization:I4210113369,Microsoft Research Asia (China),31,2,0.002225248078201537,78
+0,organization:I116953780,Tongji University,31,2,0.0022146955936855226,79
+0,organization:I27357992,Dalian University of Technology,31,4,0.002210734894971666,101
+0,organization:I115228651,"Agency for Science, Technology and Research",31,6,0.002102587742873896,74
+0,organization:I3045169105,Southern University of Science and Technology,31,2,0.0020659879849138606,70
+0,organization:I4210113480,Mohamed bin Zayed University of Artificial Intelligence,31,1,0.0019604309076503377,56
+0,organization:I4210123185,Zhejiang Lab,31,4,0.001835600733907128,64
+0,organization:I4210156404,Institute of Information Engineering,31,5,0.0018248015549221016,94
+0,organization:I141568987,Hong Kong Baptist University,31,2,0.0017130335391531228,59
+0,organization:I4405261251,The Hong Kong University of Science and Technology (Guangzhou),31,2,0.0016057053378766596,60
+0,organization:I4405259410,Meituan (China),31,5,0.0016009306285177996,60
+0,organization:I3923682,Soochow University,31,2,0.001523063294861615,52
+0,organization:I4405263052,Tsinghua Shenzhen International Graduate School,31,2,0.0014179505404785084,63
+0,organization:I4401727009,Sensetime (China),31,2,0.0013672880833461572,48
+0,organization:I4210145761,Shenzhen Institutes of Advanced Technology,31,2,0.0009590534091957414,54

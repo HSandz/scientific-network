@@ -7,6 +7,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-30-002 — S3 network core (k-core, rich club), analysis v3](2026-11-30-002-s3-network-core.md): complete on branch `feature/s3-network-core`; `cores` stage on N1 and N2, `analysis-final-exam-v3` reproduces v2 (floating-point noise and exact ties only), NetworkX agrees on every core number; N1's innermost core is a single paper's author list in both variants; not in the app; D048.
 - [WORK-2026-11-30-001 — One general agent loop for Ask](2026-11-30-001-ask-agent-loop.md): complete locally; one bounded tool-use loop, one checked writer and one result contract replace the per-question pipelines (D047); quick, browser and live tiers passed, v4 not run; small-model planning limits remain and cost per question rose; not pushed or deployed.
 
 - [WORK-2026-11-29-005 — Ask correctness, evidence graph and stabilization](2026-11-29-005-ask-stabilization.md): complete locally; per-paper attribution, whole-population counts, answers written from rows, evidence graphs, follow-ups and acceptance tests (D046); quick, browser, live and v4 tiers passed; production model untested with the new prompts; not pushed or deployed.
