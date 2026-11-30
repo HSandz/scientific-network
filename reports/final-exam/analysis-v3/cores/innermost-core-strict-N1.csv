@@ -1,0 +1,17 @@
+component,id,name,coreness,community,pagerank,organizations,papers
+0,researcher:openalex:A5077138780,Shaowei Cai,7,17,0.0001417605750120987,Chinese Academy of Sciences; Institute of Software; State Key Laboratory of Computer Science,10
+0,researcher:openalex:A5088646345,Qingwei Lin,7,17,9.79268146220248e-05,Microsoft Research Asia (China); Microsoft (United States),7
+0,researcher:openalex:A5006894386,Chuan Wen Luo,7,17,8.912787650365839e-05,Microsoft Research Asia (China); Beihang University,6
+0,researcher:openalex:A5049886136,Bo Qiao,7,17,5.239276827740763e-05,Microsoft Research Asia (China); Microsoft (United States),4
+0,researcher:openalex:A5024073253,Pu Zhao,7,17,5.1855541514645534e-05,Microsoft Research Asia (China); Microsoft (United States); Northeastern University,4
+0,researcher:openalex:A5038088893,Saravanakumar Rajmohan,7,17,3.06865707616172e-05,Microsoft (United States),2
+0,researcher:openalex:A5039926801,Bing He,7,17,3.0686570761610654e-05,Chinese Academy of Sciences; Microsoft Research Asia (China); Institute of Software,2
+0,researcher:openalex:A5101428331,Wei Wu,7,17,3.068657076157926e-05,Leibniz University Hannover; L3S Research Center,2
+1,researcher:openalex:A5102337084,Changlong Sun,7,3,9.5563590313626e-05,Alibaba Group (China); Zhejiang University,7
+1,researcher:openalex:A5088834359,Xuanjing Huang,7,3,9.020031105757362e-05,Fudan University,6
+1,researcher:openalex:A5046397000,Yangyang Kang,7,3,7.27163117418957e-05,Alibaba Group (China),5
+1,researcher:openalex:A5100360407,Qi Zhang,7,3,6.523003803714307e-05,Fudan University; Xi'an Jiaotong University,4
+1,researcher:openalex:A5007558173,Zhuoren Jiang,7,3,6.123957379102884e-05,Zhejiang University,4
+1,researcher:openalex:A5013258788,Yicheng Zou,7,3,3.4260967426780524e-05,Fudan University,2
+1,researcher:openalex:A5051297707,Jun Lin,7,3,3.426096742677148e-05,Alibaba Group (China),2
+1,researcher:openalex:A5063819430,Lujun Zhao,7,3,3.4260967426762086e-05,Alibaba Group (China),2

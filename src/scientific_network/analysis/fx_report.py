@@ -99,16 +99,26 @@ def core_section(out: Path, cfg: dict) -> list[str]:
     w(f"Definition: {cc['definition']} Computed on the {cc['graph']}. Strict variant: {cc['strict_variant']['meaning']}. "
       f"Rich club: {cc['rich_club']['coefficient']}, against {cc['rich_club']['replicates']} degree-preserving rewirings ({cc['rich_club']['swaps_per_edge']} swaps per edge); {cc['rich_club']['rule']}. "
       f"Hyper-authorship check: {cc['hyper_authorship_check']}\n")
-    rows = []
+    rows, reading = [], []
     for name in cc["networks"]:
         c = _j(out / "cores" / f"cores-{name}.json")
         inner, s, rc = c["innermost_core"], c["strict_variant"], c["rich_club"]
         shares = ", ".join(_f(x["largest_single_item_share"], 2) for x in inner["components"][:5])
+        strict_shares = ", ".join(_f(x["largest_single_item_share"], 2) for x in s["innermost_core"]["components"][:5])
+        scored = [r for r in rc["rows"] if r["rho"] is not None]
+        top = max(scored, key=lambda r: r["rho"]) if scored else None
         rows.append([name, c["nodes"], c["edges"], c["k_max"], inner["nodes"], len(inner["components"]), shares,
-                     s["k_max"], s["innermost_core"]["nodes"], s["innermost_overlap_with_all_edges_core"],
-                     "none" if rc["k_range"] is None else f"{rc['k_range'][0]}–{rc['k_range'][1]} ({len(rc['degrees_with_rich_club'])} of {len(rc['rows'])} degrees)"])
+                     s["k_max"], s["innermost_core"]["nodes"], strict_shares, s["innermost_overlap_with_all_edges_core"],
+                     "none" if rc["k_range"] is None else f"{rc['k_range'][0]}–{rc['k_range'][1]} ({len(rc['degrees_with_rich_club'])} of {len(rc['rows'])} degrees)",
+                     "n/a" if top is None else f"{top['rho']:.2f} at k = {top['k']}"])
+        paper_like = [x for x in inner["components"] + s["innermost_core"]["components"] if x["largest_single_item_share"] == 1.0]
+        reading.append(f"{name}: {len(paper_like)} of {len(inner['components']) + len(s['innermost_core']['components'])} innermost-core components (all-edges and strict variants together) "
+                       f"are covered by one paper" + ("" if not paper_like else " (such a core reflects one paper's author or affiliation list, not repeated collaboration)")
+                       + f"; ρ(k) reaches at most {'n/a' if top is None else f'{top['rho']:.2f}'} while the rule holds at {len(rc['degrees_with_rich_club'])} of {len(rc['rows'])} degrees, "
+                       "so the rule says the club is denser than every rewired graph, not how much denser.")
     w(_table(["Network", "nodes", "edges", "k_max", "innermost core nodes", "its components", "largest single-paper share (per component)",
-              "strict k_max", "strict innermost nodes", "in both innermost cores", "rich-club degrees (rule holds)"], rows) + "\n")
+              "strict k_max", "strict innermost nodes", "strict: largest single-paper share (per component)", "in both innermost cores", "rich-club degrees (rule holds)", "max ρ"], rows) + "\n")
+    w("Reading, from the table: " + " ".join(reading) + "\n")
     for name in cc["networks"]:
         c = _j(out / "cores" / f"cores-{name}.json")
         inner = c["innermost_core"]

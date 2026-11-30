@@ -1,0 +1,37 @@
+{
+ "definition": "k-core decomposition on the undirected simple graph (distinct neighbours; weights ignored): a vertex's core number is the largest k such that it belongs to a subgraph where every vertex has at least k neighbours. The innermost core is the k_max-core.",
+ "networks": {
+  "N1": {
+   "k_max": 16,
+   "innermost_nodes": 17,
+   "innermost_components": 1,
+   "innermost_largest_single_paper_share": [
+    1.0
+   ],
+   "strict_k_max": 7,
+   "strict_innermost_nodes": 16,
+   "rich_club_k_range": [
+    1,
+    61
+   ],
+   "rich_club_degrees_share": 0.9682539682539683,
+   "communities_with_nucleus": 117
+  },
+  "N2": {
+   "k_max": 31,
+   "innermost_nodes": 72,
+   "innermost_components": 1,
+   "innermost_largest_single_paper_share": [
+    0.09722222222222222
+   ],
+   "strict_k_max": 18,
+   "strict_innermost_nodes": 55,
+   "rich_club_k_range": [
+    1,
+    159
+   ],
+   "rich_club_degrees_share": 0.99375,
+   "communities_with_nucleus": 11
+  }
+ }
+}

@@ -1,0 +1,118 @@
+community,size,nucleus_k,nucleus_size,mean_coreness,nucleus_top
+0,616,9,29,4.970779220779221,Chengjie Wang; Lizhuang Ma; Ying Yu Tai; Rongrong Ji; Jun Liu
+1,553,7,31,3.518987341772152,Piotr Faliszewski; Nimrod Talmon; Stanisław Szufa; Dominik Peters; Piotr Skowron
+2,416,11,12,5.103365384615385,Ningyu Zhang; Hai-Tao Zheng; Yong Jiang; Pengjun Xie; Yangning Li
+3,406,12,13,4.945812807881773,Yanghua Xiao; Jingping Liu; Qianyu He; Sihang Jiang; Shusen Wang
+4,396,11,1,4.424242424242424,Wenhai Wang
+5,371,12,1,4.452830188679245,Ping Luo
+6,360,9,1,4.222222222222222,Yaming Yang
+7,347,11,12,4.9193083573487035,Minlie Huang; Tangjie Lv; Hongning Wang; Guanqun Bi; Zhipeng Hu
+8,347,7,32,3.749279538904899,Tüomas Sandholm; Christian Kroer; John P. Dickerson; Jundong Li; MohammadTaghi Hajiaghayi
+9,346,8,27,4.473988439306359,Chenglu Wen; Wei Zhang; Hui Fang; Zhaoyu Chen; Weisi Lin
+10,329,10,11,4.696048632218845,Man Zhou; Chengjun Xie; Xuanhua He; Keyu Yan; Jie Zhang
+11,329,9,2,4.531914893617022,Zhangyang Wang; Linrui Gong
+12,321,8,9,4.510903426791277,Kuluhan Binici; Viktor Schlegel; Vijay Prakash Dwivedi; Nancy F. Chen; STEFAN S. WINKLER
+13,308,9,11,4.746753246753247,Long Chen; Conghui He; Songyang Zhang; Dahua Lin; Haote Yang
+14,304,8,9,4.121710526315789,Linhao Luo; Zhao Li; Jiarun Zhang; Sheng Zhou; Longtao Huang
+15,300,9,1,4.263333333333334,Michael Witbrock
+16,299,9,1,3.959866220735786,Bo Ren
+17,296,11,12,4.425675675675675,Shaowei Cai; Qingwei Lin; Chuan Wen Luo; Bo Qiao; Pu Zhao
+18,292,8,1,3.7157534246575343,Yingheng Wang
+19,292,10,10,4.585616438356165,Jun Zhou; Sheng Li; Jinjie Gu; Longfei Li; Zhixuan Chu
+20,291,11,11,4.5326460481099655,Wanli Ouyang; Shufei Zhang; Jingdi Lei; Junxian Li; Mao Su
+21,291,11,1,4.687285223367698,Lifu Huang
+22,286,8,2,4.010489510489511,Enhong Chen; Zaixi Zhang
+23,286,8,14,4.283216783216783,Weinan Zhang; Yong Hai Yu; Wei Ping Yang; Deheng Ye; Jian Guo Shen
+24,285,9,10,4.484210526315789,Jingcai Guo; Mengzhu Wang; Jieming Zhu; Yu Shao; Lei Li
+25,277,9,11,4.140794223826715,Renrui Zhang; Nicu Sebe; Yandong Guo; Xiaoqi Li; Jiaming Liu
+26,272,8,7,4.485294117647059,Chao Zhang; Yifan Xu; Jieyi Long; Guangyao Zhai; Zhen Zhong Xiao
+27,269,10,22,5.193308550185874,Jianye Hao; Matthew Edmund Taylor; Hongyao Tang; Chen Chen; Hangyu Mao
+28,269,8,11,4.204460966542751,Junchi Yan; Xiaokang Yang; Licheng Jiao; Fang Liu; Shuo Li
+29,269,11,11,4.449814126394052,Rongtao Xu; Kexue Fu; Zherui Zhang; Longxiang Gao; Haoran Yang
+30,268,9,27,4.697761194029851,Xue Lin; Ibrahim Abdelaziz; Kavitha Srinivas; Xuan Shen; Yanyu Li
+31,267,12,1,4.071161048689139,Lu Zhang
+32,265,10,1,4.226415094339623,Siqiao Xue
+33,261,8,18,4.417624521072797,Rajiv Ratn Shah; Ruiyi Zhang; Jiuxiang Gu; Changyou Chen; Balaji Krishnamurthy
+34,257,12,10,4.4591439688715955,Peilin Zhao; Junzhou Huang; Yu Rong; Tingyang Xu; Bingzhe Wu
+35,257,10,10,4.400778210116732,Zhoujun Li; Linzheng Chai; Guanglin Niu; Xianjie Wu; T. Sun
+36,255,9,10,4.23921568627451,Libo Qin; Weizhu Chen; Yunhai Tong; Yujing Wang; Jianfeng Liu
+37,253,16,17,6.0,Michael Zeng; Dongdong Chen; Yuwei Fang; Xu Yi‐chong; Chenguang Zhu
+38,247,8,9,4.441295546558704,Feida Zhu; Xu Wang; Daniel K. Du; Liao Qu; Li Yun Chen
+39,244,9,10,4.418032786885246,Thomas Seidl; Lukas Dennert; Ruoxia Qi; Michael Fromm; Max Berrendorf
+40,243,5,36,3.205761316872428,Jiaoyang Li; Peter J. Stuckey; Sven Koenig; João P. Marques-Silva; Daniel Harabor
+41,240,11,1,4.404166666666667,Shide Du
+42,239,8,9,4.108786610878661,Nanyang Ye; Kaican Li; Lin Zhu; Chensheng Peng; Zhaoyu Zeng
+43,239,9,19,4.648535564853557,Errui Ding; Jingdong Wang; Xiangyu Zhang; Jingtuo Liu; Tiancai Wang
+44,224,10,11,4.5625,Hua Yang; Tao Song; Ruhui Ma; Haibing Guan; Zhengui Xue
+45,223,7,9,4.161434977578475,Rujing Wang; Yan Zhong; Liu Liu; Haonan Jiang; Xin Dong
+46,217,7,31,4.640552995391705,Jiayi Ma; Yong‐Jin Liu; Ting Liu; Zhiyu Li; Jiacheng Ruan
+47,206,7,16,4.325242718446602,Quanshi Zhang; Yongjun Xu; Zhulin An; Renshuai Tao; Chuanguang Yang
+48,206,7,7,3.6844660194174756,Chunhua Shen; Qingsen Yan; Yang Li; Haokui Zhang; Hao Chen
+49,206,8,7,4.300970873786408,Wenming Yang; Ling Qiang Yang; Yuwei Yang; Yu Wang; Zhilin Huang
+50,206,6,9,3.5970873786407767,Bo Dong; Jun Chen; Hao Wang; Bin Shi; Zhang Zai
+51,204,9,9,3.7107843137254903,Anji Liu; Yitao Liang; Ceyao Zhang; Guanghe Li; Cheng Zhang
+52,203,9,10,4.0344827586206895,Prasanna Sattigeri; Rogério Feris; Alex Bronstein; Joseph Shtok; Amit Alfassy
+53,197,12,1,4.446700507614213,Shuigeng Zhou
+54,193,7,7,3.38860103626943,Jun Hou; Weiming Zhuang; Sikai Bai; Junyu Gao; Kunlin Yang
+55,192,9,1,4.25,Junge Zhang
+56,189,8,8,5.211640211640212,Yi Wen; Bingzhe Wang; Lin Liu; Shuanglong Li; Wei Zhong
+57,188,9,6,4.5,Xuxin Cheng; Ying Shen; Shang Qin; Jingheng Ye; Guo Cheng
+58,187,11,12,5.3689839572192515,Bing Qin; Xiaocheng Feng; Duyu Tang; Jihao Wu; Dandan Tu
+59,186,8,9,3.870967741935484,Shezheng Song; Bin Ji; Xiaodong Liu; Weimin Zhang; Xiaopeng Li
+60,184,8,9,3.9619565217391304,Charles X. Ling; Fan Zhou; Christian Gagné; Gezheng Xu; Ruizhi Pu
+61,182,7,21,4.137362637362638,Chao Huang; Yong Xu; Ngai Wong; Liefeng Bo; Lianghao Xia
+62,182,7,15,4.082417582417582,Huawei Shen; Fandong Meng; Jie Zhou; Kai Zhang; Maosong Sun
+63,181,6,30,4.027624309392265,Chang Xu; Chen Chen; Minjing Dong; Hangjie Yuan; Xieyuanli Chen
+64,179,9,10,4.156424581005586,Kate S. Larson; Marc Lanctot; Michael P. Wellman; Yoram Bachrach; Zun Li
+65,177,8,9,3.8192090395480225,Youfang Lin; Huaiyu Wan; Shengnan Guo; Haomin Wen; Haoyuan Hu
+66,175,8,18,4.422857142857143,Lan Xu; Yasha Wang; Jingya Wang; Yongxin Xu; Bing Xie
+67,172,8,10,4.191860465116279,Guangming Shi; Parisa Kordjamshidi; Dan Roth; Yue Zhang; Aliakbar Nafar
+68,170,8,9,4.776470588235294,Shuo Li; Zhaowen Qiu; Kuanquan Wang; Xinghua Ma; Xinyan Fang
+69,158,11,12,5.151898734177215,Yang You; Fuzhao Xue; Youlong Cheng; Xiangzhuo Ding; Zangwei Zheng
+70,158,9,10,4.7974683544303796,Cunhang Fan; Jianhua Tao; Jiangyan Yi; Chu Yuan Zhang; Siding Zeng
+71,157,7,16,4.10828025477707,Zongzhang Zhang; Chongjie Zhang; Rui Zhao; Zhongqian Sun; Haifeng Hu
+72,150,7,8,4.16,Hyunjung Shim; Yunho Jeon; Jiwoo Kim; Duhyeon Bang; Jongwuk Lee
+73,148,8,9,4.141891891891892,Longhui Wei; Yingfei Sun; Zhenjun Han; Kuiran Wang; Zhiyang Dou
+74,139,7,8,4.071942446043166,Li Yi; Shuran Song; Yijia Weng; Jiazhao Zhang; He Wang
+75,137,6,7,3.510948905109489,Peter Stone; Serena Booth; Anca D. Dragan; Scott Niekum; W. Bradley Knox
+76,123,11,11,4.829268292682927,Doina Precup; Laurent Orseau; Anian Ruoss; Daniel Toyama; Sam Blackwell
+77,119,6,1,3.0588235294117645,Xiang Yin
+78,112,7,20,4.5625,Fanyi Wang; Guo-Jun Qi; Yipeng Zhou; Jinyang Guo; Haotian Hu
+79,111,7,5,3.6666666666666665,Junliang Xing; Chenran Zhao; Xiaolei Wang; Jian Zhao; Linna Song
+80,110,11,1,3.6363636363636362,Petar Veličković
+81,105,9,10,4.6571428571428575,Honglak Lee; Christian W. Freudiger; Akhil Kondepudi; Edward Samir Harake; Sung Jik Cha
+82,104,6,1,2.9423076923076925,Jimmy Xiangji Huang
+83,97,7,8,4.422680412371134,Jinyoung Yeo; Dong-Jin Kang; Beomseok Sohn; Yongsik Sim; Jeong Ryong Lee
+84,96,8,8,3.9791666666666665,En Yu; Jianjian Sun; Jinrong Yang; Yuang Peng; Runpei Dong
+85,73,5,23,3.6027397260273974,Chanyoung Park; Hwanjo Yu; Hanghang Tong; Kaize Ding; Honghao Wei
+86,54,12,24,9.425925925925926,Yunji Chen; Zidong Du; Shaohui Peng; Qi Yi; Ruizhi Chen
+87,52,5,12,3.3846153846153846,Tanmoy Chakraborty; Soumen Chakrabarti; Preslav Nakov; Dawson Byrd; Rumen Dangovski
+88,51,7,8,3.843137254901961,Jens Kleesiek; Rainer Stiefelhagen; Constantin Seibold; Simon Reiß; Alexander Jaus
+89,44,8,9,4.7272727272727275,Seungryong Kim; Dongsuk Oh; Yoonna Jang; Yuna Hur; Suhyune Son
+90,44,5,11,3.772727272727273,Marcello Restelli; Nicola Gatti; Alberto Maria Metelli; Jan Peters; Davide Maran
+91,43,5,6,2.953488372093023,Jinyoung Park; Ji‐Hoon Kim; Jisu Jeong; Hyeong Kyu Choi; Kyungmin Kim
+92,38,10,11,5.973684210526316,Yejin Choi; Chandra Bhagavatula; Jena D. Hwang; Maarten Sap; Valentina Pyatkin
+93,36,7,8,4.5,Hongfei Lin; Bo Xu; Linlin Zong; Yiming Qian; Junlong Wang
+94,33,9,10,4.848484848484849,Weihao Tan; Yash Chandak; Nicholas Perello; Aaslesha Rajaram; H M Sajjad Hossain
+95,27,6,7,4.296296296296297,Yubo Chen; Pengfei Cao; Huanxuan Liao; Jun Zhao; Kang Liu
+96,27,4,14,3.1481481481481484,Tsung‐Hui Chang; Xiang Wan; Yongjian Deng; Zhuo Li; Bochen Xie
+97,26,5,6,3.3461538461538463,Animesh Garg; Homanga Bharadhwaj; Florian Shkurti; Anirudh Goyal; Hugo Larochelle
+98,26,8,9,4.653846153846154,Joonseok Lee; Chris Donahue; Timo I. Denk; Dima Kuzmin; Judith Yue Li
+99,26,7,8,5.576923076923077,Jinbo Bi; Caiwen Ding; Shanglin Zhou; Zigeng Wang; Sanguthevar Rajasekaran
+100,25,6,7,4.48,Alvaro Velasquez; George Atia; Ismail Alkhouri; Andre Beckus; Daniel Melcer
+101,25,10,11,6.32,Ole‐Christoffer Granmo; Lei Jiao; Jivitesh Sharma; Xuan Zhang; Kuruge Darshana Abeyrathna
+102,24,6,7,4.875,Kento Uemura; Michèle Sébag; Akito Fujii; Shuyu Dong; Koji Maruhashi
+103,23,4,8,3.130434782608696,Daoming Zong; Kaitao Chen; Chaoyue Ding; Ken Zheng; Jiakui Li
+104,23,4,10,3.3043478260869565,Eunhyeok Park; Sangyoun Lee; Suhwan Cho; Taesu Kim; Hyungjun Kim
+105,23,5,6,3.9130434782608696,Ivan Valer'evich Oseledets; Aleksandr Petiushko; Mikhail Pautov; Nurislam Tursynbek; Nikita Muravev
+106,22,5,13,4.2272727272727275,Yu-Shen Liu; Junsheng Zhou; Ge Gao; Yulun Wu; Ming Gu
+107,22,5,6,3.3636363636363638,Yong Man Ro; Jeong Hun Yeo; Chae Won Kim; Hyeongseop Rha; Wen-Huang Cheng
+108,22,3,7,2.227272727272727,Gianluigi Greco; Carmine Dodaro; Marco Maratea; Alice Tarzariol; Mario Alviano
+109,22,4,5,2.8636363636363638,Andrew Cropper; Céline Hocquette; Matti Järvisalo; Andreas Niskanen; Rolf Morel
+110,21,6,7,4.0476190476190474,Zhenbo Shi; Zhidong Yu; Liusheng Huang; Shuchang Wang; Yuxuan Zhang
+111,21,5,6,3.7142857142857144,Zhiguo Cao; Ke Xian; Zhiyu Pan; Yizheng Wu; Kewei Wang
+112,20,3,6,2.05,Elias Bareinboim; Jin Wen Tian; Tara V. Anand; Adèle H. Ribeiro; Hyunchai Jeong
+113,20,5,6,3.95,Niki Trigoni; Andrew Markham; Muhamad Risqi U. Saputra; Kaichen Zhou; Bing Wang
+114,20,4,7,2.8,Binghui Wang; Sayedeh Leila Noorbakhsh; Yuan Hong; Binghui Zhang; Caridad Arroyo Arevalo
+115,20,4,9,2.7,Hong-Han Shuai; Wen-Huang Cheng; Yung‐Hui Li; Ling Lo; Yu‐Hsuan Huang
+116,20,6,7,5.35,Hans Vandierendonck; Ngoc Phu Doan; Zichi Zhang; Anh‐Tuan Hoang; Yimeng An
