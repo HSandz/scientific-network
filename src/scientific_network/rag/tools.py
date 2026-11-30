@@ -31,7 +31,9 @@ from scientific_network.rag.graph_evidence import (
     edge_dict,
     node_dict,
     paper_list_graph,
+    papers_and_subjects_graph,
     ranked_graph,
+    subject_graph,
 )
 from scientific_network.rag.on_demand_ppr import OnDemandPPRCompute
 
@@ -57,6 +59,12 @@ COOCCURRENCE_PAIRS: dict[tuple[str, str], tuple[str, str, str]] = {
 
 
 class ToolResult(BaseModel):
+    """What every tool returns. Answers, tables, charts and graphs are drawn from this alone.
+
+    An entity row has ``id``, ``name`` and ``type``. ``columns`` says which row keys a person
+    reads and how to format them; ``chart`` says which of them to plot, if any.
+    """
+
     tool: str
     args: dict[str, Any] = Field(default_factory=dict)
     rows: list[dict[str, Any]] = Field(default_factory=list)
@@ -84,6 +92,35 @@ class ToolResult(BaseModel):
     #: The next entries after a short ranking, for comparison. They are not part of the result:
     #: they are not in ``ids`` and no later step receives them.
     context_rows: list[dict[str, Any]] = Field(default_factory=list)
+    #: What the result is, in a few words.
+    title: str = ""
+    #: [{key, label, format}]. Formats: text, int, number, share (a 0-1 fraction),
+    #: share_change (a difference of fractions) and times.
+    columns: list[dict[str, str]] = Field(default_factory=list)
+    #: {type: "bars" | "lines" | "change", ...}; empty when the rows are not worth plotting.
+    chart: dict[str, Any] = Field(default_factory=dict)
+    #: Facts about the result as a whole (for example a community's size).
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+def column(key: str, label: str, fmt: str = "text") -> dict[str, str]:
+    return {"key": key, "label": label, "format": fmt}
+
+
+def bars(value: str, label: str, fmt: str = "int") -> dict[str, Any]:
+    return {"type": "bars", "value": value, "label": label, "format": fmt}
+
+
+_METRIC_FORMATS = {
+    "paper_count": "int", "citations": "int", "in_citations": "int", "in_corpus_citations": "int",
+    "degree": "int", "support_count": "int", "total_papers": "int", "recent_window_papers": "int",
+    "count_change": "int", "share": "share", "share_delta": "share_change", "share_change": "share_change",
+    "slope_of_share": "share_change", "cagr_of_share": "share", "lift": "times",
+}
+
+
+def metric_column(key: str, label: str | None = None) -> dict[str, str]:
+    return column(key, label or METRIC_LABELS.get(key, key), _METRIC_FORMATS.get(key, "number"))
 
 
 CORPUS_YEARS = (2021, 2025)
@@ -150,7 +187,7 @@ METRIC_LABELS = {
     "slope_of_share": "Yearly change in share",
     "share_change": "Change in share, first to last year",
     "count_change": "Change in papers, first to last year",
-    "cagr_of_share_2021_2025": "Compound yearly growth of share",
+    "cagr_of_share": "Compound yearly growth of share",
     "total_papers": "Papers",
     "recent_window_papers": "Papers in the recent window",
     "support_count": "Supporting papers",
@@ -174,7 +211,8 @@ _NETWORKS = {
     "N3": ("Paper", "citation network between corpus papers"),
     "N4": ("Mixed", "heterogeneous research network"),
 }
-TREND_SORTS = ("slope_of_share", "share_change", "count_change", "cagr_of_share_2021_2025", "total_papers", "recent_window_papers")
+TREND_SORTS = ("slope_of_share", "share_change", "count_change", "cagr_of_share", "total_papers", "recent_window_papers")
+TREND_CLASSES = ("rising", "declining", "emerging")
 
 
 class UnsupportedRequest(ValueError):
@@ -218,6 +256,26 @@ def split_venue_year(filters: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         return filters
     return {**filters, "venue": found.group(1).upper(), "year_min": year, "year_max": year}
+
+
+def _split_year_from_filters(flt: dict[str, Any], options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """A comparison over time whose first year filter leaves nothing before the split.
+
+    Such a call cannot be computed as written. Its first year can only mean "after the year
+    before", so it is read that way, and the result says so. An explicit, different
+    ``after_year`` is left alone.
+    """
+    start = flt.get("year_min")
+    cutoff = int(options.get("after_year", 2022))
+    if start is None or start <= cutoff or not CORPUS_YEARS[0] < start <= CORPUS_YEARS[1]:
+        return flt, options, ""
+    if "after_year" in options and int(options["after_year"]) != start - 1:
+        return flt, options, ""
+    return (
+        {k: v for k, v in flt.items() if k != "year_min"},
+        {**options, "after_year": start - 1},
+        f"The filter year_min {start} was read as the split year: up to {start - 1} against {start} and later.",
+    )
 
 
 def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
@@ -1310,9 +1368,16 @@ class RAGToolset:
                 ambiguous = True
                 note = f"Multiple researchers match {text!r}; choose a specific OpenAlex-resolved researcher ID (never auto-merged)."
 
+        for r in rows:
+            r["type"] = r.get("label")
+        columns = [column("name", "Name"), column("type", "Type"), column("paper_count", "Papers", "int")]
+        if researcher_rows:
+            columns.append(column("affiliations", "Affiliations"))
         return ToolResult(
             tool="find",
             args={"entity_type": entity_type, "text": text, "limit": lim},
+            title=f"Matches for '{text}'",
+            columns=columns,
             rows=rows,
             ids=[r["id"] for r in rows],
             subgraph_nodes=[node_dict(r["id"], r["label"], r["name"]) for r in rows],
@@ -1463,6 +1528,19 @@ class RAGToolset:
             if r["neighbor_label"] == "Paper":
                 paper_ids.append(r["neighbor_id"])
 
+        center_names = {cid: c["name"] for cid, c in centers.items()}
+        clean_rows = []
+        for r in shown:
+            item = {
+                "id": r["neighbor_id"], "name": r["neighbor_name"], "type": r["neighbor_label"],
+                "relation": r["relation"], "support_count": r.get("support_count"),
+                "source_kind": r["source_kind"],
+            }
+            if batched:
+                item.update(center_id=r["center_id"], center_name=center_names.get(r["center_id"]))
+            clean_rows.append(item)
+        about = ", ".join(list(center_names.values())[:2]) + (f" and {len(center_names) - 2} more" if len(center_names) > 2 else "")
+
         noun = "neighbor" if len(all_ids) == 1 else "neighbors"
         notes = [f"{len(all_ids)} unique {noun}" + (f"; showing the {len(shown)} best supported" if len(rows) > len(shown) else "")]
         if cooccur_count:
@@ -1474,7 +1552,14 @@ class RAGToolset:
         return ToolResult(
             tool="neighbors",
             args=args,
-            rows=shown,
+            title=f"Directly linked to: {about}",
+            columns=[
+                *([column("center_name", "From")] if batched else []),
+                column("name", "Name"), column("type", "Type"), column("relation", "Relation"),
+                metric_column("support_count"),
+            ],
+            chart=bars("support_count", METRIC_LABELS["support_count"]) if len(clean_rows) > 1 else {},
+            rows=clean_rows,
             ids=all_ids,
             evidence_ids=list(dict.fromkeys(ev_ids))[:100],
             paper_ids=list(dict.fromkeys(paper_ids))[:100],
@@ -1482,13 +1567,24 @@ class RAGToolset:
             subgraph_edges=sub_edges,
             source_kind="mixed" if (direct_n and cooccur_count) else ("paper_cooccurrence" if cooccur_count else ("graph" if rows else "empty")),
             empty=len(rows) == 0,
-            note=("; ".join(notes) + ".") if rows else "No matching neighbors found.",
+            note=("; ".join(notes) + ".") if rows else self._no_neighbors_note(centers),
             result_kind="neighborhood",
             metric="support_count",
             metric_label=METRIC_LABELS["support_count"],
             total_count=len(all_ids),
             basis=basis,
             caveats=caveats,
+        )
+
+    def _no_neighbors_note(self, centers: dict[str, dict[str, Any]]) -> str:
+        """Say which links do exist, so that an empty result can be told from a wrong question."""
+        found = self.backend.neighbors(list(centers)[:1])["rows"]
+        kinds = sorted({f"{r['relation']} ({r['neighbor_label']})" for r in found})
+        if not kinds:
+            return "No matching neighbors found."
+        return (
+            f"No matching neighbors found. Stored links of this entity: {', '.join(kinds[:8])}. "
+            "How two named entities are connected is answered by path."
         )
 
     def _filter_neighbor_rows(
@@ -1558,13 +1654,16 @@ class RAGToolset:
             for e in res["edges"]
         ]
         nodes = [
-            node_dict(n["id"], n["label"], n["name"], year=n.get("year"),
-                      role="anchor" if n["id"] in endpoints else "connector")
-            for n in res["nodes"]
+            {**node_dict(n["id"], n["label"], n["name"], year=n.get("year"),
+                         role="anchor" if n["id"] in endpoints else "connector"), "position": position}
+            for position, n in enumerate(res["nodes"])
         ]
         return ToolResult(
             tool="path",
             args=args,
+            title=f"Path from {res['nodes'][0]['name']} to {res['nodes'][-1]['name']}",
+            columns=[column("source_name", "From"), column("relation", "Relation"), column("target_name", "To"),
+                     metric_column("support_count")],
             rows=rows,
             ids=[n["id"] for n in res["nodes"]],
             evidence_ids=list(dict.fromkeys(ev_ids)),
@@ -1597,9 +1696,13 @@ class RAGToolset:
             note = f"{total} paper{'s' if total != 1 else ''} match {scope}."
             if total > len(rows):
                 note += f" The rows show {len(rows)} of them, {order}."
+        rows = [{**r, "name": r["title"], "type": "Paper"} for r in rows]
         return ToolResult(
             tool="papers",
             args={"filters": flt, "limit": lim, "sort": sort},
+            title=f"Papers: {scope}",
+            columns=[column("name", "Paper"), column("year", "Year"), column("venue", "Venue"),
+                     metric_column("in_citations")],
             rows=rows,
             # Every matching ID, so that a later step works on the whole population.
             ids=ids,
@@ -1649,6 +1752,9 @@ class RAGToolset:
         if not growth and "after_year" in options:
             raw["year_min"] = int(options["after_year"]) + 1
         flt = normalize_filters(raw)
+        split_note = ""
+        if growth:
+            flt, options, split_note = _split_year_from_filters(flt, options)
         lim = max(1, min(int(limit), 250))
         args = {"entity_ids": list(entity_ids or [])[:50], "by": by, "metric": metric_key,
                 "filters": {**flt, **options}, "limit": lim}
@@ -1676,9 +1782,12 @@ class RAGToolset:
             has_subject = any(k in flt for k in SUBJECT_FILTER_KEYS) or any(k in anchors for k in subject_kinds)
             if not has_subject:
                 raise UnsupportedRequest("A change in share needs a subject: a method, task, dataset or topic.")
-            return self._aggregate_growth(
+            compared = self._aggregate_growth(
                 args, base, population(False), wanted_groups, options, metric_key, lim, scope, flt, anchors,
             )
+            if split_note:
+                compared.note = f"{split_note} {compared.note}".strip()
+            return compared
 
         basis = None
         caveats: list[str] = []
@@ -1689,32 +1798,32 @@ class RAGToolset:
             basis = ATTRIBUTION_BASIS
             caveats += self._attribution_caveats()
 
-        groups: dict[Any, list[str]]
-        if grouping == "organization":
-            index = self.backend.attribution()
-            groups = index.group_by_organization(base)
-            if scope_researchers:
-                if index.has_authorships:
-                    for oid in list(groups):
-                        listed = index.researchers_at([oid], groups[oid])
-                        own = sorted({p for r in scope_researchers for p in listed.get(r, [])})
-                        groups[oid] = own
-                    groups = {k: v for k, v in groups.items() if v}
-                else:
-                    caveats.append("These count every organization on the researcher's papers, co-authors' included.")
-        elif grouping == "researcher" and scope_organizations:
-            index = self.backend.attribution()
-            if index.has_authorships:
-                groups = index.researchers_at(scope_organizations, base)
-                caveats.append("Only papers on which the researcher listed that organization are counted.")
-            else:
-                groups = self.backend.paper_groups(sorted(base), "researcher")
-                caveats.append(
-                    "These are all authors of the organization's papers, outside co-authors included, "
-                    "because who listed the organization is not available."
-                )
-        else:
-            groups = self.backend.paper_groups(sorted(base), grouping)
+        index = self.backend.attribution() if uses_organizations else None
+        exact = index is not None and index.has_authorships
+        if grouping == "researcher" and scope_organizations:
+            caveats.append(
+                "Only papers on which the researcher listed that organization are counted." if exact else
+                "These are all authors of the organization's papers, outside co-authors included, "
+                "because who listed the organization is not available."
+            )
+        elif grouping == "organization" and scope_researchers and not exact:
+            caveats.append("These count every organization on the researcher's papers, co-authors' included.")
+
+        def group_papers(papers: set[str]) -> dict[Any, list[str]]:
+            """One attribution rule, used for a count and for the total it is a share of."""
+            if grouping == "organization":
+                found = self.backend.attribution().group_by_organization(papers)
+                if scope_researchers and exact:
+                    for oid in list(found):
+                        listed = index.researchers_at([oid], found[oid])
+                        found[oid] = sorted({p for r in scope_researchers for p in listed.get(r, [])})
+                    found = {k: v for k, v in found.items() if v}
+                return found
+            if grouping == "researcher" and scope_organizations and exact:
+                return index.researchers_at(scope_organizations, papers)
+            return self.backend.paper_groups(sorted(papers), grouping)
+
+        groups = group_papers(base)
 
         if wanted_groups:
             groups = {key: groups.get(key, []) for key in wanted_groups}
@@ -1730,7 +1839,7 @@ class RAGToolset:
             return self._aggregate_yearly(args, base, groups, bool(wanted_groups), lim, scope, basis, caveats)
 
         needs_citations = metric_key == "citations"
-        citations = self.backend.citation_counts(sorted(base)) if base else {}
+        citations = self.backend.citation_counts(sorted(base)) if needs_citations and base else {}
 
         denominators: dict[Any, int] = {}
         share_of = ""
@@ -1740,12 +1849,7 @@ class RAGToolset:
                 denominators = {k: len(v) for k, v in everything.items()}
                 share_of = f"all papers of that {grouping} in scope"
             elif grouping in ("organization", "researcher") and any(k in flt or k in anchors for k in (*SUBJECT_FILTER_KEYS, *subject_kinds)):
-                wider = population(False)
-                if grouping == "organization":
-                    totals = self.backend.attribution().group_by_organization(wider)
-                else:
-                    totals = self.backend.paper_groups(sorted(wider), "researcher")
-                denominators = {k: len(v) for k, v in totals.items()}
+                denominators = {k: len(v) for k, v in group_papers(population(False)).items()}
                 share_of = f"each {grouping}'s own papers"
             else:
                 denominators = {k: len(base) for k in groups}
@@ -1753,26 +1857,28 @@ class RAGToolset:
 
         rows: list[dict[str, Any]] = []
         for key, pids in groups.items():
-            row: dict[str, Any] = {"group_key": key, "paper_count": len(pids)}
+            row: dict[str, Any] = {"id": key, "paper_count": len(pids)}
             if needs_citations:
                 row["citations"] = sum(citations.get(p, 0) for p in pids)
             if metric_key == "share":
                 total = denominators.get(key, 0)
                 row["denominator"] = total
+                # A share of nothing is undefined, not zero.
                 row["share"] = round(len(pids) / total, 6) if total else None
                 if grouping == "year":
                     row["year_total_papers"] = total
-            row["paper_ids"] = sorted(pids, key=lambda p: (-citations.get(p, 0), p))[:15]
             rows.append(row)
 
         value_key = {"paper_count": "paper_count", "citations": "citations", "share": "share"}[metric_key]
         if grouping == "year":
-            rows.sort(key=lambda r: r["group_key"])
+            rows.sort(key=lambda r: r["id"])
         else:
-            rows.sort(key=lambda r: (-(r[value_key] or 0), -r["paper_count"], str(r["group_key"])))
+            rows.sort(key=lambda r: (r[value_key] is None, -(r[value_key] or 0), -r["paper_count"], str(r["id"])))
             previous: Any = object()
             rank_here = 0
             for position, row in enumerate(rows, 1):
+                if row[value_key] is None:
+                    continue
                 if row[value_key] != previous:
                     rank_here, previous = position, row[value_key]
                 row["rank"] = rank_here
@@ -1782,9 +1888,21 @@ class RAGToolset:
             r for r in rows[len(shown):CONTEXT_SIZE] if r["paper_count"]
         ]
 
-        names = {} if grouping == "year" else self._names([str(r["group_key"]) for r in [*shown, *context_rows]])
-        for r in [*shown, *context_rows]:
-            r["label"] = str(r["group_key"]) if grouping == "year" else names.get(r["group_key"], str(r["group_key"]))
+        listed = [*shown, *context_rows]
+        # Example papers are ordered by citations; only the listed rows' papers need counting.
+        if not needs_citations:
+            citations = self.backend.citation_counts(sorted({p for r in listed for p in groups[r["id"]]}))
+        for r in listed:
+            r["paper_ids"] = sorted(groups[r["id"]], key=lambda p: (-citations.get(p, 0), p))[:15]
+
+        names = {} if grouping == "year" else self._names([str(r["id"]) for r in listed])
+        for r in listed:
+            key = r["id"]
+            r["name"] = str(key) if grouping == "year" else names.get(key, str(key))
+            r["type"] = "Year" if grouping == "year" else _KIND_LABEL[grouping]
+            if grouping == "year":
+                r["year"] = int(key)
+            r["id"] = str(key)
         if grouping == "year":
             year_sum = sum(r["paper_count"] for r in shown)
             for r in shown:
@@ -1817,17 +1935,35 @@ class RAGToolset:
             context = [i for k, v in flt.items() if k.endswith("_id") for i in v[:2]]
             context += [i for k, v in anchors.items() if k not in ("paper", "venue") for i in v[:2]]
             nodes, edges = ranked_graph(
-                self.backend, shown, anchor_ids=context, value_key=value_key, label=_KIND_LABEL[grouping],
-                compare=comparing, context_rows=context_rows,
+                self.backend, shown, anchor_ids=context, value_key=value_key, metric_label=METRIC_LABELS[value_key],
+                papers_by_id={r["id"]: groups[r["id"]] for r in listed}, compare=comparing,
+                context_rows=context_rows, filtered=bool(flt or anchors),
             )
 
         evidence_rows = shown[:5]
         pids = [p for r in evidence_rows for p in r["paper_ids"][:4]]
+        noun_title = grouping.capitalize()
+        columns = [column("name", noun_title)]
+        if grouping != "year":
+            columns.insert(0, column("rank", "Rank", "int"))
+        columns.append(metric_column(value_key))
+        if value_key != "paper_count":
+            columns.append(metric_column("paper_count"))
+        if value_key == "share":
+            columns.append(column("denominator", "Out of", "int"))
+        if grouping == "year":
+            chart = {"type": "lines", "x": "year", "value": value_key, "label": METRIC_LABELS[value_key],
+                     "format": _METRIC_FORMATS[value_key]}
+        else:
+            chart = bars(value_key, METRIC_LABELS[value_key], _METRIC_FORMATS[value_key]) if len(shown) > 1 else {}
         return ToolResult(
             tool="aggregate",
             args=args,
+            title=f"{METRIC_LABELS[value_key]} by {grouping}: {scope}",
+            columns=columns,
+            chart=chart if nonzero else {},
             rows=shown if nonzero else [],
-            ids=[str(r["group_key"]) for r in shown] if nonzero else [],
+            ids=[r["id"] for r in shown] if nonzero else [],
             paper_ids=list(dict.fromkeys(pids))[:100],
             subgraph_nodes=nodes,
             subgraph_edges=edges,
@@ -1870,16 +2006,19 @@ class RAGToolset:
             for year in sorted(years, key=int):
                 found = sorted(by_year.get(int(year), []))
                 rows.append({
-                    "entity_id": key, "entity_name": names.get(key, str(key)), "year": int(year),
+                    "id": key, "name": names.get(key, str(key)), "type": "Organization", "year": int(year),
                     "paper_count": len(found), "total_papers": len(pids), "paper_ids": found[:5],
                 })
         totals = [
-            {"group_key": k, "label": names.get(k, str(k)), "paper_count": len(v), "rank": i, "paper_ids": sorted(v)[:5]}
+            {"id": k, "name": names.get(k, str(k)), "type": "Organization", "paper_count": len(v), "rank": i,
+             "paper_ids": sorted(v)[:5]}
             for i, (k, v) in enumerate(shown, 1)
         ]
         context = [i for key, v in args["filters"].items() if key.endswith("_id") for i in v[:2]]
+        context += [i for i in args["entity_ids"] if not i.startswith(("organization:", "paper:", "venue:"))]
         nodes, edges = ranked_graph(
-            self.backend, totals, anchor_ids=context, label="Organization", compare=named,
+            self.backend, totals, anchor_ids=context, metric_label=METRIC_LABELS["paper_count"],
+            papers_by_id=dict(shown), compare=named, filtered=True,
         ) if base else ([], [])
         note = f"Counted papers per year for {len(shown)} organization(s) ({scope})."
         if len(ordered) > len(shown):
@@ -1887,6 +2026,11 @@ class RAGToolset:
         return ToolResult(
             tool="aggregate",
             args=args,
+            title=f"Papers per year by organization: {scope}",
+            columns=[column("name", "Organization"), column("year", "Year"), metric_column("paper_count"),
+                     column("total_papers", "All years", "int")],
+            chart={"type": "lines", "x": "year", "value": "paper_count", "series": "name",
+                   "label": METRIC_LABELS["paper_count"], "format": "int"} if base else {},
             rows=rows if base else [],
             ids=[str(k) for k, _ in shown] if base else [],
             paper_ids=list(dict.fromkeys(p for r in rows for p in r["paper_ids"]))[:100],
@@ -1932,12 +2076,16 @@ class RAGToolset:
         post_years = sum(1 for y in years if y > cutoff)
         if not pre_years or not post_years:
             raise UnsupportedRequest(
-                f"Comparing before and after {cutoff} needs years on both sides inside {CORPUS_YEARS[0]} to {CORPUS_YEARS[1]}."
+                f"Comparing before and after {cutoff} needs years on both sides inside {CORPUS_YEARS[0]} to "
+                f"{CORPUS_YEARS[1]}. The split year goes in after_year; year_min and year_max cut off one side, "
+                "so leave them out of filters."
             )
 
         organizations = list(wanted) if wanted else sorted(subject_groups)
+        value_key = "count_delta_per_year" if metric_key == "count_growth" else "share_delta"
         summary: list[dict[str, Any]] = []
         excluded = 0
+        undefined = 0
         for oid in organizations:
             totals = total_groups.get(oid) or []
             if not totals:
@@ -1947,68 +2095,99 @@ class RAGToolset:
             pre_t = len(totals) - post_t
             post_s = len(about & late)
             pre_s = len(about) - post_s
-            pre_share = (pre_s / pre_t) if pre_t else 0.0
-            post_share = (post_s / post_t) if post_t else 0.0
-            delta = post_share - pre_share
-            if only_increased and not (post_s > 0 and delta > 0):
-                continue
-            if post_t < min_total or post_s < min_subject:
-                excluded += 1
-                continue
-            summary.append({
-                "entity_id": oid,
+            # With no paper on one side there is no share there, so no change either.
+            pre_share = (pre_s / pre_t) if pre_t else None
+            post_share = (post_s / post_t) if post_t else None
+            delta = None if pre_share is None or post_share is None else post_share - pre_share
+            row = {
+                "id": oid,
+                "type": "Organization",
                 "pre_papers": f"{pre_s} of {pre_t}",
                 "post_papers": f"{post_s} of {post_t}",
-                f"pre_le_{cutoff}_subject_papers": pre_s,
-                f"pre_le_{cutoff}_total_papers": pre_t,
-                f"pre_le_{cutoff}_share": round(pre_share, 4),
-                f"post_gt_{cutoff}_subject_papers": post_s,
-                f"post_gt_{cutoff}_total_papers": post_t,
-                f"post_gt_{cutoff}_share": round(post_share, 4),
-                "share_delta": round(delta, 4),
+                "pre_subject_papers": pre_s,
+                "pre_total_papers": pre_t,
+                "pre_share": None if pre_share is None else round(pre_share, 4),
+                "post_subject_papers": post_s,
+                "post_total_papers": post_t,
+                "post_share": None if post_share is None else round(post_share, 4),
+                "share_delta": None if delta is None else round(delta, 4),
                 "count_delta_per_year": round(post_s / post_years - pre_s / pre_years, 3),
                 "paper_count": len(about),
                 "paper_ids": sorted(about & late)[:3],
-            })
-        value_key = "count_delta_per_year" if metric_key == "count_growth" else "share_delta"
+            }
+            if post_t < min_total or post_s < min_subject:
+                excluded += 1
+                continue
+            if row[value_key] is None:
+                undefined += 1
+                continue
+            # "Increased" is judged by the metric that was asked for.
+            if only_increased and not row[value_key] > 0:
+                continue
+            summary.append(row)
         summary.sort(key=lambda r: (
-            -r[value_key], -r[f"post_gt_{cutoff}_subject_papers"], -r[f"post_gt_{cutoff}_total_papers"], r["entity_id"],
+            -r[value_key], -r["post_subject_papers"], -r["post_total_papers"], r["id"],
         ))
         shown = summary[:limit]
-        names = self._names([r["entity_id"] for r in shown])
+        names = self._names([r["id"] for r in shown])
         for position, r in enumerate(shown, 1):
             r["rank"] = position
-            r["entity_name"] = names.get(r["entity_id"], r["entity_id"])
+            r["name"] = names.get(r["id"], r["id"])
         context = [i for k, v in flt.items() if k.endswith("_id") for i in v[:2]]
         context += [i for k, v in anchors.items() if k not in ("paper", "venue") for i in v[:2]]
         nodes, edges = ranked_graph(
-            self.backend, shown, anchor_ids=context, value_key=value_key,
-            id_key="entity_id", name_key="entity_name", label="Organization",
+            self.backend, shown, anchor_ids=context, value_key=value_key, metric_label=METRIC_LABELS[value_key],
+            papers_by_id={r["id"]: subject_groups.get(r["id"], []) for r in shown}, filtered=True,
         )
         shown_pids = [p for r in shown for p in r["paper_ids"]]
+        caveats = self._attribution_caveats()
+        if undefined:
+            caveats.append(
+                f"{undefined} organization(s) have no paper at all up to {cutoff}, so their change in share "
+                "is undefined and they are not ranked."
+            )
+        note = (
+            f"Compared papers up to {cutoff} with papers after {cutoff} for {scope} "
+            f"(minimum after {cutoff}: {min_total} papers in all, {min_subject} on the subject): "
+            f"{len(summary)} organization(s) qualified, {excluded} were below the minimum; "
+            f"showing {len(shown)} ordered by {METRIC_LABELS[value_key].lower()}."
+        )
+        columns = [
+            column("rank", "Rank", "int"), column("name", "Organization"), metric_column(value_key),
+            column("pre_papers", f"Subject papers up to {cutoff}"),
+            column("post_papers", f"Subject papers after {cutoff}"),
+        ]
+        if value_key == "share_delta":
+            columns += [column("pre_share", f"Share up to {cutoff}", "share"),
+                        column("post_share", f"Share after {cutoff}", "share")]
+        chart: dict[str, Any] = {}
+        if shown:
+            chart = (
+                {"type": "change", "from": "pre_share", "to": "post_share", "format": "share",
+                 "from_label": f"Up to {cutoff}", "to_label": f"After {cutoff}", "label": "Share of papers"}
+                if value_key == "share_delta" else bars(value_key, METRIC_LABELS[value_key], "number")
+            )
         return ToolResult(
             tool="aggregate",
             args=args,
+            title=f"{METRIC_LABELS[value_key]} by organization: {scope}",
+            columns=columns,
+            chart=chart,
             rows=shown,
-            ids=[r["entity_id"] for r in shown],
+            ids=[r["id"] for r in shown],
             paper_ids=list(dict.fromkeys(shown_pids))[:100],
             subgraph_nodes=nodes,
             subgraph_edges=edges,
             source_kind="graph",
             empty=not shown,
-            note=(
-                f"Computed share growth across cutoff year > {cutoff} for {scope} "
-                f"(threshold: post_total >= {min_total}, post_subject >= {min_subject}): "
-                f"{len(summary)} organization(s) qualified ({excluded} excluded below threshold); "
-                f"showing top {len(shown)} ranked by {value_key}."
-            ),
+            note=note,
             result_kind="ranking",
             metric=value_key,
             metric_label=METRIC_LABELS[value_key],
             total_count=len(summary),
             population_papers=len(subject),
             basis=ATTRIBUTION_BASIS,
-            caveats=self._attribution_caveats(),
+            caveats=caveats,
         )
 
     # 6. rank(network, scope, measure)
@@ -2114,18 +2293,27 @@ class RAGToolset:
         total_count: int | None = None,
         caveats: list[str] | None = None,
     ) -> ToolResult:
-        rows = [{**r, "rank": position} for position, r in enumerate(rows, 1)]
+        rows = [{**r, "rank": position, "type": r.get("type") or label} for position, r in enumerate(rows, 1)]
         nodes: list[dict[str, Any]] = []
         edges: list[dict[str, Any]] = []
         if rows:
-            graph_rows = [{**r, "paper_count": r.get("subject_papers")} for r in rows]
             nodes, edges = ranked_graph(
-                self.backend, graph_rows, anchor_ids=anchor_ids, value_key=metric,
-                id_key="id", name_key="name", label=label,
+                self.backend, rows, anchor_ids=anchor_ids or [], value_key=metric,
+                metric_label=METRIC_LABELS.get(metric, metric),
             )
+        mixed = len({r["type"] for r in rows}) > 1
+        columns = [column("rank", "Rank", "int"), column("name", "Name" if mixed else label)]
+        if mixed:
+            columns.append(column("type", "Type"))
+        columns.append(metric_column(metric))
+        if any("subject_papers" in r for r in rows):
+            columns.append(column("subject_papers", "Papers on the subject", "int"))
         return ToolResult(
             tool="rank",
             args=args,
+            title=f"{METRIC_LABELS.get(metric, metric)} ranking",
+            columns=columns,
+            chart=bars(metric, METRIC_LABELS.get(metric, metric), _METRIC_FORMATS.get(metric, "number")) if len(rows) > 1 else {},
             rows=rows,
             ids=[r["id"] for r in rows],
             subgraph_nodes=nodes,
@@ -2152,8 +2340,7 @@ class RAGToolset:
         if subject:
             filters[f"{subject[1].lower()}_id"] = subject[0]
         counted = self.aggregate([], by=label.lower(), metric=measure, filters=filters, limit=limit)
-        rows = [{**r, "id": r["group_key"], "name": r["label"]} for r in counted.rows]
-        return counted.model_copy(update={"tool": "rank", "args": args, "rows": rows})
+        return counted.model_copy(update={"tool": "rank", "args": args})
 
     def rank(
         self,
@@ -2191,15 +2378,17 @@ class RAGToolset:
                 label = "Organization"
             return self._counted_rank(args, network, label, wanted, None, lim)
 
-        column = "in_corpus_citations" if wanted == "citations" else wanted
+        measured = "in_corpus_citations" if wanted == "citations" else wanted
         table = self._scores(network)
         if not table:
             # Small fixtures ship only the summary JSON, which is ordered by PageRank.
             data = self._load_json(self.analysis_dir / "ranking" / f"ranking-{network}.json")
             if not data or wanted != "pagerank":
-                return self._unavailable_measure(args, f"{METRIC_LABELS[column]} scores for {network} are not available.")
+                return self._unavailable_measure(args, f"{METRIC_LABELS[measured]} scores for {network} are not available.")
             summary = data.get("top") or [r for rows in (data.get("top_by_label") or {}).values() for r in rows]
             summary = sorted(summary, key=lambda r: -float(r.get("pagerank") or 0))[:lim]
+            types = {n["id"]: n["label"] for n in self.backend.get_nodes_by_ids([r["id"] for r in summary])}
+            summary = [{**r, "type": types.get(r["id"]) or r.get("label")} for r in summary]
             return self._ranked_result(
                 args, summary, metric="pagerank", label=label, source_kind="precomputed_analysis_v2",
                 note=f"PageRank on the {_NETWORKS[network][1]} ({network}).",
@@ -2210,34 +2399,33 @@ class RAGToolset:
             if label != "Mixed" and network == "N4" and r.get("label") != label:
                 continue
             try:
-                value = float(r.get(column) or "nan")
+                value = float(r.get(measured) or "nan")
             except ValueError:
                 continue
             if value == value:  # skip NaN
                 scored.append((value, r))
         if not scored:
             return self._unavailable_measure(
-                args, f"{METRIC_LABELS.get(column, column)} was not computed for the {_NETWORKS[network][1]} ({network})."
+                args, f"{METRIC_LABELS.get(measured, measured)} was not computed for the {_NETWORKS[network][1]} ({network})."
             )
         scored.sort(key=lambda item: (-item[0], item[1]["id"]))
         rows = []
         for value, r in scored[:lim]:
-            row = {"id": r["id"], "name": r.get("name") or r["id"], "label": r.get("label") or label,
-                   column: int(value) if column in ("degree", "in_corpus_citations") else value}
-            if column != "degree":
+            row = {"id": r["id"], "name": r.get("name") or r["id"],
+                   "type": r.get("label") or _KIND_LABEL.get(r["id"].split(":", 1)[0]) or label,
+                   measured: int(value) if measured in ("degree", "in_corpus_citations") else value}
+            if measured != "degree":
                 row["degree"] = int(float(r.get("degree") or 0))
             rows.append(row)
-        if label == "Mixed":
-            label = rows[0]["label"]
         data = self._load_json(self.analysis_dir / "ranking" / f"ranking-{network}.json") or {}
         note = (
             f"Ranked all {len(scored)} nodes of the {_NETWORKS[network][1]} ({network}) by "
-            f"{METRIC_LABELS[column]}; showing the top {len(rows)}."
+            f"{METRIC_LABELS[measured]}; showing the top {len(rows)}."
         )
         if data.get("sparsity_note"):
             note += f" {data['sparsity_note']}"
         return self._ranked_result(
-            args, rows, metric=column, label=label, source_kind="precomputed_analysis_v2",
+            args, rows, metric=measured, label=label, source_kind="precomputed_analysis_v2",
             note=note, total_count=len(scored),
         )
 
@@ -2334,16 +2522,41 @@ class RAGToolset:
             comms = self._research_comms_cache.get("communities") or {}
             c = comms.get(cid_q)
             if c:
+                members = [
+                    {"id": m["id"], "name": m["name"], "type": m.get("label"), "paper_count": m.get("papers")}
+                    for m in c.get("members", [])
+                ]
+                papers = [p["id"] for p in c.get("top_papers", [])]
+                nodes, edges = subject_graph(
+                    self.backend, members, value_key="paper_count", metric_label="Papers", papers_by_id={},
+                )
+                paper_nodes, paper_edges = self._community_evidence(nodes, papers)
                 return ToolResult(
                     tool="community",
-                    args={"id": cid_q, "network": "research"},
-                    rows=[c],
-                    ids=[m["id"] for m in c.get("members", [])],
-                    paper_ids=[p["id"] for p in c.get("top_papers", [])],
+                    args={"node_or_community_id": cid_q, "network": "research"},
+                    title=f"Research community {cid_q}",
+                    columns=[column("name", "Member"), column("type", "Type"), column("paper_count", "Papers", "int")],
+                    chart=bars("paper_count", "Papers") if len(members) > 1 else {},
+                    rows=members[:25],
+                    ids=[m["id"] for m in members],
+                    paper_ids=papers,
+                    subgraph_nodes=paper_nodes or nodes,
+                    subgraph_edges=paper_edges or edges,
                     source_kind="precomputed_rag_v1",
-                    empty=False,
-                    note=f"Research-graph community {cid_q} (level {c.get('level')}, {c.get('size')} entities).",
+                    empty=not members,
+                    note=(
+                        f"Research-graph community {cid_q} (level {c.get('level')}, {c.get('size')} entities, "
+                        f"{c.get('paper_count')} papers). The rows show its {min(25, len(members))} leading members."
+                    ),
                     result_kind="community",
+                    metric="paper_count",
+                    metric_label="Papers",
+                    total_count=c.get("size"),
+                    details={
+                        "community_id": cid_q, "level": c.get("level"), "size": c.get("size"),
+                        "paper_count": c.get("paper_count"), "papers_by_year": c.get("papers_by_year"),
+                        "top_organizations": c.get("top_organizations"),
+                    },
                 )
 
         # Check N1/N2 membership CSVs and communities JSON
@@ -2368,29 +2581,49 @@ class RAGToolset:
                 ki = (cm.get("key_individuals") or {}).get(target_comm, {})
                 members_rows = [r["id"] for r in self._load_csv(self.analysis_dir / "communities" / f"membership-{net}.csv.gz") if r["level0"] == target_comm]
                 if members_rows:
-                    row = {
-                        "network": net,
-                        "community_id": f"{net}:{target_comm}",
-                        "community": int(target_comm),
-                        "size": len(members_rows),
-                        "labels": labels,
-                        "key_individuals": ki,
-                        "sample_member_ids": members_rows[:25],
-                    }
+                    sample = self.backend.get_nodes_by_ids(members_rows[:25])
+                    members = [{"id": n["id"], "name": n["name"], "type": n["label"]} for n in sample]
+                    nodes, edges = subject_graph(
+                        self.backend, members, value_key=None, metric_label=None, papers_by_id={},
+                    )
                     return ToolResult(
                         tool="community",
-                        args={"id": cid_q, "network": net},
-                        rows=[row],
+                        args={"node_or_community_id": cid_q, "network": net},
+                        title=f"{net} community {target_comm}",
+                        columns=[column("name", "Member"), column("type", "Type")],
+                        rows=members,
                         ids=members_rows[:50],
+                        subgraph_nodes=nodes,
+                        subgraph_edges=[edge_dict(e) for e in self.backend.induced_edges(
+                            [n["id"] for n in nodes], ["COAUTHORED_WITH", "COLLABORATED_WITH"])],
                         source_kind="precomputed_analysis_v2",
                         empty=False,
-                        note=f"{net} Leiden community {target_comm} ({len(members_rows)} members).",
+                        note=f"{net} Leiden community {target_comm} ({len(members_rows)} members; the rows are a sample).",
                         result_kind="community",
                         total_count=len(members_rows),
+                        details={
+                            "community_id": f"{net}:{target_comm}", "network": net, "size": len(members_rows),
+                            "labels": labels, "key_individuals": ki,
+                        },
                     )
 
-        return ToolResult(tool="community", args={"id": cid_q, "network": network}, empty=True,
+        return ToolResult(tool="community", args={"node_or_community_id": cid_q, "network": network}, empty=True,
                           note=f"No community found for {cid_q!r}.")
+
+    def _community_evidence(self, member_nodes: list[dict[str, Any]], paper_ids: list[str]) -> tuple[list, list]:
+        """A community's leading members with its leading papers and the stored links between them."""
+        if not paper_ids or not member_nodes:
+            return [], []
+        papers = [
+            node_dict(p["id"], "Paper", p["title"], role="evidence", year=p.get("year"))
+            for p in self.backend.paper_rows(paper_ids[:8], limit=8)
+        ]
+        if not papers:
+            return [], []
+        nodes = member_nodes + papers
+        edges = self.backend.induced_edges(
+            [n["id"] for n in nodes], ["HAS_TOPIC", "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET"])
+        return nodes, [edge_dict(e) for e in edges]
 
     # 8. community_report(cid)
     def community_report(self, cid: str) -> ToolResult:
@@ -2401,17 +2634,30 @@ class RAGToolset:
         if not rep:
             return ToolResult(tool="community_report", args={"cid": cid}, empty=True,
                               note=f"Community report {cid!r} not found.")
-        pids = [pid for kf in rep.get("key_findings", []) for pid in kf.get("paper_ids", [])]
+        findings = [
+            {"claim": kf.get("claim"), "paper_ids": list(kf.get("paper_ids") or [])}
+            for kf in rep.get("key_findings", [])
+        ]
+        pids = list(dict.fromkeys(pid for kf in findings for pid in kf["paper_ids"]))
+        nodes, edges = papers_and_subjects_graph(self.backend, pids)
         return ToolResult(
             tool="community_report",
             args={"cid": cid},
-            rows=[rep],
+            title=f"Community report: {rep.get('title')}",
+            columns=[column("claim", "Finding (AI-generated)")],
+            rows=findings,
             ids=[cid],
-            paper_ids=list(dict.fromkeys(pids)),
+            paper_ids=pids,
+            subgraph_nodes=nodes,
+            subgraph_edges=edges,
             source_kind="precomputed_rag_v1",
             empty=False,
-            note=f"AI-generated community report for {cid} ({rep.get('title')}).",
+            note=f"AI-generated community report '{rep.get('title')}'. {rep.get('summary') or ''}".strip(),
             result_kind="report",
+            details={
+                "community_id": cid, "title": rep.get("title"), "summary": rep.get("summary"),
+                "paper_count": rep.get("paper_count"),
+            },
         )
 
     # 9. trend(subject, period)
@@ -2423,30 +2669,64 @@ class RAGToolset:
         limit: int = 25,
         sort_by: str | None = None,
     ) -> ToolResult:
+        """Yearly paper counts and shares of subjects, over the whole corpus or a period of it.
+
+        Every change measure is computed over the requested years only. The rising, declining
+        and emerging classes were fitted on all five years, so for a shorter period rising and
+        declining mean the sign of that period's own slope.
+        """
         lim = max(1, min(int(limit), 100))
         if sort_by and sort_by not in TREND_SORTS:
             raise UnsupportedRequest(f"Trends can be ordered by {', '.join(TREND_SORTS)}, not {sort_by!r}.")
+        if trend_class and trend_class not in TREND_CLASSES:
+            raise UnsupportedRequest(f"trend_class is one of {', '.join(TREND_CLASSES)}, not {trend_class!r}.")
+        years = self._period_years(period)
+        whole = (years[0], years[-1]) == CORPUS_YEARS
+        single = len(years) == 1
+        change_sorts = ("slope_of_share", "share_change", "count_change", "cagr_of_share")
+        if single and sort_by in change_sorts:
+            raise UnsupportedRequest("A change needs at least two years; give a longer period.")
+        if not whole and trend_class == "emerging":
+            raise UnsupportedRequest("Emerging subjects are defined over 2021 to 2025 only; leave out the period.")
+        if single and trend_class:
+            raise UnsupportedRequest("Rising and declining need at least two years; give a longer period.")
         q = subject_or_kind.strip()
         q_low = q.lower()
         kinds = ("Topic", "Method", "Task", "Dataset")
         summary = self._load_json(self.analysis_dir / "trends" / "trends-summary.json") or {}
-        caveats = summary.get("caveats", [])
+        caveats = list(summary.get("caveats", []))[:2]
         class_note = summary.get("classification_note", "descriptive (p <= 0.10 per subject, no multiple-testing correction)")
+        if not whole:
+            caveats.append(
+                f"Change measures use {years[0]} to {years[-1]} only. The stored trend classes describe 2021 to 2025."
+            )
 
         def _rows_for(kind: str) -> list[dict[str, Any]]:
             if kind not in self._trends_cache:
                 self._trends_cache[kind] = self._load_csv(self.analysis_dir / "trends" / f"trends-{kind.lower()}.csv")
             return self._trends_cache[kind]
 
-        # Case A: asking for a whole kind (e.g. "Method", "Task", "Topic", "Dataset")
+        args = {"subject_or_kind": subject_or_kind, "period": None if whole else [years[0], years[-1]]}
         matched_kind = next((k for k in kinds if k.lower() in (q_low, q_low.rstrip("s"))), None)
         if matched_kind is not None:
-            raw = _rows_for(matched_kind)
-            filtered = [r for r in raw if (not trend_class or r["class"] == trend_class)]
-            order = sort_by or {
-                "rising": "slope_of_share", "declining": "slope_of_share", "emerging": "recent_window_papers",
-            }.get(trend_class or "", "total_papers")
-            formatted = [self._format_trend_row(r, period) for r in filtered]
+            order = sort_by or (
+                "total_papers" if single else
+                {"rising": "slope_of_share", "declining": "slope_of_share",
+                 "emerging": "recent_window_papers"}.get(trend_class or "", "total_papers")
+            )
+            args.update(trend_class=trend_class, sort_by=order)
+            filtered = []
+            for raw in _rows_for(matched_kind):
+                if trend_class and whole and raw["class"] != trend_class:
+                    continue
+                row = self._format_trend_row(raw, years)
+                if trend_class and not whole:
+                    slope = row.get("slope_of_share") or 0.0
+                    if not (slope > 0 if trend_class == "rising" else slope < 0):
+                        continue
+                filtered.append(row)
+            if not whole:
+                filtered = [r for r in filtered if r["total_papers"]]
             ascending = trend_class == "declining"
 
             def _order_key(r: dict[str, Any]) -> tuple[int, float, int, str]:
@@ -2455,27 +2735,16 @@ class RAGToolset:
                     return (1, 0.0, -r["total_papers"], r["id"])
                 return (0, float(value) if ascending else -float(value), -r["total_papers"], r["id"])
 
-            formatted.sort(key=_order_key)
-            rows = [{**r, "rank": position} for position, r in enumerate(formatted[:lim], 1)]
+            filtered.sort(key=_order_key)
+            rows = [{**r, "rank": position} for position, r in enumerate(filtered[:lim], 1)]
             group = f"{trend_class} " if trend_class else ""
-            return ToolResult(
-                tool="trend",
-                args={"subject_or_kind": subject_or_kind, "period": period, "trend_class": trend_class, "sort_by": order},
-                rows=rows,
-                ids=[r["id"] for r in rows],
-                source_kind="precomputed_analysis_v2",
-                empty=len(rows) == 0,
-                note=(
-                    f"{len(formatted)} {group}{matched_kind.lower()}s, ordered by {METRIC_LABELS[order].lower()} "
-                    f"({class_note}). Caveats: {'; '.join(caveats[:2])}"
-                ),
-                result_kind="trend",
-                metric=order,
-                metric_label=METRIC_LABELS[order],
-                total_count=len(formatted),
+            note = (
+                f"{len(filtered)} {group}{matched_kind.lower()}s, {years[0]} to {years[-1]}, "
+                f"ordered by {METRIC_LABELS[order].lower()} ({class_note if whole else 'sign of the slope over this period'})."
             )
+            return self._trend_result(args, rows, len(filtered), order, note, caveats, years,
+                                      title=f"{group.capitalize() or ''}{matched_kind} trends".strip())
 
-        # Case B: specific subject name/ID or display alias
         alias_ids = {m["id"] for m in self._display_alias_map().get(q_low, [])}
         variants = _stem_variants(q_low)
         matches = []
@@ -2483,59 +2752,130 @@ class RAGToolset:
             for r in _rows_for(kind):
                 nm_l = r["name"].strip().lower()
                 if r["id"] == q or nm_l == q_low or r["id"] in alias_ids or nm_l in variants:
-                    matches.append(self._format_trend_row(r, period))
-        if not matches:
+                    matches.append(self._format_trend_row(r, years))
+        if not matches and ":" not in q:
             for kind in kinds:
                 for r in _rows_for(kind):
                     if q_low in r["name"].strip().lower():
-                        matches.append(self._format_trend_row(r, period))
+                        matches.append(self._format_trend_row(r, years))
         matches.sort(key=lambda r: (-r["total_papers"], r["id"]))
+        note = (
+            f"Matched {len(matches)} subject trend(s), {years[0]} to {years[-1]}."
+            if matches else f"No trend is recorded for {subject_or_kind!r}."
+        )
+        title = f"Trend of {matches[0]['name']}" if len(matches) == 1 else f"Trends matching '{q}'"
+        return self._trend_result(args, matches[:lim], len(matches), "total_papers", note, caveats, years, title=title)
+
+    def _trend_result(
+        self, args: dict[str, Any], rows: list[dict[str, Any]], total: int, order: str, note: str,
+        caveats: list[str], years: list[int], *, title: str,
+    ) -> ToolResult:
+        papers_by_id: dict[str, list[str]] = {}
+        for row in rows[:4]:
+            found = self.backend.matching_paper_ids({
+                f"{row['type'].lower()}_id": [row["id"]], "year_min": years[0], "year_max": years[-1],
+            })
+            papers_by_id[row["id"]] = [p["id"] for p in self.backend.paper_rows(found, limit=3)]
+        nodes, edges = subject_graph(
+            self.backend, rows, value_key=order, metric_label=METRIC_LABELS[order], papers_by_id=papers_by_id,
+        ) if rows else ([], [])
+        columns = [column("name", "Subject"), column("type", "Kind"), column("total_papers", "Papers", "int")]
+        if len(years) > 1:
+            columns += [
+                column("first_share", f"Share {years[0]}", "share"), column("last_share", f"Share {years[-1]}", "share"),
+                metric_column("share_change", "Change in share"), metric_column("count_change", "Change in papers"),
+                metric_column("cagr_of_share"),
+            ]
+        else:
+            columns.append(column("last_share", f"Share {years[0]}", "share"))
+        if any(r.get("class") for r in rows):
+            columns.append(column("class", "Trend over 2021-2025"))
+        chart: dict[str, Any] = {}
+        if rows:
+            chart = (
+                {"type": "lines", "points": "share_by_year", "format": "share", "label": "Share of papers"}
+                if len(years) > 1 else bars("total_papers", "Papers")
+            )
         return ToolResult(
             tool="trend",
-            args={"subject_or_kind": subject_or_kind, "period": period},
-            rows=matches[:lim],
-            ids=[r["id"] for r in matches[:lim]],
+            args=args,
+            title=title,
+            columns=columns,
+            chart=chart,
+            rows=rows,
+            ids=[r["id"] for r in rows],
+            paper_ids=list(dict.fromkeys(p for ids in papers_by_id.values() for p in ids)),
+            subgraph_nodes=nodes,
+            subgraph_edges=edges,
             source_kind="precomputed_analysis_v2",
-            empty=len(matches) == 0,
-            note=f"Matched {len(matches)} subject trend(s) ({class_note}).",
+            empty=not rows,
+            note=note,
             result_kind="trend",
-            metric="total_papers",
-            metric_label=METRIC_LABELS["total_papers"],
-            total_count=len(matches),
+            metric=order,
+            metric_label=METRIC_LABELS[order],
+            total_count=total,
+            caveats=caveats,
         )
 
-    def _format_trend_row(self, r: dict[str, str], period: Any) -> dict[str, Any]:
+    @staticmethod
+    def _period_years(period: Any) -> list[int]:
+        if period in (None, "", [], ()):
+            return list(range(CORPUS_YEARS[0], CORPUS_YEARS[1] + 1))
         if isinstance(period, dict):
-            y_lo = int(period.get("year_min") or 2021)
-            y_hi = int(period.get("year_max") or 2025)
-        elif isinstance(period, str) and "-" in period:
-            parts = [p.strip() for p in period.split("-", 1)]
-            y_lo, y_hi = (int(parts[0]), int(parts[1])) if all(p.isdigit() for p in parts) else (2021, 2025)
+            low, high = period.get("year_min") or CORPUS_YEARS[0], period.get("year_max") or CORPUS_YEARS[1]
         elif isinstance(period, (list, tuple)) and len(period) == 2:
-            y_lo, y_hi = int(period[0]), int(period[1])
+            low, high = period
         else:
-            y_lo, y_hi = 2021, 2025
-        years = [y for y in range(2021, 2026) if y_lo <= y <= y_hi]
-        share_change = count_change = None
-        if years:
-            share_change = round(float(r[f"share_{years[-1]}"]) - float(r[f"share_{years[0]}"]), 6)
-            count_change = int(r[f"papers_{years[-1]}"]) - int(r[f"papers_{years[0]}"])
-        return {
-            "share_change": share_change,
-            "count_change": count_change,
-            "kind": r["kind"],
+            raise UnsupportedRequest("period is [first year, last year].")
+        years = [y for y in range(CORPUS_YEARS[0], CORPUS_YEARS[1] + 1) if int(low) <= y <= int(high)]
+        if not years:
+            raise UnsupportedRequest(
+                f"The period {low} to {high} is outside the corpus, which covers {CORPUS_YEARS[0]} to {CORPUS_YEARS[1]}."
+            )
+        return years
+
+    def _format_trend_row(self, r: dict[str, str], years: list[int]) -> dict[str, Any]:
+        papers = {y: int(r[f"papers_{y}"]) for y in years}
+        shares = {y: float(r[f"share_{y}"]) for y in years}
+        whole = (years[0], years[-1]) == CORPUS_YEARS
+        first, last = years[0], years[-1]
+        slope = cagr = share_change = count_change = None
+        if len(years) > 1:
+            share_change = round(shares[last] - shares[first], 6)
+            count_change = papers[last] - papers[first]
+            if whole:
+                slope = float(r["slope_of_share"]) if r.get("slope_of_share") else None
+                cagr = float(r["cagr_of_share_2021_2025"]) if r.get("cagr_of_share_2021_2025") else None
+            else:
+                mean_year = sum(years) / len(years)
+                mean_share = sum(shares.values()) / len(years)
+                slope = round(
+                    sum((y - mean_year) * (shares[y] - mean_share) for y in years)
+                    / sum((y - mean_year) ** 2 for y in years), 8)
+                # Growth from a share of zero has no rate.
+                cagr = round((shares[last] / shares[first]) ** (1 / (last - first)) - 1, 6) if shares[first] > 0 else None
+        row = {
             "id": r["id"],
             "name": r["name"],
-            "class": r["class"],
-            "total_papers": int(r["total_papers"]),
-            "base_window_papers": int(r["base_window_papers"]),
-            "recent_window_papers": int(r["recent_window_papers"]),
-            "cagr_of_share_2021_2025": float(r["cagr_of_share_2021_2025"]) if r.get("cagr_of_share_2021_2025") else None,
-            "slope_of_share": float(r["slope_of_share"]) if r.get("slope_of_share") else None,
-            "slope_p_value": float(r["slope_p_value"]) if r.get("slope_p_value") else None,
-            "papers_by_year": {str(y): int(r[f"papers_{y}"]) for y in years},
-            "share_by_year": {str(y): float(r[f"share_{y}"]) for y in years},
+            "type": r["kind"],
+            "class": r["class"] if whole else None,
+            "total_papers": int(r["total_papers"]) if whole else sum(papers.values()),
+            "first_share": shares[first],
+            "last_share": shares[last],
+            "share_change": share_change,
+            "count_change": count_change,
+            "slope_of_share": slope,
+            "cagr_of_share": cagr,
+            "papers_by_year": {str(y): n for y, n in papers.items()},
+            "share_by_year": {str(y): v for y, v in shares.items()},
         }
+        if whole:
+            row.update(
+                base_window_papers=int(r["base_window_papers"]),
+                recent_window_papers=int(r["recent_window_papers"]),
+                slope_p_value=float(r["slope_p_value"]) if r.get("slope_p_value") else None,
+            )
+        return row
 
     def call(self, tool_name: str, **kwargs) -> ToolResult:
         if tool_name not in self.TOOL_NAMES:

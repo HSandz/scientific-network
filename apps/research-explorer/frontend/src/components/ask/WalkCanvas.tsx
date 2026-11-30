@@ -368,7 +368,6 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
           <span>
             <i className="walk-ringkey" />
             {ring.label}
-            {model.mode === "funnel" ? ", change in points" : ""}
           </span>
         )}
       </div>

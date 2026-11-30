@@ -326,6 +326,8 @@ export interface AskContext {
   subjects: AskContextEntity[];
   metric?: string | null;
   filters?: { venue?: string; year_min?: number; year_max?: number };
+  /** The successful tool calls that answered the question. */
+  calls?: Array<{ tool: string; args: Record<string, unknown> }>;
 }
 
 export interface AskResult {

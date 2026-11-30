@@ -54,15 +54,15 @@ test("the cached demo grows on the canvas before the answer finishes, with every
   });
   await runDemo(page);
   await finished(page);
-  // Step 1: the strongest 30 of 222 collaborators and the question's organization, all named,
-  // before the answer is there.
+  // The first retrieval step: as many of the 222 collaborators as fit, with the question's
+  // organization, all named, before the answer is there.
   const states: string[] = await page.evaluate(() => (window as any).__states);
-  expect(states).toContain("31 nodes, 0 unnamed, unchecked: Step 1 of 2 · 222 collaborators found, 30 strongest shown");
-  // The recording lists 10 of the 43 that qualified: 20 other collaborators, those 10, the
-  // organization asked about and the subject.
+  expect(states).toContain("32 nodes, 0 unnamed, unchecked: Step 3 of 6 · 222 in all; 50 listed, 32 strongest shown");
+  // The settled graph holds the ranked organizations, what they were counted against and
+  // collaborators, and says how much it leaves out.
   await expect(nodes(page)).toHaveCount(32);
-  await expect(status(page)).toContainText("32 nodes · 10 ranked results");
-  await expect(page.getByTestId("ask-subgraph")).toContainText("Of 43 that grew their share");
+  await expect(status(page)).toContainText("Walk complete · 32 nodes");
+  await expect(page.getByTestId("ask-subgraph")).toContainText("further entries are not drawn");
   await expectAllNamed(page);
   // The spoken name begins with the visible one.
   const mismatched = await nodes(page).evaluateAll((els) =>
@@ -72,14 +72,14 @@ test("the cached demo grows on the canvas before the answer finishes, with every
 
   // Real predicates stay real; links Ask drew are marked as such and are never RELATED_TO.
   const edges = await page.locator("line.walk-edge").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-edge-kind")}:${el.getAttribute("data-relation")}`));
-  expect(new Set(edges)).toEqual(new Set(["graph:COLLABORATED_WITH", "walk:"]));
-  await expect(page.getByTestId("walk-key")).toContainText("Ask walk (not a graph edge)");
+  expect(new Set(edges)).toEqual(new Set(["graph:COLLABORATED_WITH", "computed:SHARED_PAPERS"]));
+  await expect(page.getByTestId("walk-key")).toContainText("counted by this query (not a graph edge)");
 });
 
 test("keyboard focus opens a cut-off name in full", async ({ page }) => {
   await runDemo(page);
   await finished(page);
-  const node = page.locator('[data-testid="walk-node"][aria-label^="Tsinghua Shenzhen International"]');
+  const node = page.locator('[data-testid="walk-node"][aria-label^="Beijing National Research Center"]');
   const text = node.locator(".walk-text");
   const cut = () => text.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
   expect(await cut()).toBe(true);
@@ -97,7 +97,7 @@ test("pointing at or focusing a citation highlights what it names on the canvas"
   await expect(cited).toHaveCount(0);
   const second = page.getByTestId("answer-footnote").nth(1);
   await second.hover();
-  await expect(cited.first()).toHaveAttribute("aria-label", /China Telecom/);
+  await expect(cited.first()).toHaveAttribute("aria-label", /Soochow University/);
   await expect(status(page)).toContainText("citation 2");
   await page.mouse.move(1, 450);
   await expect(cited).toHaveCount(0);
@@ -154,7 +154,8 @@ test("Open walk in Explore dashes Ask's links and names every node; Show overvie
   await expect(page).toHaveURL("/explore");
   await expect(page.getByTestId("canvas-scope-banner")).toContainText("Walk:");
   const overlay = page.locator('path[role="button"][data-edge-id^="walk:"]');
-  await expect(overlay).toHaveCount(17, { timeout: 20_000 });
+  // One dashed link for each count the query made.
+  await expect(overlay).toHaveCount(13, { timeout: 20_000 });
   await expect(overlay.first()).toHaveAttribute("stroke-dasharray", "5 5");
   await expect(overlay.first()).toHaveAttribute("aria-label", /Ask walk; not a graph edge/);
   await expect(page.locator('path[aria-label*="RELATED_TO"]')).toHaveCount(0);
@@ -202,6 +203,13 @@ test("after an error the canvas keeps what arrived", async ({ page }) => {
       ["parsed", { linked: [{ query: "Gamma University", id: "organization:test:g", name: "Gamma University", label: "Organization", slot: "organization" }] }],
       ["plan", { plan: [{ tool: "neighbors", args: { start: "organization:test:g", relation: "COLLABORATED_WITH" } }, { tool: "aggregate", args: {} }] }],
       ["step", { step: 1, tool: "neighbors", args: { start: "organization:test:g" }, rows, row_count: 2 }],
+      [
+        "subgraph",
+        {
+          nodes: [{ id: "organization:test:g", label: "Organization", name: "Gamma University", role: "anchor" }, ...rows.map((r) => ({ id: r.id, label: "Organization", name: r.name, role: "result" }))],
+          edges: rows.map((r) => ({ edge_id: `edge:${r.id}`, source: "organization:test:g", target: r.id, relation: "COLLABORATED_WITH", kind: "graph" })),
+        },
+      ],
       ["error", { error: "boom" }],
     ]),
   );
@@ -244,8 +252,8 @@ for (const viewport of [
     await page.route(
       "**/api/ask",
       reply([
-        ...(["parsed", "plan", "step", "subgraph"] as const).map((name) => [name, pathStream[name]] as [string, unknown]),
-        ["final", { answer: "Done.", mode: "multi_hop", plan: pathStream.plan.plan, steps: [pathStream.step], linked: pathStream.parsed.linked, subgraph: pathStream.subgraph, citations: [], faithfulness: { passed: true, errors: [] } }],
+        ...(["plan", "step", "subgraph"] as const).map((name) => [name, pathStream[name]] as [string, unknown]),
+        ["final", { answer: "Done.", mode: "multi_hop", plan: pathStream.plan.plan, steps: [pathStream.step], linked: pathStream.plan.linked, subgraph: pathStream.subgraph, citations: [], faithfulness: { passed: true, errors: [] } }],
       ]),
     );
     await home(page);

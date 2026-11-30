@@ -1,39 +1,4 @@
 {
- "parsed": {
-  "parsed": {
-   "entities": [
-    {
-     "text": "Megvii",
-     "entity_type": "Organization"
-    },
-    {
-     "text": "Zhejiang University",
-     "entity_type": "Organization"
-    }
-   ],
-   "year_min": null,
-   "year_max": null,
-   "after_year": null,
-   "venue": null,
-   "intent": "lookup"
-  },
-  "linked": [
-   {
-    "text": "Megvii",
-    "entity_type": "Organization",
-    "id": "organization:I4401726805",
-    "name": "Megvii (China)",
-    "alternatives": []
-   },
-   {
-    "text": "Zhejiang University",
-    "entity_type": "Organization",
-    "id": "organization:I76130692",
-    "name": "Zhejiang University",
-    "alternatives": []
-   }
-  ]
- },
  "plan": {
   "mode": "multi_hop",
   "plan": [
@@ -113,7 +78,9 @@
   "evidence_ids": [
    "evidence:derived:962869630857853189827c8eecbb07c3761ea084b875bb1e2f3ee8cec1819179",
    "evidence:derived:300b9dc8b903dc5c653ff4dcfc9793a999b44123ead5afe73daf1288cb39bbbc"
-  ]
+  ],
+  "result_kind": "path",
+  "status": "ok"
  },
  "subgraph": {
   "nodes": [
@@ -122,21 +89,27 @@
     "name": "Megvii (China)",
     "year": null,
     "label": "Organization",
-    "hop": 1
+    "hop": 1,
+    "position": 0,
+    "role": "anchor"
    },
    {
     "id": "organization:I20231570",
     "name": "Peking University",
     "year": null,
     "label": "Organization",
-    "hop": 1
+    "hop": 1,
+    "position": 1,
+    "role": "connector"
    },
    {
     "id": "organization:I76130692",
     "name": "Zhejiang University",
     "year": null,
     "label": "Organization",
-    "hop": 1
+    "hop": 1,
+    "position": 2,
+    "role": "anchor"
    }
   ],
   "edges": [

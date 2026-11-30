@@ -14,12 +14,8 @@ from typing import Any
 
 import yaml
 
-from scientific_network.rag.answer import (
-    CURRENT_ANSWER_PROMPT,
-    CURRENT_LOCAL_ANSWER_PROMPT,
-    run_ask,
-    stream_ask,
-)
+from scientific_network.rag.agent import AGENT_PROMPT_VERSION, run_ask, stream_ask
+from scientific_network.rag.answer import ANSWER_PROMPT_VERSION
 from scientific_network.rag.llm import LLMClient, LLMConfig
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import Neo4jToolBackend, RAGToolset
@@ -194,7 +190,7 @@ def _shape_summary(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-DEMO_CACHE_NAME = "demo-cache-v2.json"
+DEMO_CACHE_NAME = "demo-cache-v3.json"
 
 
 def _make_embed_fn(model_name: str):
@@ -212,8 +208,6 @@ def run_dev_eval_and_demos(
     demos_only: bool = False,
     llm_base_url: str | None = None,
     llm_log_path: Path | None = None,
-    answer_prompt_version: str = CURRENT_ANSWER_PROMPT,
-    local_answer_prompt_version: str = CURRENT_LOCAL_ANSWER_PROMPT,
     dev_out: Path | None = None,
     dev_only: bool = False,
 ) -> dict[str, Any]:
@@ -222,8 +216,9 @@ def run_dev_eval_and_demos(
     ``dev_out`` writes the development report to that path instead of ``rag-v1/dev-eval.json``;
     with ``dev_only`` the scripted demos are not run and no demo file is written.
 
-    Demos are recorded to ``demo-cache-v2.json`` (D046). ``demo-cache.json`` holds the answers
-    recorded before organization papers were counted from per-paper affiliations; it is kept.
+    Demos are recorded to ``demo-cache-v3.json`` (D047, the one agent loop). The earlier files are
+    kept: v2 holds the planner pipeline's answers (D046) and ``demo-cache.json`` those recorded
+    before organization papers were counted from per-paper affiliations.
     """
     assert_demos_disjoint_from_test()
     cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -269,8 +264,6 @@ def run_dev_eval_and_demos(
             vector_store=vstore,
             embed_fn=embed_fn,
             reports_path=out_dir / "community-reports.json",
-            answer_prompt_version=answer_prompt_version,
-            local_answer_prompt_version=local_answer_prompt_version,
         ):
             now = time.perf_counter() - t0
             etype = ev.get("event")
@@ -328,8 +321,8 @@ def run_dev_eval_and_demos(
             "kept_dev_count": len(dev_items),
             "by_hop_class": by_hop,
             "overall_faithfulness_rate": round(sum(1 for x in dev_items if x["faithfulness_passed"]) / max(len(dev_items), 1), 4),
-            "answer_prompt_version": answer_prompt_version,
-            "local_answer_prompt_version": local_answer_prompt_version,
+            "answer_prompt_version": ANSWER_PROMPT_VERSION,
+            "agent_prompt_version": AGENT_PROMPT_VERSION,
             "graph_version": (cfg.get("graph") or {}).get("graph_version"),
             "answer_shape": _shape_summary(dev_items),
             "items": dev_items,
@@ -396,8 +389,8 @@ def run_dev_eval_and_demos(
             "model": cfg["llm"]["model"],
             "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
             "graph_version": (cfg.get("graph") or {}).get("graph_version"),
-            "answer_prompt_version": answer_prompt_version,
-            "local_answer_prompt_version": local_answer_prompt_version,
+            "answer_prompt_version": ANSWER_PROMPT_VERSION,
+            "agent_prompt_version": AGENT_PROMPT_VERSION,
             "demos": demos_out,
         }
         (out_dir / DEMO_CACHE_NAME).write_text(json.dumps(demo_payload, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -418,8 +411,6 @@ if __name__ == "__main__":
     parser.add_argument("--demos-only", action="store_true", help=f"Record the scripted demos only, to {DEMO_CACHE_NAME}; leave dev-eval.json unchanged.")
     parser.add_argument("--llm-base-url", default=None, help="Override the configured OpenAI-compatible base URL.")
     parser.add_argument("--llm-log-path", type=Path, default=None, help="Override the configured LLM call log path.")
-    parser.add_argument("--answer-prompt", default=CURRENT_ANSWER_PROMPT, help="Answer prompt version for multi-hop answers.")
-    parser.add_argument("--local-answer-prompt", default=CURRENT_LOCAL_ANSWER_PROMPT, help="Answer prompt version for local search answers.")
     parser.add_argument("--dev-out", type=Path, default=None, help="Write the development report here instead of rag-v1/dev-eval.json.")
     parser.add_argument("--dev-only", action="store_true", help="Run the development questions only; record no demos.")
     args = parser.parse_args()
@@ -433,8 +424,6 @@ if __name__ == "__main__":
                 demos_only=args.demos_only,
                 llm_base_url=args.llm_base_url,
                 llm_log_path=args.llm_log_path,
-                answer_prompt_version=args.answer_prompt,
-                local_answer_prompt_version=args.local_answer_prompt,
                 dev_out=args.dev_out,
                 dev_only=args.dev_only,
             ),

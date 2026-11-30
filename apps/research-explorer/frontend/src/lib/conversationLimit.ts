@@ -4,7 +4,7 @@ export interface TokenLimits {
   token_reserve: number;
 }
 
-export const DEFAULT_LIMITS: TokenLimits = { token_limit: 50_000, token_reserve: 12_000 };
+export const DEFAULT_LIMITS: TokenLimits = { token_limit: 50_000, token_reserve: 20_000 };
 
 /** A question is accepted only while the reserve for one more is left. The server applies the same rule. */
 export const isFull = (used: number, limits: TokenLimits) => used + limits.token_reserve > limits.token_limit;

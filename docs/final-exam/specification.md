@@ -110,7 +110,7 @@ Use cases to support end to end:
                      └──────────────┬──────────────────────┬──────────────────┘
                                     ▼                      ▼
                          FastAPI backend: graph API, trends API, Ask API
-                         (retrieval + multi-hop planner + SLM client)
+                         (retrieval + multi-hop tool loop + SLM client)
                                     │
                                     ▼
                     React frontend: Trends, Topics, Groups, Communities,
@@ -127,7 +127,7 @@ deployment and a test suite. New pages are added as routes; existing modes stay.
 | --- | --- |
 | `src/scientific_network/enrich/` | Source fetchers, entity extraction, linking, relation extraction, layer builder |
 | `src/scientific_network/analysis/` | Small-world, ranking, community and trend modules |
-| `src/scientific_network/rag/` | Community reports, embedding index, retrieval, multi-hop planner and tools, SLM client |
+| `src/scientific_network/rag/` | Community reports, embedding index, retrieval, multi-hop tool loop and tools, SLM client |
 | `src/scientific_network/evaluation/` | Enrichment audit and QA benchmark scoring |
 | `configs/*-enrichment-v1.yaml`, `configs/rag-v1.yaml` | Versioned configs |
 | `apps/research-explorer/` | New backend routes and frontend pages |
@@ -523,33 +523,38 @@ report opens in the inspector.
 
 ### 6.3 Multi-hop reasoning (K3)
 
-The language model plans and the graph answers. The model never invents facts or
-writes free-form Cypher.
+The language model chooses queries and the graph answers. The model never writes
+free-form Cypher. One loop handles every question (revised 2026-11-30, D047; the
+earlier parse, plan and execute stages are in the Git history).
 
-1. **Parse and link:** extract the question's entities, time range and intent, then
-   link them to graph IDs (exact, alias, then embedding match). Ambiguous names
-   (two researchers with the same name) are shown to the user to choose from.
-2. **Plan:** the SLM writes a plan of 1–4 steps using a closed tool set:
+1. **Decide:** from the message and a short structured history, the model replies
+   with tool calls, "answer", a clarifying question or a refusal. It resolves
+   references to the conversation itself.
+2. **Run:** each call is validated, then run as a parameterized, read-only Cypher
+   query or a lookup in precomputed artifacts, with limits and timeouts. A call may
+   use an earlier step's result. Ambiguous names (two researchers with the same
+   name) are shown to the user to choose from.
+3. **Repeat:** the results go back to the model, which may call more tools, within 5
+   replies, 8 calls and 120 s. If nothing answers the question, the app says so and
+   runs no substitute query.
 
    | Tool | Does |
    | --- | --- |
-   | `find(type, text)` | Entity lookup |
-   | `neighbors(id, predicates, filters)` | One hop with year, venue and support filters |
-   | `path(a, b, max_len, predicates)` | Shortest or constrained paths |
-   | `papers(filter)` | Papers matching entity, year or venue conditions |
-   | `aggregate(entity_set, by, metric)` | Counts, shares and growth over years |
-   | `rank(network, scope, measure)` | PageRank or centrality, optionally topic-personalized |
-   | `community(id)` / `community_report(cid)` | Community membership and report |
-   | `trend(subject, period)` | §5.4 metrics |
+   | `find` | Entity lookup by name |
+   | `aggregate` | Counts, shares, citations and growth over a filtered set |
+   | `papers` | Papers matching entity, year or venue conditions |
+   | `neighbors` | One hop from one or many entities, with filters |
+   | `path` | A shortest connection between two entities |
+   | `rank` | PageRank, centrality or specialization in a network |
+   | `trend` | §5.4 metrics for one subject or a kind of subject |
+   | `search_text`, `search_communities` | GraphRAG retrieval over descriptions and community reports |
+   | `community`, `community_report` | Community membership and report |
 
-3. **Execute:** each tool is a parameterized, read-only Cypher query or a lookup in
-   precomputed artifacts, with limits and timeouts. Each step's output becomes the
-   next step's input. If a step returns nothing, stop and say so instead of guessing.
-4. **Answer:** the SLM writes the answer only from the collected results and cites
-   paper IDs. Every number in the answer must appear in a tool result; a check
-   rejects answers with numbers or entities that are not in the trace.
-5. **Show:** the UI shows the plan, each step's result table, and the union
-   subgraph highlighted on the canvas, hop by hop.
+4. **Answer:** one writer prompt answers from the collected results and cites paper
+   IDs. A check rejects numbers, names and citations that are not in them; after one
+   retry the result rows are shown instead.
+5. **Show:** the UI shows each step and its table, and draws charts and the union
+   subgraph from what the results declare, hop by hop.
 
 Worked example: "Which organizations collaborating with Tsinghua University increased
 their share of large-language-model papers after 2022?" runs `find(Organization,

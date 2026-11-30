@@ -12,7 +12,6 @@ export interface TurnView {
   status: "running" | "done" | "error" | "ambiguous";
   stage: string | null;
   fromCache: boolean;
-  parsed: Record<string, any> | null;
   linked: LinkedEntity[];
   plan: Array<{ tool: string; args: Record<string, any>; purpose?: string }> | null;
   planArrived: boolean;
@@ -44,7 +43,6 @@ export function emptyTurn(id: string, question: string, mode: AskMode): TurnView
     status: "running",
     stage: "parsing",
     fromCache: false,
-    parsed: null,
     linked: [],
     plan: null,
     planArrived: false,
@@ -71,7 +69,6 @@ export function turnFromResult(id: string, question: string, mode: AskMode, resu
     status: result.ambiguous?.length && !result.steps?.length ? "ambiguous" : "done",
     stage: null,
     fromCache: !!result.from_cache,
-    parsed: ((result as any).parsed as Record<string, any>) || null,
     linked,
     plan: (result.plan as any) || [],
     planArrived: true,
@@ -105,11 +102,9 @@ export function applyEvent(t: TurnView, ev: QueuedEvent): TurnView {
     case "status":
       return { ...t, stage: String(d.stage || t.stage), fromCache: t.fromCache || d.stage === "cached" };
     case "understood":
-      return { ...t, chat: d.category !== "research_question", readAs: d.read_as || t.readAs };
+      return { ...t, readAs: d.read_as || t.readAs };
     case "usage":
       return { ...t, tokens: Math.max(t.tokens || 0, Number(d.question_tokens) || 0) };
-    case "parsed":
-      return { ...t, parsed: d.parsed || t.parsed, linked: Array.isArray(d.linked) ? d.linked : t.linked };
     case "plan":
       return { ...t, plan: Array.isArray(d.plan) ? d.plan : [], planArrived: true, linked: Array.isArray(d.linked) && d.linked.length ? d.linked : t.linked };
     case "step":
@@ -268,7 +263,6 @@ export function startRun(
         onStatus: (d) => enqueue("status", d),
         onUnderstood: (d) => enqueue("understood", d),
         onUsage: (d) => enqueue("usage", d),
-        onParsed: (d) => enqueue("parsed", d),
         onPlan: (d) => enqueue("plan", d),
         onStep: (d) => enqueue("step", d),
         onSubgraph: (d) => enqueue("subgraph", d),

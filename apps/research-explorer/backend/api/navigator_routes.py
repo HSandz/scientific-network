@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..services.navigator_service import NavigatorService
 from scientific_network.rag import conversation
@@ -37,17 +37,32 @@ class HistoryFilters(BaseModel):
     year_max: int | None = Field(None, ge=1900, le=2100)
 
 
+class HistoryCall(BaseModel):
+    """A query an earlier answer ran, so that a follow-up can change one part of it."""
+
+    tool: str = Field(..., min_length=1, max_length=40, pattern=r"^[a-z_]+$")
+    args: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("args")
+    @classmethod
+    def _bounded(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if len(json.dumps(value, ensure_ascii=False)) > 6000:
+            raise ValueError("call arguments are too long")
+        return value
+
+
 class HistoryTurn(BaseModel):
     """One earlier successful question and what its result was about: never answers or rows."""
 
     question: str = Field(..., min_length=1, max_length=conversation.HISTORY_QUESTION_CHARS)
-    results: list[Annotated[str, Field(max_length=conversation.HISTORY_RESULT_CHARS)]] = Field(
+    results: list[Annotated[str, Field(max_length=conversation.HISTORY_NAME_CHARS)]] = Field(
         default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS
     )
     entities: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS)
     subjects: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_SUBJECTS)
     metric: str | None = Field(None, max_length=60)
     filters: HistoryFilters = Field(default_factory=HistoryFilters)
+    calls: list[HistoryCall] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_CALLS)
 
 
 class AskRequest(BaseModel):

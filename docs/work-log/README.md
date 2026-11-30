@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-11-30-001 — One general agent loop for Ask](2026-11-30-001-ask-agent-loop.md): complete locally; one bounded tool-use loop, one checked writer and one result contract replace the per-question pipelines (D047); quick, browser and live tiers passed, v4 not run; small-model planning limits remain and cost per question rose; not pushed or deployed.
+
 - [WORK-2026-11-29-005 — Ask correctness, evidence graph and stabilization](2026-11-29-005-ask-stabilization.md): complete locally; per-paper attribution, whole-population counts, answers written from rows, evidence graphs, follow-ups and acceptance tests (D046); quick, browser, live and v4 tiers passed; production model untested with the new prompts; not pushed or deployed.
 
 - [WORK-2026-11-29-004 — Faster tiered tests, no rate-limit pauses](2026-11-29-004-tiered-tests.md): complete; four test tiers, four browser workers, test-only request limit; browser 94/94 and v4 50/50 twice each; not pushed.

@@ -21,7 +21,8 @@ if str(SRC_DIR) not in sys.path:
 
 from scientific_network.rag import conversation  # noqa: E402
 from scientific_network.rag.affiliations import AffiliationIndex  # noqa: E402
-from scientific_network.rag.answer import label_answer_evidence, stream_ask  # noqa: E402
+from scientific_network.rag.agent import stream_ask  # noqa: E402
+from scientific_network.rag.answer import label_answer_evidence  # noqa: E402
 from scientific_network.rag.dev_eval import SCRIPTED_DEMO_QUESTIONS  # noqa: E402
 from scientific_network.rag.llm import LLMClient, LLMConfig  # noqa: E402
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore  # noqa: E402
@@ -133,6 +134,23 @@ def _as_int(val: Any, default: int = 0) -> int:
         return int(float(val))
     except (TypeError, ValueError):
         return default
+
+
+def _graph_so_far(graph: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The part of a recorded answer's graph that the steps replayed so far had returned.
+
+    A recording keeps only the final graph, so a replay grows by showing the recorded nodes
+    those steps name. Nothing is added to the recording.
+    """
+    named = {
+        row[key]
+        for step in steps if step.get("tool") != "find"
+        for row in step.get("rows") or [] for key in ("id", "source", "target") if row.get(key)
+    }
+    nodes = [n for n in graph.get("nodes") or [] if n.get("id") in named or n.get("role") == "anchor"]
+    kept = {n["id"] for n in nodes}
+    edges = [e for e in graph.get("edges") or [] if e.get("source") in kept and e.get("target") in kept]
+    return {"nodes": nodes, "edges": edges}
 
 
 class NavigatorService:
@@ -355,9 +373,11 @@ class NavigatorService:
 
     def _load_demo_cache(self) -> dict[str, Any]:
         if self._demo_cache_data is None:
-            # The newest recording; the first one stays for the record (D046).
-            self._demo_cache_data = (
-                _read_json(self.rag_dir / "demo-cache-v2.json") or _read_json(self.rag_dir / "demo-cache.json") or {}
+            # The newest recording; earlier ones stay for the record (D046, D047).
+            self._demo_cache_data = next(
+                (data for name in ("demo-cache-v3.json", "demo-cache-v2.json", "demo-cache.json")
+                 if (data := _read_json(self.rag_dir / name))),
+                {},
             )
         return self._demo_cache_data
 
@@ -1899,31 +1919,6 @@ class NavigatorService:
     def _full_message() -> str:
         return f"conversation_full: this conversation has too little of its {conversation.TOKEN_LIMIT:,}-token limit left."
 
-    @staticmethod
-    def _chat_response(question: str, category: str, reply: str, tokens: int) -> dict[str, Any]:
-        """A reply to a message that is not a research question: no search, evidence or check."""
-        return {
-            "status": "ok",
-            "question": question,
-            "mode": "chat",
-            "category": category,
-            "answer": reply,
-            "plan": [],
-            "steps": [],
-            "linked": [],
-            "subgraph": {"nodes": [], "edges": []},
-            "subgraph_nodes": [],
-            "subgraph_edges": [],
-            "paper_ids": [],
-            "citations": [],
-            "result_papers": [],
-            "ambiguous": [],
-            "faithfulness": {"passed": True, "errors": []},
-            "from_cache": False,
-            "usage": NavigatorService._usage_payload(tokens),
-            "ai_generated_label": "AI-generated reply, not based on graph data",
-        }
-
     def ask(
         self,
         *,
@@ -1971,9 +1966,13 @@ class NavigatorService:
                 yield {"event": "status", "data": {"stage": "cached", "mode": cached.get("mode", mode)}}
                 yield {"event": "parsed", "data": {"parsed": cached.get("parsed", {}), "linked": cached.get("linked", [])}}
                 yield {"event": "plan", "data": {"plan": cached.get("plan", []), "linked": cached.get("linked", [])}}
-                for st in cached.get("steps", []):
+                graph = cached.get("subgraph") or {"nodes": [], "edges": []}
+                steps = cached.get("steps", [])
+                for position, st in enumerate(steps, 1):
                     yield {"event": "step", "data": st}
-                yield {"event": "subgraph", "data": cached.get("subgraph", {"nodes": [], "edges": []})}
+                    if position < len(steps) and st.get("tool") != "find":
+                        yield {"event": "subgraph", "data": _graph_so_far(graph, steps[:position])}
+                yield {"event": "subgraph", "data": graph}
                 ans = cached.get("answer", "")
                 if ans:
                     yield {"event": "token", "data": {"text": ans}}
@@ -1987,7 +1986,6 @@ class NavigatorService:
 
         meter: conversation.MeteredLLM | None = None
         reported = 0
-        asked = question
         read_as: str | None = None
 
         def spent() -> int:
@@ -2002,7 +2000,7 @@ class NavigatorService:
 
         def finish(result: dict[str, Any]) -> dict[str, Any]:
             result["usage"] = self._usage_payload(spent())
-            if read_as:
+            if read_as and not result.get("read_as"):
                 result["read_as"] = read_as
             context = conversation.result_context(result)
             if context:
@@ -2011,32 +2009,13 @@ class NavigatorService:
 
         try:
             meter = conversation.MeteredLLM(self._get_llm())
-            # A chosen candidate repeats a question that was already understood.
-            if not resolved_overrides:
-                yield {"event": "status", "data": {"stage": "understanding", "mode": mode}}
-                category = conversation.classify_message(question, meter)
-                if category != conversation.RESEARCH:
-                    yield {"event": "understood", "data": {"category": category}}
-                    yield from usage_events()
-                    reply = conversation.chat_reply(question, meter)
-                    yield from usage_events()
-                    yield {"event": "token", "data": {"text": reply}}
-                    yield {"event": "final", "data": self._chat_response(question, category, reply, spent())}
-                    return
-                asked = conversation.rewrite_follow_up(question, history or [], meter)
-                read_as = asked if asked != question else None
-                yield {"event": "understood", "data": {"category": category, "read_as": read_as}}
-                yield from usage_events()
-
-            toolset = self._get_toolset()
-            earlier = conversation.known_entities(history or [], toolset)
             for ev in stream_ask(
-                asked,
-                toolset=toolset,
-                known_entities=earlier,
+                question,
+                toolset=self._get_toolset(),
                 llm=meter,
                 mode=mode,
                 resolved_overrides=resolved_overrides,
+                history=history or [],
                 vector_store=self._get_vector_store(),
                 embed_fn=self._get_embed_fn(),
                 reports_path=self.rag_dir / "community-reports.json",
@@ -2046,13 +2025,16 @@ class NavigatorService:
                 data = ev.get("data")
                 if etype == "stage":
                     yield {"event": "status", "data": data}
+                elif etype == "understood":
+                    read_as = data["question"]
+                    yield {"event": "understood", "data": {"read_as": read_as}}
                 elif etype == "disambiguate":
                     yield {"event": "ambiguous", "data": finish(self._normalize_ask_result(data))}
                 elif etype == "done":
                     norm = self._normalize_ask_result(data)
                     norm["from_cache"] = False
                     yield {"event": "final", "data": finish(norm)}
-                elif etype in ("parsed", "plan", "step", "subgraph", "token", "citations"):
+                elif etype in ("plan", "step", "subgraph", "token", "citations"):
                     yield {"event": etype, "data": data}
         except Exception as exc:
             if exc.__class__.__name__ != "LLMError" and "environment variable" not in str(exc) and "request failed" not in str(exc):
@@ -2060,7 +2042,7 @@ class NavigatorService:
             # The detail may hold endpoints or provider messages, so it stays in the server log.
             logger.warning("Language model unavailable: %s", exc)
             yield from usage_events()
-            fb = finish(self._llm_fallback_response(asked))
+            fb = finish(self._llm_fallback_response(question))
             yield {"event": "status", "data": {"stage": "fallback", "mode": fb.get("mode", mode)}}
             if fb.get("from_cache"):
                 yield {"event": "parsed", "data": {"parsed": fb.get("parsed", {}), "linked": fb.get("linked", [])}}

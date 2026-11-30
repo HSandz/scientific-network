@@ -1,8 +1,9 @@
-"""Product acceptance suite for Ask (D046): what a person asks, checked against an independent count.
+"""Product acceptance suite for Ask (D047): what a person asks, checked against an independent count.
 
 This is separate from the frozen research QA benchmark and scores nothing there. The corpus is
 invented. Reference values are computed here from the raw affiliation observations, never from the
-code under test. The model is scripted, so a failure is a failure of the pipeline around it.
+code under test. The model is scripted, so a failure is a failure of the loop, tools or checks
+around it; what a real model decides is measured separately with live questions.
 """
 
 import json
@@ -13,9 +14,10 @@ import pytest
 
 from scientific_network.rag import conversation
 from scientific_network.rag.affiliations import AffiliationIndex
-from scientific_network.rag.answer import check_internal_ids, check_row_correspondence, run_ask, stream_ask
-from scientific_network.rag.llm import LLMError, LLMResult
-from scientific_network.rag.planner import read_constraints
+from scientific_network.rag import agent
+from scientific_network.rag.agent import MAX_CALLS, MAX_ROUNDS, run_ask, stream_ask
+from scientific_network.rag.answer import check_internal_ids, check_row_correspondence, verify_answer, writer_trace
+from scientific_network.rag.llm import InvalidJSONError, LLMError, LLMResult
 from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset, UnsupportedRequest
 
 ORG = {k: f"organization:I{i}" for i, k in enumerate(("alpha", "beta", "gamma", "delta"), 1)}
@@ -96,7 +98,8 @@ def graph() -> dict:
 
 
 class Scripted:
-    """Answers each model call with the next reply. A call past the script is the model being down."""
+    """Answers each model call with the next reply. A call past the script is the model being down,
+    which for the answer writer means the rows are laid out without a model."""
 
     class config:  # noqa: N801
         model = "scripted"
@@ -105,7 +108,7 @@ class Scripted:
         self.replies, self.calls = list(replies), []
 
     def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
-        self.calls.append({"prompt_version": prompt_version, "user": user})
+        self.calls.append({"prompt_version": prompt_version, "user": user, "schema": schema})
         if not self.replies:
             raise LLMError("request failed: scripted model has no more replies")
         value = self.replies.pop(0)
@@ -114,13 +117,21 @@ class Scripted:
         parsed = value if isinstance(value, dict) else None
         return LLMResult(json.dumps(value) if parsed else str(value), parsed, 10, 10, "stop", False, 1, "in", "out")
 
+    def decisions(self) -> list[str]:
+        return [c["user"] for c in self.calls if c["prompt_version"] == "ask-agent-v1"]
 
-def parse(*entities: tuple[str, str]) -> dict:
-    return {"entities": [{"text": t, "entity_type": k} for t, k in entities], "intent": "lookup"}
+
+def decide(*calls: tuple[str, dict], then: str = "answer", action: str = "call_tools", message: str = "",
+           language: str = "en", question: str = "") -> dict:
+    return {"language": language, "question": question, "action": action,
+            "calls": [{"tool": t, "args": a} for t, a in calls], "then": then, "message": message}
 
 
-def plan(*steps: tuple[str, dict]) -> dict:
-    return {"steps": [{"tool": t, "args": a} for t, a in steps]}
+def find(text: str, kind: str | None = None) -> tuple[str, dict]:
+    return ("find", {"text": text, **({"entity_type": kind} if kind else {})})
+
+
+RANK_ORGS = ("aggregate", {"by": "organization", "metric": "paper_count", "limit": 1})
 
 
 @pytest.fixture()
@@ -128,10 +139,10 @@ def toolset(tmp_path: Path) -> RAGToolset:
     return RAGToolset(InMemoryGraphBackend(graph()), analysis_dir=tmp_path, rag_dir=tmp_path)
 
 
-def ask(toolset, question, parsed, planned, **kw):
-    llm = Scripted(parsed, *planned if isinstance(planned, list) else [planned])
+def ask(toolset, question, *replies, **kw):
+    llm = Scripted(*replies)
     result = run_ask(question, toolset=toolset, llm=llm, **kw)
-    result["_calls"] = llm.calls
+    result["_llm"] = llm
     check_integrity(result, toolset)
     return result
 
@@ -146,6 +157,11 @@ def check_integrity(result: dict, toolset: RAGToolset) -> None:
         assert e["source"] in nodes and e["target"] in nodes
         if e.get("kind") == "computed":
             assert e["relation"] in ("SHARED_PAPERS", "COOCCURS_IN_PAPERS")
+        elif e.get("kind") == "paper_affiliation":
+            # Every paper behind the link has an author who listed that organization on it.
+            assert e["relation"] == "AFFILIATED_WITH" and e["paper_ids"]
+            for paper in e["paper_ids"]:
+                assert paper in backend.attribution().papers_of(e["target"])
         else:
             # A relationship drawn as stored must be stored, in that direction.
             assert (e["relation"], e["source"], e["target"]) in stored or e["relation"] == "COOCCURS_IN_PAPERS"
@@ -159,219 +175,315 @@ def check_integrity(result: dict, toolset: RAGToolset) -> None:
 
 
 def rows_of(result: dict, step: int = -1) -> list[tuple[str, int]]:
-    return [(r["label"], r["paper_count"]) for r in result["steps"][step]["rows"]]
+    return [(r["name"], r["paper_count"]) for r in result["steps"][step]["rows"]]
 
 
-RANK_ORGS = ("aggregate", {"entity_ids": [], "by": "organization", "metric": "paper_count", "limit": 1})
-
+# --- Counting and evidence ----------------------------------------------------------------
 
 def test_leader_is_counted_over_every_organization_with_paper_level_attribution(toolset):
-    result = ask(toolset, "Which organization has the most publications?", parse(), plan(RANK_ORGS))
+    result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS))
     expected = reference_ranking()
     step = result["steps"][-1]
     assert rows_of(result) == expected[:1]
     assert step["total_count"] == len(expected), "the ranking must cover every organization, not the ones shown"
-    assert [(r["label"], r["paper_count"]) for r in step["context_rows"]] == expected[1:5]
-    assert f"**{expected[0][0]}** has the most papers: {expected[0][1]}" in result["answer"]
+    assert [(r["name"], r["paper_count"]) for r in step["context_rows"]] == expected[1:5]
     # The researcher-level join would also give Alpha the paper its author wrote at Gamma.
     assert pid(8) not in reference_papers("alpha")
     assert expected[0] == ("Alpha University", 6)
-    assert result["answer_source"] == "results"
-    assert len(result["_calls"]) == 2, "a counted answer needs no model to write it"
+    assert result["answer_source"] == "fallback", "the writer was down, so the rows are laid out"
+    assert "Alpha University" in result["answer"] and "6" in result["answer"]
     roles = {n["id"]: n.get("role") for n in result["subgraph_nodes"]}
     assert roles[ORG["alpha"]] == "result"
     assert "comparison" in roles.values() and result["subgraph_edges"]
 
 
-@pytest.mark.parametrize("question", [
-    "which org publishes the most?", "Show me the organization with the highest number of papers",
-    "most productive institution?",
-])
-def test_varied_phrasings_keep_the_plan_the_model_made(toolset, question):
-    assert rows_of(ask(toolset, question, parse(), plan(RANK_ORGS))) == reference_ranking()[:1]
-
-
-def test_researcher_ranking_counts_distinct_papers(toolset):
-    result = ask(toolset, "Top 3 researchers by publication count", parse(),
-                 plan(("aggregate", {"entity_ids": [], "by": "researcher", "limit": 10})))
-    counts = {}
-    for n, (*_, authorships) in PAPERS.items():
-        for r, _ in authorships:
-            counts.setdefault(r, set()).add(n)
-    assert [v for _, v in rows_of(result)] == sorted((len(v) for v in counts.values()), reverse=True)[:3]
-    assert len(rows_of(result)) == 3, "the size the question asks for is applied"
-
-
-def test_filters_in_the_question_are_never_dropped(toolset):
-    # The model forgot the year; the plan is repaired or rejected, never run unrestricted.
-    forgetful = plan(("aggregate", {"entity_ids": [], "by": "organization", "filters": {"method_id": GNN}}))
+def test_filters_reach_the_query_as_written(toolset):
     result = ask(toolset, "Which organizations published the most graph neural networks papers in 2024?",
-                 parse(("graph neural networks", "Method")), [forgetful, forgetful])
+                 decide(find("graph neural networks", "Method"),
+                        ("aggregate", {"by": "organization", "limit": 10,
+                                       "filters": {"method_id": "$step1.ids[0]", "year_min": 2024, "year_max": 2024}})))
     assert rows_of(result) == reference_ranking(method=GNN, years=range(2024, 2025))
-    assert result["steps"][-1]["args"]["filters"]["year_min"] == 2024
+    assert result["outcome"] == "answered" and len(result["_llm"].decisions()) == 1
 
 
 def test_counting_papers_reports_all_matches_not_the_listed_ones(toolset):
-    result = ask(toolset, "How many AAAI 2023 papers are there?", parse(),
-                 plan(("papers", {"filters": {"venue": "AAAI", "year_min": 2023, "year_max": 2023}, "limit": 1})))
+    result = ask(toolset, "How many AAAI 2023 papers are there?",
+                 decide(("papers", {"filters": {"venue": "AAAI", "year_min": 2023, "year_max": 2023}, "limit": 1})))
     expected = sum(1 for v, y, *_ in PAPERS.values() if (v, y) == ("aaai", 2023))
     assert result["steps"][-1]["total_count"] == expected == 2
-    assert f"**{expected}**" in result["answer"]
+    assert len(result["steps"][-1]["rows"]) == 1
 
 
-@pytest.mark.parametrize("bad_plan", [
-    plan(("find", {"entity_type": "Organization", "text": "top organization"}), ("papers", {"filters": {"organization_id": "$step1.first_id"}})),
-    plan(("papers", {"filters": {"organization_id": "top organization"}})),
-    plan(RANK_ORGS),
-])
-def test_papers_of_the_top_organization_survives_three_kinds_of_bad_plan(toolset, bad_plan):
-    result = ask(toolset, "Which papers did the top organization publish?", parse(), [bad_plan, bad_plan])
-    assert result["steps"][-1]["tool"] == "papers"
-    assert {r["id"] for r in result["steps"][-1]["rows"]} == reference_papers("alpha")
-
-
-def test_comparison_and_a_single_named_count_claim_nothing_about_first_place(toolset):
-    names = parse(("Beta Institute", "Organization"), ("Gamma Laboratory", "Organization"))
-    result = ask(toolset, "Compare Beta Institute and Gamma Laboratory by number of papers", names,
-                 plan(("aggregate", {"entity_ids": [ORG["beta"], ORG["gamma"]], "by": "organization"})))
+def test_comparison_reports_exactly_the_named_groups(toolset):
+    result = ask(toolset, "Compare Beta Institute and Gamma Laboratory by number of papers",
+                 decide(find("Beta Institute", "Organization"), find("Gamma Laboratory", "Organization"),
+                        ("aggregate", {"by": "organization", "entity_ids": ["$step1.ids", "$step2.ids"]})))
     assert dict(rows_of(result)) == {ORG_NAMES[k]: len(reference_papers(k)) for k in ("beta", "gamma")}
-    one = ask(toolset, "How many papers does Beta Institute have?", parse(("Beta Institute", "Organization")),
-              plan(("aggregate", {"entity_ids": [ORG["beta"]], "by": "organization", "limit": 1})))
-    assert "Beta Institute" in one["answer"] and "most" not in one["answer"]
-
-
-def test_multi_hop_ranks_the_collaborators_the_first_step_found(toolset):
-    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
-                 parse(("Alpha University", "Organization"), ("graph neural networks", "Method")),
-                 plan(("neighbors", {"node_id": ORG["alpha"], "predicates": ["COLLABORATED_WITH"], "filters": {"target_labels": ["Organization"]}}),
-                      ("aggregate", {"entity_ids": "$step1.ids", "by": "organization", "filters": {"method_id": GNN}})))
-    partners = {"beta", "gamma"}  # organizations sharing a two-author paper with Alpha
-    assert {r["neighbor_id"] for r in result["steps"][0]["rows"]} == {ORG[p] for p in partners}
-    assert dict(rows_of(result)) == {ORG_NAMES[p]: len(reference_papers(p, method=GNN)) for p in partners if reference_papers(p, method=GNN)}
-    assert result["steps"][1]["depends_on"] == [1]
-
-
-def test_path_keeps_every_link_in_order(toolset):
-    result = ask(toolset, "How are Beta Institute and Gamma Laboratory connected?",
-                 parse(("Beta Institute", "Organization"), ("Gamma Laboratory", "Organization")),
-                 plan(("path", {"source_id": ORG["beta"], "target_id": ORG["gamma"], "predicates": ["COLLABORATED_WITH"]})))
-    hops = result["steps"][-1]["rows"]
-    assert len(hops) == 2, "Beta and Gamma are linked only through Alpha"
-    assert {ORG["alpha"], ORG["beta"], ORG["gamma"]} == {n["id"] for n in result["subgraph_nodes"]}
-    assert len(result["subgraph_edges"]) == 2
-    # Names are written from the rows, so a model cannot exchange them between the two ends.
-    assert result["answer_source"] == "results" and len(result["_calls"]) == 2
-    assert all(ORG_NAMES[k] in result["answer"] for k in ("alpha", "beta", "gamma"))
-
-
-def test_independent_step_runs_when_another_fails_and_the_answer_is_partial(toolset):
-    result = ask(toolset, "Compare reinforcement learning organizations and the Nowhere Society", parse(("reinforcement learning", "Method")),
-                 plan(("find", {"entity_type": "Organization", "text": "Nowhere Society"}),
-                      ("papers", {"filters": {"organization_id": "$step1.ids"}}),
-                      ("aggregate", {"entity_ids": [], "by": "organization", "filters": {"method_id": RL}})))
-    assert [s["status"] for s in result["steps"]] == ["empty", "skipped", "ok"]
-    assert result["outcome"] == "partial"
-    assert dict(rows_of(result)) == dict(reference_ranking(method=RL))
 
 
 def test_year_outside_the_corpus_is_empty_with_coverage_and_never_unrestricted(toolset):
-    result = ask(toolset, "Which organizations published the most papers in 2030?", parse(),
-                 plan(("aggregate", {"entity_ids": [], "by": "organization", "filters": {"year_min": 2030, "year_max": 2030}})))
+    result = ask(toolset, "Which organizations published the most papers in 2030?",
+                 decide(("aggregate", {"by": "organization", "filters": {"year_min": 2030, "year_max": 2030}})),
+                 decide(action="answer"))
     assert result["steps"][-1]["rows"] == [] and result["outcome"] == "empty"
     assert "2021" in result["answer"] and not result["subgraph_nodes"]
 
 
+# --- The loop: several hops, references, failures and bounds ------------------------------
+
+def test_multi_hop_ranks_the_collaborators_the_first_step_found(toolset):
+    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
+                 decide(find("Alpha University", "Organization"), find("graph neural networks", "Method"),
+                        ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"], "target_labels": ["Organization"]}),
+                        ("aggregate", {"entity_ids": "$step3.ids", "by": "organization", "filters": {"method_id": "$step2.ids[0]"}})))
+    partners = {"beta", "gamma"}  # organizations sharing a two-author paper with Alpha
+    assert {r["id"] for r in result["steps"][2]["rows"]} == {ORG[p] for p in partners}
+    assert dict(rows_of(result)) == {ORG_NAMES[p]: len(reference_papers(p, method=GNN)) for p in partners if reference_papers(p, method=GNN)}
+    assert 3 in result["steps"][3]["depends_on"]
+
+
+def test_entities_that_only_led_to_the_answer_are_not_drawn_as_it(toolset):
+    result = ask(toolset, "What did the most productive organization write?",
+                 decide(("aggregate", {"by": "organization", "limit": 2}), then="continue"),
+                 decide(("papers", {"filters": {"organization_id": "$step1.ids[0]"}})))
+    drawn = {n["id"]: n for n in result["subgraph_nodes"]}
+    assert {i for i, n in drawn.items() if n["role"] == "result"} <= reference_papers("alpha")
+    # Beta was ranked on the way; it keeps no rank or value.
+    assert ORG["beta"] not in drawn or "value" not in drawn[ORG["beta"]]
+
+
+@pytest.mark.parametrize("copied,used_all", [(3, True), (2, False)])
+def test_copying_the_rows_shown_of_a_longer_result_means_the_whole_result(toolset, monkeypatch, copied, used_all):
+    monkeypatch.setattr(agent, "_OBSERVED_ROWS", 3)
+    monkeypatch.setattr(agent, "_OBSERVED_ROWS_EARLIER", 3)
+    ranked = [r["id"] for r in toolset.aggregate(by="researcher", limit=10).rows]
+    assert len(ranked) > 3
+    result = ask(toolset, "How many papers do those researchers have in 2024?",
+                 decide(("aggregate", {"by": "researcher", "limit": 10}), then="continue"),
+                 decide(("aggregate", {"by": "researcher", "entity_ids": ranked[:copied],
+                                       "filters": {"year_min": 2024, "year_max": 2024}})))
+    step = result["steps"][-1]
+    assert set(step["args"]["entity_ids"]) == set(ranked if used_all else ranked[:copied])
+    assert step["note"].startswith("Covers all ") is used_all
+
+
+def test_copied_rows_are_still_recognised_beside_the_entity_the_search_started_from(toolset, monkeypatch):
+    monkeypatch.setattr(agent, "_OBSERVED_ROWS", 3)
+    monkeypatch.setattr(agent, "_OBSERVED_ROWS_EARLIER", 3)
+    ranked = [r["id"] for r in toolset.aggregate(by="researcher", filters={"method_id": [GNN, RL]}, limit=10).rows]
+    assert len(ranked) > 3
+    result = ask(toolset, "How many papers do the graph neural networks researchers have?",
+                 decide(find("graph neural networks", "Method"), find("reinforcement learning"),
+                        ("aggregate", {"by": "researcher", "filters": {"method_id": ["$step1.ids[0]", "$step2.ids[0]"]}}),
+                        then="continue"),
+                 decide(("aggregate", {"by": "researcher", "entity_ids": [*ranked[:3], GNN]})))
+    assert set(ranked) <= set(result["steps"][-1]["args"]["entity_ids"])
+
+
+@pytest.mark.parametrize("question,applied", [("Which organizations published most?", False),
+                                               ("Which organizations published most at aaai?", True)])
+def test_a_venue_nobody_named_does_not_narrow_the_collection(toolset, question, applied):
+    result = ask(toolset, question, decide(("aggregate", {"by": "organization", "filters": {"venue": ["AAAI"]}})))
+    assert rows_of(result) == reference_ranking(**({"venue": "aaai"} if applied else {}))
+    assert ("was not applied" in result["steps"][-1]["note"]) is not applied
+
+
+def test_the_next_call_can_be_chosen_from_the_previous_result(toolset):
+    llm_result = ask(
+        toolset, "What did the most productive organization write?",
+        decide(RANK_ORGS, then="continue"),
+        decide(("papers", {"filters": {"organization_id": [ORG["alpha"]]}})),
+    )
+    assert {r["id"] for r in llm_result["steps"][-1]["rows"]} == reference_papers("alpha")
+    assert "Alpha University" in llm_result["_llm"].decisions()[1], "the second decision reads the first result"
+    assert llm_result["steps"][-1]["depends_on"] == [1]
+
+
+def test_path_keeps_every_link_in_order(toolset):
+    result = ask(toolset, "How are Beta Institute and Gamma Laboratory connected?",
+                 decide(find("Beta Institute", "Organization"), find("Gamma Laboratory", "Organization"),
+                        ("path", {"source_id": "$step1.ids[0]", "target_id": "$step2.ids[0]"})))
+    hops = result["steps"][-1]["rows"]
+    order = [n["id"] for n in sorted(result["subgraph_nodes"], key=lambda n: n["position"])]
+    assert order[0] == ORG["beta"] and order[-1] == ORG["gamma"]
+    # Each link joins the two entities next to each other, in whichever direction it is stored.
+    assert [{h["source"], h["target"]} for h in hops] == [{a, b} for a, b in zip(order, order[1:])]
+    assert len(result["subgraph_edges"]) == len(hops)
+
+
+def test_independent_step_runs_when_another_finds_nothing_and_the_answer_is_partial(toolset):
+    result = ask(
+        toolset, "Compare reinforcement learning organizations and the Nowhere Society",
+        decide(find("Nowhere Society", "Organization"), find("reinforcement learning", "Method"),
+               ("papers", {"filters": {"organization_id": "$step1.ids"}}),
+               ("aggregate", {"by": "organization", "filters": {"method_id": "$step2.ids[0]"}}), then="continue"),
+        decide(action="answer"))
+    assert [s["status"] for s in result["steps"]] == ["empty", "ok", "skipped", "ok"]
+    assert result["outcome"] == "partial"
+    assert dict(rows_of(result)) == dict(reference_ranking(method=RL))
+
+
 def test_a_name_the_graph_does_not_hold_is_reported_not_replaced(toolset):
-    unrestricted = plan(("aggregate", {"entity_ids": [], "by": "organization"}))
     result = ask(toolset, "Which organizations published the most papers on quantum farming?",
-                 parse(("quantum farming", "Topic")), [unrestricted, unrestricted])
-    assert result["outcome"] == "not_found" and result["steps"] == []
-    assert "quantum farming" in result["answer"]
+                 decide(find("quantum farming", "Topic"),
+                        ("aggregate", {"by": "organization", "filters": {"topic_id": "$step1.ids"}})),
+                 decide(action="answer"))
+    assert result["outcome"] == "not_found"
+    assert [s["status"] for s in result["steps"]] == ["empty", "skipped"]
 
 
-def test_a_question_no_plan_answers_runs_nothing_in_its_place(toolset):
-    nonsense = plan(("rank", {"network": "N2", "measure": "happiness"}))
-    result = ask(toolset, "Which organization is the happiest?", parse(), [nonsense, nonsense])
+def test_a_lookup_under_the_wrong_kind_still_finds_the_name_and_says_so(toolset):
+    result = ask(toolset, "Which organizations publish on graph neural networks?",
+                 decide(find("graph neural networks", "Dataset"),
+                        ("aggregate", {"by": "organization", "filters": {"method_id": "$step1.ids[0]"}})))
+    assert result["steps"][0]["rows"][0]["id"] == GNN
+    assert "No Dataset is named" in result["steps"][0]["note"]
+    assert dict(rows_of(result)) == dict(reference_ranking(method=GNN))
+
+
+@pytest.mark.parametrize("filters", [
+    {"method_id": ["Q1"]},                       # an ID written without its kind
+    {"topic_id": [GNN]},                         # an ID filed under another kind's key
+    {"method_id": GNN, "venue": ["AAAI", "IJCAI"]},  # both venues are no restriction
+])
+def test_ids_and_filters_are_normalised_by_what_they_are(toolset, filters):
+    result = ask(toolset, "graph neural network organizations",
+                 decide(find("graph neural networks", "Method"),
+                        ("aggregate", {"by": "organization", "limit": 10, "filters": filters})))
+    assert dict(rows_of(result)) == dict(reference_ranking(method=GNN))
+
+
+@pytest.mark.parametrize("bad_call, complaint", [
+    (("papers", {"filters": {"organization_id": "Alpha University"}}), "is a name"),
+    (("papers", {"filters": {"organization_id": "organization:I999"}}), "was not returned"),
+    (("papers", {"sort": "mood"}), "mood"),
+    (("papers", {"colour": "red"}), "colour"),
+])
+def test_a_call_that_cannot_run_is_explained_to_the_model_and_never_run(toolset, bad_call, complaint):
+    result = ask(toolset, "papers", decide(bad_call), decide(("papers", {"filters": {"venue": "IJCAI"}})))
+    assert len(result["steps"]) == 1, "the rejected call left no step"
+    assert complaint in result["_llm"].decisions()[1]
+
+
+def test_lookups_alone_do_not_end_the_loop(toolset):
+    result = ask(toolset, "How many papers does Beta Institute have?",
+                 decide(find("Beta Institute", "Organization")),  # says "answer", but only looked a name up
+                 decide(("papers", {"filters": {"organization_id": [ORG["beta"]]}})))
+    assert result["steps"][-1]["total_count"] == len(reference_papers("beta"))
+
+
+def test_the_model_cannot_answer_before_anything_was_retrieved(toolset):
+    result = ask(toolset, "Which organization publishes most?", decide(RANK_ORGS))
+    actions = result["_llm"].calls[0]["schema"]["properties"]["action"]["enum"]
+    assert "answer" not in actions and "call_tools" in actions
+
+
+def test_the_same_call_is_not_run_twice_and_the_loop_is_bounded(toolset):
+    again = decide(RANK_ORGS, then="continue")
+    result = ask(toolset, "Which organization publishes most?", *[again] * 20)
+    assert len(result["steps"]) == 1
+    assert len(result["_llm"].decisions()) <= MAX_ROUNDS
+
+
+def test_the_number_of_calls_is_bounded(toolset):
+    rounds = [decide(*[("papers", {"filters": {"year_min": 2021}, "limit": 4 * r + i + 1}) for i in range(4)], then="continue")
+              for r in range(4)]
+    result = ask(toolset, "papers", *rounds)
+    assert len(result["steps"]) == MAX_CALLS
+
+
+def test_no_new_round_starts_after_the_time_budget(toolset):
+    ticks = iter([0.0, 500.0, 1000.0])
+    result = ask(toolset, "papers", decide(("papers", {}), then="continue"), decide(("papers", {"limit": 1})),
+                 clock=lambda: next(ticks))
+    assert len(result["steps"]) == 1 and result["outcome"] == "partial"
+
+
+def test_an_unrunnable_question_runs_nothing_in_its_place(toolset):
+    nonsense = decide(("rank", {"network": "N2", "measure": "happiness"}))
+    result = ask(toolset, "Which organization is the happiest?", *[nonsense] * MAX_ROUNDS)
+    assert result["outcome"] == "unsupported"
+    assert [(s["tool"], s["status"], s["rows"]) for s in result["steps"]] == [("rank", "unsupported", [])]
+
+
+def test_unreadable_model_output_is_reported(toolset):
+    result = ask(toolset, "Which organization publishes most?", InvalidJSONError("bad", 1, 1))
     assert result["outcome"] == "unsupported" and result["steps"] == []
 
 
-def test_same_name_researchers_ask_the_person(toolset):
-    llm = Scripted(parse(("Wen Park", "Researcher")))
-    result = run_ask("Which papers did Wen Park write?", toolset=toolset, llm=llm)
-    assert result["status"] == "needs_disambiguation"
-    assert len(result["disambiguation"][0]["candidates"]) == 2
-    assert len(llm.calls) == 1, "nothing is planned before the person chooses"
-
-
-def test_vietnamese_question_gets_vietnamese_text_and_canonical_names(toolset):
-    result = ask(toolset, "Tổ chức nào có nhiều bài báo nhất?", parse(), plan(RANK_ORGS))
-    assert result["language"] == "vi"
-    assert "**Alpha University** có nhiều bài báo nhất: 6" in result["answer"]
-
-
-def test_model_down_during_planning_is_an_error_not_an_answer(toolset):
-    llm = Scripted(parse(), LLMError("request failed"), LLMError("request failed"))
+def test_model_down_before_any_result_is_an_error_not_an_answer(toolset):
     with pytest.raises(LLMError):
-        run_ask("Tell me something about collaboration", toolset=toolset, llm=llm)
+        run_ask("Tell me something about collaboration", toolset=toolset, llm=Scripted())
 
 
-def test_counted_answers_survive_a_model_that_dies_after_planning(toolset):
-    llm = Scripted(parse(), plan(RANK_ORGS))  # any further call raises
-    result = run_ask("Which organization has the most publications?", toolset=toolset, llm=llm)
-    assert result["outcome"] == "answered" and "Alpha University" in result["answer"]
+@pytest.mark.parametrize("action, category", [("decline", "out_of_scope"), ("clarify", "clarify")])
+def test_a_reply_that_is_not_from_results_may_state_no_numbers(toolset, action, category):
+    plain = ask(toolset, "hello", decide(action=action, message="I can look into these papers."))
+    assert plain["mode"] == "chat" and plain["category"] == category and plain["steps"] == []
+    assert plain["answer"] == "I can look into these papers." and len(plain["_llm"].calls) == 1
+    invented = ask(toolset, "hello", decide(action=action, message="Alpha University has 940 papers."))
+    assert "940" not in invented["answer"]
 
 
-def test_events_arrive_in_order_and_a_formatted_answer_claims_no_synthesis_stage(toolset):
-    events = list(stream_ask("Which organization has the most publications?", toolset=toolset, llm=Scripted(parse(), plan(RANK_ORGS))))
+def test_same_name_researchers_ask_the_person_and_the_choice_is_used(toolset):
+    steps = decide(find("Wen Park", "Researcher"), ("papers", {"filters": {"researcher_id": "$step1.ids[0]"}}))
+    asked = ask(toolset, "Which papers did Wen Park write?", steps)
+    assert asked["status"] == "needs_disambiguation"
+    assert len(asked["disambiguation"][0]["candidates"]) == 2
+    assert len(asked["_llm"].calls) == 1, "nothing more is decided before the person chooses"
+    chosen = ask(toolset, "Which papers did Wen Park write?", steps,
+                 resolved_overrides={"Wen Park": "researcher:openalex:A7"})
+    assert [r["id"] for r in chosen["steps"][-1]["rows"]] == [pid(9)]
+
+
+@pytest.mark.parametrize("mode, tool", [("local", "search_text"), ("global", "search_communities")])
+def test_a_forced_view_runs_its_tool_whatever_the_model_chose(toolset, mode, tool):
+    result = ask(toolset, "Which organization publishes most?", decide(RANK_ORGS), decide(action="answer"), mode=mode,
+                 reports_path=toolset.rag_dir / "no-reports.json")
+    assert result["steps"][0]["tool"] == tool
+
+
+def test_events_arrive_in_order(toolset):
+    events = list(stream_ask("Which organization has the most publications?", toolset=toolset, llm=Scripted(decide(RANK_ORGS))))
     kinds = [e["event"] for e in events]
     assert kinds.index("plan") < kinds.index("step") < kinds.index("token") < kinds.index("done")
-    assert not any(e["event"] == "stage" and e["data"]["stage"] == "synthesizing" for e in events)
+    stages = [e["data"]["stage"] for e in events if e["event"] == "stage"]
+    assert stages == ["parsing", "retrieving", "synthesizing"]
 
 
-# --- Conversation -------------------------------------------------------------------------
+# --- Answers ------------------------------------------------------------------------------
 
-def test_follow_up_context_carries_ids_in_order_and_ids_are_not_looked_up_again(toolset):
-    first = ask(toolset, "Top 3 organizations by publications", parse(),
-                plan(("aggregate", {"entity_ids": [], "by": "organization", "limit": 3})))
-    context = conversation.result_context(first)
-    assert [(e["name"], e["rank"]) for e in context["entities"] if not e.get("next")] == [(n, i) for i, (n, _) in enumerate(reference_ranking()[:3], 1)]
-    assert [e["rank"] for e in context["entities"] if e.get("next")] == [4], "the one shown after the three is marked"
-    history = [{"question": first["question"], **context}]
-    known = conversation.known_entities(history, toolset)
-    assert [k["id"] for k in known][:len(context["entities"])] == [e["id"] for e in context["entities"]]
-    text = conversation.history_text(history, "show the second one's papers")
-    assert "(2) Beta Institute" in text
+def test_a_model_answer_that_passes_the_checks_is_shown(toolset):
+    result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS),
+                 "Alpha University has the most papers, with 6 [step 1].")
+    assert result["answer_source"] == "model" and result["answer"].startswith("Alpha University")
 
 
-def test_ids_the_browser_invents_are_ignored(toolset):
-    history = [{"question": "x", "entities": [{"id": "organization:I999", "name": "Forged"}, {"id": ORG["beta"], "name": "Wrong name"}]}]
-    assert conversation.known_entities(history, toolset) == [{"id": ORG["beta"], "name": "Beta Institute", "type": "Organization"}]
+@pytest.mark.parametrize("wrong", [
+    "Alpha University has the most papers, with 61 [step 1].",
+    "Omega Polytechnic Institute has the most papers, with 6 [step 1].",
+    "Alpha University has the most papers, with 6 [step 4].",
+])
+def test_a_model_answer_that_fails_the_checks_twice_is_replaced_by_the_rows(toolset, wrong):
+    result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS), wrong, wrong)
+    assert result["answer_source"] == "fallback" and result["rejected_answer_errors"]
+    assert wrong not in result["answer"] and "Alpha University" in result["answer"]
 
 
-def test_second_place_papers_follow_the_ranking(toolset):
-    ranking_only = plan(("aggregate", {"entity_ids": [], "by": "organization", "limit": 2}))
-    result = ask(toolset, "Show me the papers of the second most productive organization", parse(), [ranking_only, ranking_only])
-    assert {r["id"] for r in result["steps"][-1]["rows"]} == reference_papers("beta")
+@pytest.mark.parametrize("language", ["en", "vi"])
+def test_the_same_checks_apply_in_every_language(toolset, language):
+    trace = writer_trace(ask(toolset, "q", decide(RANK_ORGS))["steps"], {1})
+    good = {"en": "Alpha University leads with 6 papers [step 1].", "vi": "Alpha University dẫn đầu với 6 bài [step 1]."}[language]
+    bad = good.replace("6", "7", 1)
+    assert verify_answer(good, trace, "q") == []
+    assert verify_answer(bad, trace, "q")
 
 
-def test_indexed_reference_selects_one_place_and_a_missing_place_is_explained(toolset):
-    steps = (("aggregate", {"entity_ids": [], "by": "organization", "limit": 2}),
-             ("papers", {"filters": {"organization_id": "$step1.ids[1]"}}))
-    result = ask(toolset, "What did the second organization write?", parse(), plan(*steps))
-    assert {r["id"] for r in result["steps"][-1]["rows"]} == reference_papers("beta")
-    beyond = ask(toolset, "What did the ninth organization write?", parse(),
-                 plan(steps[0], ("papers", {"filters": {"organization_id": "$step1.ids[8]"}})))
-    assert beyond["outcome"] == "partial" and "no number 9" in beyond["steps"][-1]["note"]
+def test_vietnamese_question_gets_vietnamese_fixed_text_and_stored_names(toolset):
+    result = ask(toolset, "Tổ chức nào có nhiều bài báo nhất?", decide(RANK_ORGS, language="vi"))
+    assert result["language"] == "vi" and "Alpha University" in result["answer"]
+    assert re.search("[àáảãạăâđèéêìíòóôơùúưỳ]", result["answer"])
 
-
-def test_a_rewrite_that_only_adds_an_article_is_not_shown_as_a_rewrite():
-    history = [{"question": "Which organizations publish most?", "results": []}]
-    llm = Scripted({"category": "research_question", "needs_history": True, "standalone": "How are the Beta Institute and Gamma Laboratory connected?"})
-    typed = "How are Beta Institute and Gamma Laboratory connected"
-    assert conversation.rewrite_follow_up(typed, history, llm) == typed
-
-
-# --- Checks on model-written text ------------------------------------------------------------
 
 def test_internal_ids_are_rejected_and_community_labels_are_not():
     assert check_internal_ids("organization:I123 leads", "who leads?")
@@ -379,19 +491,69 @@ def test_internal_ids_are_rejected_and_community_labels_are_not():
 
 
 def test_a_number_from_another_row_is_rejected_on_a_line_that_names_one_row():
-    steps = [{"rows": [{"label": "Alpha University", "paper_count": 6}, {"label": "Beta Institute", "paper_count": 4}]}]
-    assert check_row_correspondence("1. Alpha University: 4 papers", steps, "top?")
-    assert check_row_correspondence("1. Alpha University: 6 papers", steps, "top?") == []
+    trace = {"steps": [{"rows": [{"Organization": "Alpha University", "Papers": "6"}, {"Organization": "Beta Institute", "Papers": "4"}]}]}
+    assert check_row_correspondence("1. Alpha University: 4 papers", trace, "top?")
+    assert check_row_correspondence("1. Alpha University: 6 papers", trace, "top?") == []
 
 
-def test_a_share_with_no_earlier_papers_is_not_stated_as_zero_percent(toolset):
+# --- Conversation -------------------------------------------------------------------------
+
+def three_leaders(toolset):
+    return ask(toolset, "Top 3 organizations by publications", decide(("aggregate", {"by": "organization", "limit": 3})))
+
+
+def test_follow_up_context_carries_ids_order_and_calls_but_no_values(toolset):
+    first = three_leaders(toolset)
+    context = conversation.result_context(first)
+    assert [(e["name"], e["rank"]) for e in context["entities"] if not e.get("next")] == [
+        (n, i) for i, (n, _) in enumerate(reference_ranking()[:3], 1)]
+    assert [e["rank"] for e in context["entities"] if e.get("next")] == [4], "the one shown after the three is marked"
+    assert [c["tool"] for c in context["calls"]] == ["aggregate"]
+    history = [{"question": first["question"], **context}]
+    known = conversation.known_entities(history, toolset)
+    assert set(known) >= {e["id"] for e in context["entities"]}
+    text = conversation.history_text(history, known)
+    assert f"2. Beta Institute (Organization, {ORG['beta']})" in text
+    assert "= 6" not in text, "a new answer needs a new query"
+
+
+def test_a_follow_up_may_use_ids_the_conversation_carried(toolset):
+    first = three_leaders(toolset)
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    follow = ask(toolset, "Show me what the second one wrote",
+                 decide(("papers", {"filters": {"organization_id": [ORG["beta"]]}}),
+                        question="Show me what Beta Institute wrote"), history=history)
+    assert {r["id"] for r in follow["steps"][-1]["rows"]} == reference_papers("beta")
+    assert follow["read_as"] == "Show me what Beta Institute wrote"
+
+
+def test_ids_the_browser_invents_are_ignored(toolset):
+    history = [{"question": "x", "entities": [{"id": "organization:I999", "name": "Forged"}, {"id": ORG["beta"], "name": "Wrong name"}]}]
+    assert conversation.known_entities(history, toolset) == {ORG["beta"]: {"name": "Beta Institute", "type": "Organization"}}
+
+
+@pytest.mark.parametrize("rewrite", [
+    "Show the 940 papers of Beta Institute",                     # a number nobody said
+    "Show the papers of the Beta Institute",                     # the same words with an article
+])
+def test_a_rewrite_that_adds_a_number_or_nothing_is_not_shown(toolset, rewrite):
+    history = [{"question": "Which organizations publish most?", "results": []}]
+    result = ask(toolset, "Show the papers of Beta Institute",
+                 decide(("papers", {"filters": {"venue": "AAAI"}}), question=rewrite), history=history)
+    assert "read_as" not in result and result["question"] == "Show the papers of Beta Institute"
+
+
+# --- Tool semantics reachable through the loop ---------------------------------------------
+
+def test_a_share_with_no_earlier_papers_is_undefined_not_zero(toolset):
     result = ask(toolset, "Which organizations increased their share of reinforcement learning papers after 2023?",
-                 parse(("reinforcement learning", "Method")),
-                 plan(("aggregate", {"entity_ids": [], "by": "organization", "metric": "share_growth",
-                                     "filters": {"method_id": RL, "after_year": 2023}})))
-    for line in result["answer"].splitlines():
-        if "Gamma Laboratory" in line:
-            assert "no papers up to 2023" in line and "0.0%" not in line
+                 decide(find("reinforcement learning", "Method"),
+                        ("aggregate", {"by": "organization", "metric": "share_growth", "after_year": 2023,
+                                       "min_post_total_papers": 1, "min_post_subject_papers": 0,
+                                       "filters": {"method_id": "$step1.ids[0]"}})))
+    step = result["steps"][-1]
+    assert "Gamma Laboratory" not in [r["name"] for r in step["rows"]]
+    assert any("undefined" in note for note in step["caveats"])
 
 
 def test_the_first_index_format_degrades_in_the_open(toolset):
@@ -402,8 +564,8 @@ def test_the_first_index_format_degrades_in_the_open(toolset):
     assert not toolset.backend.attribution().has_authorships
 
     ranked = toolset.aggregate(by="organization", metric="paper_count", limit=10)
-    assert [(r["label"], r["paper_count"]) for r in ranked.rows] == reference_ranking()
-    assert not [e for e in ranked.subgraph_edges if e.get("relation") == "AFFILIATED_WITH" and e.get("kind") == "computed"]
+    assert [(r["name"], r["paper_count"]) for r in ranked.rows] == reference_ranking()
+    assert not [e for e in ranked.subgraph_edges if e.get("kind") == "paper_affiliation"]
 
     people = toolset.aggregate(by="researcher", filters={"organization_id": ORG["alpha"]})
     assert any("outside co-authors included" in note for note in people.caveats)
@@ -411,11 +573,9 @@ def test_the_first_index_format_degrades_in_the_open(toolset):
 
 @pytest.mark.parametrize("venue", ["AAAI 2023", "venue:aaai 2023", "aaai-2023"])
 def test_a_venue_written_with_its_year_keeps_both_restrictions(toolset, venue):
-    """The local model writes the two as one value, with or without the year bounds as well."""
     for filters in ({"venue": venue}, {"venue": venue, "year_min": 2023, "year_max": 2023}):
-        result = ask(toolset, "Which organization published the most papers at AAAI 2023?", parse(),
-                     plan(("aggregate", {"entity_ids": [], "by": "organization", "filters": filters, "limit": 10})))
-        assert rows_of(result) == reference_ranking(venue="aaai", years=range(2023, 2024)), filters
+        ranked = toolset.aggregate(by="organization", filters=filters, limit=10)
+        assert [(r["name"], r["paper_count"]) for r in ranked.rows] == reference_ranking(venue="aaai", years=range(2023, 2024))
 
 
 def test_a_venue_year_that_contradicts_the_year_bounds_is_refused(toolset):
@@ -423,46 +583,19 @@ def test_a_venue_year_that_contradicts_the_year_bounds_is_refused(toolset):
         toolset.aggregate(by="organization", filters={"venue": "AAAI 2023", "year_min": 2024, "year_max": 2024})
 
 
-@pytest.mark.parametrize("question, years", [
-    ("Which organizations published the most papers since 2023?", range(2023, 2026)),
-    ("Which organizations published the most papers after 2023?", range(2024, 2026)),
-    ("Which organizations published the most papers before 2023?", range(2021, 2023)),
+@pytest.mark.parametrize("misplaced", [
+    {"filters": {"venue": ["AAAI"], "sort": "citations", "limit": 1}},
+    {"venue": ["AAAI"], "sort": "citations", "limit": 1},
 ])
-def test_an_open_year_range_is_not_closed_by_the_plan(toolset, question, years):
-    named = 2023
-    closed = plan(("aggregate", {"entity_ids": [], "by": "organization", "limit": 10,
-                                 "filters": {"year_min": named, "year_max": named}}))
-    result = ask(toolset, question, parse(), [closed, closed])
-    assert rows_of(result) == reference_ranking(years=years)
+def test_an_argument_written_one_level_off_is_put_where_it_belongs(toolset, misplaced):
+    result = ask(toolset, "Which AAAI paper is cited most?", decide(("papers", misplaced)))
+    step = result["steps"][-1]
+    assert step["status"] == "ok" and len(step["rows"]) == 1
+    assert step["total_count"] == sum(1 for venue, *_ in PAPERS.values() if venue == "aaai")
 
 
-def test_two_stated_years_are_left_to_the_plan():
-    for question in ("papers since 2022 until 2024", "compare papers before and after 2023", "papers from 2021 to 2023"):
-        assert "open_bound" not in read_constraints(question), question
-
-
-def test_the_entries_shown_after_a_leader_can_be_named_by_place_but_are_not_the_answer(toolset):
-    result = ask(toolset, "Which organization has the most publications?", parse(), plan(RANK_ORGS))
-    context = conversation.result_context(result)
-    expected = reference_ranking()
-    assert [(e["name"], e.get("next", False)) for e in context["entities"]] == [
-        (name, place > 0) for place, (name, _) in enumerate(expected[:5])
-    ]
-    text = conversation.history_text([{"question": "Which organization has the most publications?", **context}], "the second one")
-    listed, shown_after = text.split("The same ranking went on")
-    assert expected[0][0] in listed and expected[1][0] not in listed
-    assert f"(2) {expected[1][0]}" in shown_after
-
-
-def test_a_place_in_the_list_is_resolved_by_counting_not_by_the_model():
-    entities = [{"id": f"organization:I{i}", "name": n, "type": "Organization", "rank": i, "next": i > 1}
-                for i, n in enumerate(("Alpha University", "Beta Institute", "Gamma Laboratory"), 1)]
-    history = [{"question": "Which organization has the most publications?", "entities": entities}]
-    named = conversation.name_the_places
-    assert named("Which papers did the second one publish?", history) == "Which papers did Beta Institute publish?"
-    assert named("the third organization's papers", history) == "Gamma Laboratory's papers"
-    # No such place, another kind of thing, or an ordinal that refers to no list.
-    for message in ("What about the ninth one?", "the second researcher", "What was the first paper to use graphs?"):
-        assert named(message, history) == message
-    # The model is down: the place is still the right one.
-    assert conversation.rewrite_follow_up("Show the papers of the second one", history, Scripted()) == "Show the papers of Beta Institute"
+def test_a_claim_that_nothing_was_found_is_rejected_when_rows_were(toolset):
+    refusal = "The results contain no information about this."
+    result = ask(toolset, "Which organization published most?", decide(RANK_ORGS), refusal, refusal)
+    assert result["answer_source"] == "fallback"
+    assert any("names none of their rows" in e for e in result["rejected_answer_errors"])

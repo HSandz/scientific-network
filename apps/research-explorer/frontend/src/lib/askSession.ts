@@ -35,7 +35,7 @@ function toStored(t: TurnView): StoredTurn {
     readAs: t.readAs,
     chat: t.chat,
     partial: arrived
-      ? ({ answer: t.answer, plan: t.plan, steps: t.steps, linked: t.linked, subgraph: t.subgraph, parsed: t.parsed } as unknown as AskResult)
+      ? ({ answer: t.answer, plan: t.plan, steps: t.steps, linked: t.linked, subgraph: t.subgraph } as unknown as AskResult)
       : null,
   };
 }

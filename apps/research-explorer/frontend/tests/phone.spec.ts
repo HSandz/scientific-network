@@ -108,8 +108,8 @@ test("without replay pacing, the strip names its nodes within a second of the fi
 
 test("the preview strip grows with the walk while the answer runs, then opens the canvas sheet", async ({ page }) => {
   await runDemo(page);
-  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 31 nodes", { timeout: 20_000 });
-  await expect(page.getByTestId("graph-strip-note")).toContainText("Step 1 of 2");
+  await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 32 nodes", { timeout: 20_000 });
+  await expect(page.getByTestId("graph-strip-note")).toContainText("Step 3 of 6");
   await expect(page.getByTestId("faithfulness-badge")).toHaveCount(0);
   await expect(page.getByTestId("faithfulness-badge")).toBeVisible({ timeout: 40_000 });
   await expect(page.getByTestId("graph-strip-title")).toHaveText("Graph · 32 nodes");

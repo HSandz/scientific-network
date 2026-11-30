@@ -1,6 +1,7 @@
 /**
- * The only history the language model gets (D044, D046): up to three earlier successful
- * questions with the names, order and restrictions of their results. Never answers, rows or
+ * The only history the language model gets (D044, D047): up to three earlier successful
+ * questions with the calls that answered them and the names, order and restrictions of
+ * their results. Never answers, rows or
  * off-topic messages, so a follow-up costs about the same however long the conversation is.
  * The server builds the context from the result; the caps match the API's.
  */
@@ -11,6 +12,7 @@ const MAX_TURNS = 3;
 const MAX_RESULTS = 10;
 const QUESTION_CHARS = 300;
 const RESULT_CHARS = 80;
+const MAX_CALLS = 4;
 
 export interface HistoryTurn extends Partial<AskContext> {
   question: string;
@@ -35,6 +37,8 @@ function historyTurn(question: string, result: AskResult): HistoryTurn | null {
       subjects: context.subjects.slice(0, 6),
       ...(context.metric ? { metric: context.metric.slice(0, 60) } : {}),
       filters: context.filters || {},
+      // What was run, so the model can repeat it with something changed.
+      ...(context.calls?.length ? { calls: context.calls.slice(-MAX_CALLS) } : {}),
     };
   }
   // An answer that found nothing gives a follow-up nothing to point at.

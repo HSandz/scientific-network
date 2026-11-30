@@ -22,7 +22,7 @@ async function script(page: Page, ...streams: Events[]) {
   return sent;
 }
 
-const usage = (tokens: number) => ({ question_tokens: tokens, token_limit: 50_000, token_reserve: 12_000 });
+const usage = (tokens: number) => ({ question_tokens: tokens, token_limit: 50_000, token_reserve: 20_000 });
 
 const BERT = { text: "BERT", entity_type: "Method", id: "method:test:bert", name: "BERT", kind_choices: [{ id: "task:test:bert", label: "Task", paper_count: 3 }] };
 
@@ -214,10 +214,10 @@ test("tokens spent before a failure, and on each retry, are counted", async ({ p
 });
 
 test("a full conversation cannot ask again, and a new one can", async ({ page }) => {
-  const sent = await script(page, answer("First", 38_000), answer("Second", 500), answer("Fresh", 1000));
+  const sent = await script(page, answer("First", 30_000), answer("Second", 500), answer("Fresh", 1000));
   await home(page);
   await ask(page, "Which datasets are used with BERT?");
-  await expect(meter(page)).toHaveText("38K of 50K tokens");
+  await expect(meter(page)).toHaveText("30K of 50K tokens");
   // Exactly the reserve left: one more is allowed.
   await expect(page.getByTestId("ask-full")).toHaveCount(0);
   await ask(page, "and RoBERTa?");

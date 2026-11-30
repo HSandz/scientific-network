@@ -88,7 +88,7 @@ def local_search(
         paper_ids.extend(nb.paper_ids)
         for r in nb.rows[:10]:
             support = f", support={r['support_count']}" if r.get("support_count") is not None else ""
-            neighbor_lines.append(f"- {eid} --[{r['relation']}]--> {r['neighbor_name']} ({r['neighbor_id']}{support})")
+            neighbor_lines.append(f"- {eid} --[{r['relation']}]--> {r['name']} ({r['id']}{support})")
 
     report_lines = []
     for rep in matched_reports:
@@ -120,10 +120,14 @@ def local_search(
         "subgraph_nodes": list(subgraph_nodes.values()),
         "subgraph_edges": subgraph_edges,
         "matched_reports": [r["id"] for r in matched_reports],
+        # The same hits as records, for callers that show them as rows.
+        "entities": matched_entities,
+        "reports": matched_reports,
+        "chunks": matched_chunks,
     }
 
 
-def global_search(
+def map_community_findings(
     query: str,
     *,
     llm: LLMClient,
@@ -134,20 +138,15 @@ def global_search(
     batch_size: int = 5,
     prompt_version: str = "rag-global-v3",
     map_max_tokens: int = 1024,
-    language: str | None = None,
 ) -> dict[str, Any]:
-    """Corpus-wide map-reduce over community reports (spec §6.2).
+    """The map pass of a corpus-wide search: ranked claims from the closest community reports (spec §6.2).
 
-    A Vietnamese question gets a Vietnamese summary with technical names left as the findings
-    write them, which is what the name check compares against. The English prompt is unchanged.
+    The reduce step is whoever writes the answer from these claims.
     """
     all_reports = json.loads(reports_path.read_text(encoding="utf-8")).get("reports", []) if reports_path.exists() else []
     if not all_reports:
         return {
-            "mode": "global",
-            "answer": "No community reports available.",
             "points": [],
-            "paper_ids": [],
             "reports_used": [],
             "map_stats": {"batches": 0, "succeeded": 0, "failed": 0, "truncated": 0},
         }
@@ -214,10 +213,51 @@ def global_search(
             continue
 
     map_points.sort(key=lambda p: -p["importance"])
-    top_points = map_points[:12]
+    return {
+        "points": map_points[:12],
+        "reports_used": [r["community_id"] for r in selected],
+        "map_stats": {
+            "batches": map_batches,
+            "succeeded": map_succeeded,
+            "failed": map_failed,
+            "truncated": map_truncated,
+        },
+    }
+
+
+def global_search(
+    query: str,
+    *,
+    llm: LLMClient,
+    reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
+    vector_store: SQLiteVectorStore | None = None,
+    embed_fn: Callable[[str], np.ndarray] | None = None,
+    top_reports: int = 14,
+    batch_size: int = 5,
+    prompt_version: str = "rag-global-v3",
+    map_max_tokens: int = 1024,
+) -> dict[str, Any]:
+    """Corpus-wide map-reduce over community reports, as the ``qa-eval-v1`` benchmark runs it.
+
+    The app uses ``map_community_findings`` and writes the answer with its one answer writer.
+    """
+    mapped = map_community_findings(
+        query, llm=llm, reports_path=reports_path, vector_store=vector_store, embed_fn=embed_fn,
+        top_reports=top_reports, batch_size=batch_size, prompt_version=prompt_version, map_max_tokens=map_max_tokens,
+    )
+    if not mapped["reports_used"]:
+        return {
+            "mode": "global",
+            "answer": "No community reports available.",
+            "points": [],
+            "paper_ids": [],
+            "reports_used": [],
+            "map_stats": mapped["map_stats"],
+        }
+    top_points = mapped["points"]
 
     # Reduce pass (with 1 faithfulness retry so global synthesis avoids placeholders or ungrounded entities)
-    from scientific_network.rag.answer import verify_answer_faithfulness
+    from scientific_network.evaluation.legacy_grounding import verify_answer_faithfulness
 
     reduce_sys = (
         "Synthesize a clear, concise answer to the question using ONLY the ranked community findings below.\n"
@@ -225,11 +265,6 @@ def global_search(
         "NEVER write placeholder citations like [paper:...] or [...].\n"
         "- Only state numbers and entity names present in the findings or question."
     )
-    if language == "vi":
-        reduce_sys += (
-            "\n- Write in Vietnamese. Keep every topic, method, task, dataset and organization name in English, "
-            "exactly as the findings write it. Do not use bold text."
-        )
     reduce_user = f"Question: {query}\n\nRanked community findings:\n" + json.dumps(top_points, ensure_ascii=False)
     answer_text = ""
     last_errs: list[str] = []
@@ -260,12 +295,7 @@ def global_search(
         "answer": answer_text,
         "points": top_points,
         "paper_ids": list(dict.fromkeys(cited_pids))[:40],
-        "reports_used": [r["community_id"] for r in selected],
-        "map_stats": {
-            "batches": map_batches,
-            "succeeded": map_succeeded,
-            "failed": map_failed,
-            "truncated": map_truncated,
-        },
+        "reports_used": mapped["reports_used"],
+        "map_stats": mapped["map_stats"],
         "ai_generated_label": "AI-generated from graph data",
     }

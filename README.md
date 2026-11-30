@@ -51,16 +51,16 @@ Ctrl+K or `/`. On phones the left rail becomes a bottom tab bar. Light and dark 
 
 The screenshots show AI-generated and AI-assessed content; see the statement below.
 
-**Ask** answers questions in natural language. It uses GraphRAG
-community reports (local and global search) and a multi-hop planner over nine read-only graph
-tools, run by a ≤9B local language model (Qwen3.5-4B, Q4_K_M). Every answer shows its reasoning
-trace and highlighted subgraph.
+**Ask** answers questions in natural language. A ≤9B local language model (Qwen3.5-4B, Q4_K_M)
+works in one bounded loop over 11 read-only graph tools, two of which are GraphRAG retrieval (text
+and community reports): it chooses calls, reads the results, chooses again if needed, and writes
+an answer that is checked against them (D047). Every answer shows its reasoning trace, tables and
+highlighted subgraph. The checks cover numbers, names and citations; they cannot prove every
+sentence, and the small model can still choose the wrong query.
 
 - **Subject specialization everywhere:** `rank` computes N4 Personalized PageRank and lift on
   demand (and caches it) for subjects outside the precomputed top 30, falling back to
-  revealed comparative advantage (`trends/group-interest.csv`), while entity linking prefers
-  the question's implied kind (`Method`/`Task`/`Topic`/`Dataset`), offers alternatives, and
-  retries once on empty steps.
+  revealed comparative advantage (`trends/group-interest.csv`).
 - **Fast warm-up:** backend startup preloads embeddings, vector store, analysis artifacts, Neo4j
   verification and a 4-token LLM ping when configured, cutting cold-start time before the first
   event from ~20.7 s to ~1.5 s.

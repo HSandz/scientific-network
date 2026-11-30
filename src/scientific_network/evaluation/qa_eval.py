@@ -31,14 +31,14 @@ import yaml
 
 from scientific_network.evaluation.edge_audit import cohens_kappa
 from scientific_network.evaluation.precision import precision_interval
-from scientific_network.rag.answer import (
+from scientific_network.evaluation.legacy_grounding import (
     _extract_answer_numbers,
     _extract_candidate_entities,
     _norm_text,
     compose_grounded_answer,
-    stream_ask,
     verify_answer_faithfulness,
 )
+from scientific_network.rag.agent import stream_ask
 from scientific_network.rag.llm import LLMClient, LLMConfig, LLMError
 from scientific_network.rag.retrieval import global_search, local_search
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore

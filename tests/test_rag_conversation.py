@@ -1,4 +1,4 @@
-"""D044: scope check, minimal history, chat replies and token counting. Fake model, no server."""
+"""D044/D047: what a conversation carries and what it may cost. No server."""
 
 import json
 
@@ -6,87 +6,42 @@ import httpx
 import pytest
 
 from scientific_network.rag import conversation
-from scientific_network.rag.llm import InvalidJSONError, LLMClient, LLMConfig, LLMError, LLMResult
+from scientific_network.rag.llm import InvalidJSONError, LLMClient, LLMConfig
 
 
-class FakeLLM:
-    def __init__(self, *replies):
-        self.replies = list(replies)
-        self.calls: list[dict] = []
-
-    def complete(self, **kwargs):
-        self.calls.append(kwargs)
-        value = self.replies.pop(0)
-        if isinstance(value, Exception):
-            raise value
-        raw = json.dumps(value) if isinstance(value, dict) else value
-        return LLMResult(raw, value if isinstance(value, dict) else None, 100, 10, "stop", False, 1, "in", "out")
+def ask(llm):
+    return llm.complete(prompt_version="t", system="s", user="u", schema={"type": "object"})
 
 
-def _rewrite(standalone: str, needs_history: bool = True) -> dict:
-    return {"category": "research_question", "needs_history": needs_history, "standalone": standalone}
+KNOWN = {f"organization:I{i}": {"name": f"name{i} " + "n" * 200, "type": "Organization"} for i in range(40)}
 
 
-HISTORY = [{"question": "Which organizations published the most papers on federated learning in 2024?", "results": ["Zhejiang University"]}]
+def turn(i: int) -> dict:
+    listed = [{"id": f"organization:I{i * 5 + j}", "name": "forged", "rank": j + 1, "value": 99} for j in range(30)]
+    return {"question": f"question {i}\nsecond line " + "q" * 400, "entities": listed,
+            "subjects": listed[:20], "filters": {"year_min": 2024},
+            "calls": [{"tool": "aggregate", "args": {"limit": n, "note": "x" * 900}} for n in range(9)]}
 
 
-def test_scope_call_reads_the_message_alone_and_lets_failures_through():
-    llm = FakeLLM({"category": "small_talk"}, LLMError("request failed"), InvalidJSONError("invalid JSON", "x"))
-    assert conversation.classify_message("hello", llm) == "small_talk"
-    assert llm.calls[0]["user"] == "Message: hello"
-    assert conversation.classify_message("hello", llm) == conversation.RESEARCH
-    assert conversation.classify_message("hello", llm) == conversation.RESEARCH
+def test_history_cannot_grow_with_the_conversation():
+    text = conversation.history_text([turn(i) for i in range(7)], KNOWN)
+    assert "question 6 second line" in text, "a question is one line"
+    assert "question 3 " not in text, f"only {conversation.HISTORY_MAX_TURNS} turns"
+    assert len(text) < 6000
+    assert len(conversation.history_text([turn(i) for i in range(4, 7)], KNOWN)) == len(text)
+    assert "forged" not in text, "names come from the graph"
+    assert "99" not in text.replace("I99", ""), "values are not carried, so a new answer needs a new query"
 
 
-def test_no_history_means_no_rewrite_call():
-    llm = FakeLLM()
-    assert conversation.rewrite_follow_up("what about 2023?", [], llm) == "what about 2023?"
-    assert llm.calls == []
+def test_a_name_only_turn_is_still_listed():
+    text = conversation.history_text([{"question": "How many papers use BERT?", "results": ["BERT"]}], {})
+    assert text == "Turn 1 (latest): How many papers use BERT?\n  listed: BERT"
 
 
-def test_follow_up_is_rewritten_and_a_complete_question_is_left_alone():
-    llm = FakeLLM(
-        _rewrite("Which organizations published the most papers on federated learning in 2023?"),
-        _rewrite("Who is Bo An among those organizations?", needs_history=False),
-    )
-    assert conversation.rewrite_follow_up("what about 2023?", HISTORY, llm).endswith("federated learning in 2023?")
-    assert conversation.rewrite_follow_up("Who is Bo An?", HISTORY, llm) == "Who is Bo An?"
-
-
-@pytest.mark.parametrize(
-    "reply",
-    [
-        _rewrite("Which organizations published more than 40 papers on federated learning in 2023?"),
-        _rewrite("   "),
-        _rewrite("x" * 1501),
-        LLMError("request failed"),
-    ],
-)
-def test_unusable_rewrite_keeps_the_message(reply):
-    assert conversation.rewrite_follow_up("what about 2023?", HISTORY, FakeLLM(reply)) == "what about 2023?"
-
-
-def test_history_is_the_previous_question_and_a_few_short_names():
-    turns = [{"question": f"question {i}\nsecond line " + "q" * 400, "results": [f"name{i}-{j} " + "n" * 200 for j in range(5)]} for i in range(5)]
-    text = conversation.history_text(turns)
-    first, names = text.splitlines()
-    assert "question 4 second line" in first
-    assert names.count("name4-") == 5
-    assert not any(f"question {i}" in text or f"name{i}-" in text for i in range(4))
-    # At the caps, so the history cannot grow with the conversation.
-    cap = conversation.HISTORY_QUESTION_CHARS + conversation.HISTORY_MAX_RESULTS * (conversation.HISTORY_RESULT_CHARS + 5) + 100
-    assert len(text) < cap
-    assert conversation.history_text([{"question": "How many papers use BERT?", "results": []}]) == "- Earlier question: How many papers use BERT?"
-
-
-@pytest.mark.parametrize("reply", ["There are 13,617 papers here.", "", LLMError("request failed")])
-def test_reply_with_numbers_or_no_reply_falls_back(reply):
-    assert conversation.chat_reply("hello", FakeLLM(reply)) == conversation.REPLY_FALLBACK
-
-
-def test_reply_may_name_the_corpus_years():
-    text = "Hello! Ask me about AAAI and IJCAI papers from 2021-2025."
-    assert conversation.chat_reply("hello", FakeLLM(text)) == text
+def test_the_token_limit_and_reserve():
+    assert conversation.TOKEN_LIMIT == 50_000
+    # The largest question measured with the course model (WORK-2026-11-30-001).
+    assert 14_500 < conversation.TOKEN_RESERVE < conversation.TOKEN_LIMIT
 
 
 def test_meter_adds_every_call_including_rejected_json():
@@ -97,20 +52,10 @@ def test_meter_adds_every_call_including_rejected_json():
 
     client = LLMClient(LLMConfig(base_url="http://model", model="m"), transport=httpx.MockTransport(handler))
     meter = conversation.MeteredLLM(client)
-    assert conversation.classify_message("hi", meter) == "small_talk"
+    assert ask(meter).parsed == {"category": "small_talk"}
     assert meter.tokens == 105
     # Both attempts of the failed call count, although the call raises.
-    assert conversation.classify_message("hi", meter) == conversation.RESEARCH
+    with pytest.raises(InvalidJSONError):
+        ask(meter)
     assert meter.tokens == 315
     assert meter.config.model == "m"
-
-
-def test_the_reserve_covers_the_largest_measured_question():
-    assert conversation.TOKEN_LIMIT == 50_000
-    assert 10_814 < conversation.TOKEN_RESERVE
-
-
-def test_list_numbers_do_not_let_a_new_number_into_a_rewrite():
-    history = [{"question": "Which methods grew fastest?", "results": ["Method A", "Method B", "Method C"]}]
-    llm = FakeLLM(_rewrite("Which 3 methods grew fastest?"))
-    assert conversation.rewrite_follow_up("only a few", history, llm) == "only a few"

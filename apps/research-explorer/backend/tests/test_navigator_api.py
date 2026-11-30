@@ -511,13 +511,16 @@ def _events(text: str) -> list[tuple[str, dict]]:
 
 @pytest.fixture()
 def pipeline(nav_client: TestClient, monkeypatch):
-    """Stands in for the graph pipeline and records what reaches it. It makes one model call."""
-    asked: list[str] = []
+    """Stands in for the agent loop and records what reaches it. It makes two model calls."""
+    asked: list[tuple[str, list]] = []
 
-    def fake_stream_ask(question, *, llm, **_kwargs):
-        asked.append(question)
-        llm.complete(prompt_version="rag-parse", system="s", user="u")
-        yield {"event": "parsed", "data": {"parsed": {}, "linked": []}}
+    def fake_stream_ask(question, *, llm, history, **_kwargs):
+        asked.append((question, history))
+        llm.complete(prompt_version="ask-agent-v1", system="s", user="u")
+        yield {"event": "stage", "data": {"stage": "parsing", "mode": "auto"}}
+        if history:
+            yield {"event": "understood", "data": {"question": f"{question} (read with the conversation)"}}
+        llm.complete(prompt_version="ask-answer-v1", system="s", user="u")
         yield {"event": "done", "data": {"status": "ok", "question": question, "mode": "multi_hop", "answer": "An answer.", "steps": [], "faithfulness_passed": True, "faithfulness_errors": []}}
 
     service = nav_client.app.state.navigator_service
@@ -534,58 +537,47 @@ def pipeline(nav_client: TestClient, monkeypatch):
     return use, asked
 
 
-def test_off_topic_message_gets_a_reply_and_no_graph_search(nav_client: TestClient, pipeline):
+def test_a_message_makes_no_call_outside_the_agent_loop(nav_client: TestClient, pipeline):
     use, asked = pipeline
-    llm = use({"category": "small_talk"}, "Hello! Ask me about these papers.")
-    events = _events(nav_client.post("/api/ask", json={"question": "hello", "use_cache": True}).text)
-    assert asked == []
-    assert llm.calls == ["ask-scope-v1", "ask-reply-v1"]
-    assert [name for name, _ in events] == ["status", "understood", "usage", "usage", "token", "final"]
-    final = events[-1][1]
-    assert final["mode"] == "chat" and final["category"] == "small_talk"
-    assert final["steps"] == [] and final["citations"] == [] and final["paper_ids"] == []
-    assert final["usage"]["question_tokens"] == 220
+    llm = use("x", "x")
+    events = _events(nav_client.post("/api/ask", json={"question": "Who is Bo An?"}).text)
+    assert llm.calls == ["ask-agent-v1", "ask-answer-v1"]
+    assert asked == [("Who is Bo An?", [])]
+    assert [name for name, _ in events] == ["usage", "status", "usage", "final"]
+    assert events[-1][1]["usage"]["question_tokens"] == 220
 
 
-def test_follow_up_reaches_the_pipeline_as_a_complete_question(nav_client: TestClient, pipeline):
+def test_follow_up_reaches_the_loop_with_its_history(nav_client: TestClient, pipeline):
     use, asked = pipeline
-    standalone = "Which organizations published the most papers on federated learning in 2023?"
-    llm = use({"category": "research_question"}, {"category": "research_question", "needs_history": True, "standalone": standalone}, "x")
-    history = [{"question": "Which organizations published the most papers on federated learning in 2024?", "results": ["Zhejiang University"]}]
+    use("x", "x")
+    history = [{
+        "question": "Which organizations published the most papers on federated learning in 2024?",
+        "results": ["Zhejiang University"],
+        "calls": [{"tool": "aggregate", "args": {"by": "organization", "filters": {"year_min": 2024, "year_max": 2024}}}],
+    }]
     events = _events(nav_client.post("/api/ask", json={"question": "what about 2023?", "history": history}).text)
-    assert asked == [standalone]
-    assert llm.calls == ["ask-scope-v1", "ask-follow-up-v2", "rag-parse"]
-    assert dict(events)["understood"]["read_as"] == standalone
+    (question, passed), = asked
+    assert question == "what about 2023?", "the message is not rewritten before the loop reads it"
+    assert passed[0]["question"] == history[0]["question"] and passed[0]["calls"] == history[0]["calls"]
+    read_as = "what about 2023? (read with the conversation)"
+    assert dict(events)["understood"]["read_as"] == read_as and dict(events)["final"]["read_as"] == read_as
     # Usage is reported as the calls happen, not only at the end.
-    assert [d["question_tokens"] for n, d in events if n == "usage"] == [220, 330]
-    assert dict(events)["final"]["read_as"] == standalone
-    assert dict(events)["final"]["usage"]["question_tokens"] == 330
-
-
-def test_first_question_and_chosen_candidate_skip_the_extra_calls(nav_client: TestClient, pipeline):
-    use, asked = pipeline
-    llm = use({"category": "research_question"}, "x")
-    body = nav_client.post("/api/ask", json={"question": "Who is Bo An?", "stream": False}).json()
-    assert llm.calls == ["ask-scope-v1", "rag-parse"] and "read_as" not in body
-    llm = use("x")
-    history = [{"question": "earlier question", "results": []}]
-    nav_client.post("/api/ask", json={"question": "Who is Bo An?", "stream": False, "history": history, "resolved_overrides": {"Bo An": "researcher:openalex:A5017743551"}})
-    assert llm.calls == ["rag-parse"] and asked == ["Who is Bo An?", "Who is Bo An?"]
+    assert [d["question_tokens"] for n, d in events if n == "usage"] == [110, 220]
 
 
 def test_conversation_token_limit(nav_client: TestClient, pipeline):
     use, asked = pipeline
     limits = nav_client.get("/api/ask/demos").json()["limits"]
-    assert limits == {"token_limit": 50_000, "token_reserve": 12_000}
+    assert limits == {"token_limit": 50_000, "token_reserve": 20_000}
     llm = use()
-    events = _events(nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_001}).text)
+    events = _events(nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 30_001}).text)
     assert llm.calls == [] and asked == []
     assert [name for name, _ in events] == ["error"]
     assert events[0][1]["error"].startswith("conversation_full")
-    assert nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_001, "stream": False}).json()["status"] == "conversation_full"
+    assert nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 30_001, "stream": False}).json()["status"] == "conversation_full"
     # Exactly the reserve left is still accepted.
-    use({"category": "research_question"}, "x")
-    assert "event: final" in nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 38_000}).text
+    use("x", "x")
+    assert "event: final" in nav_client.post("/api/ask", json={"question": "Who is Bo An?", "tokens_used": 30_000}).text
 
 
 def test_recorded_answer_calls_no_model_and_uses_no_tokens(nav_client: TestClient, pipeline):
@@ -607,6 +599,9 @@ def test_history_is_capped_by_the_api(nav_client: TestClient):
         [{"question": "q", "results": ["a" * 81]}],
         [{"question": "q", "entities": [entity] * 11}],
         [{"question": "q", "subjects": [entity] * 7}],
+        [{"question": "q", "calls": [{"tool": "aggregate", "args": {}}] * 5}],
+        [{"question": "q", "calls": [{"tool": "DROP TABLE", "args": {}}]}],
+        [{"question": "q", "calls": [{"tool": "aggregate", "args": {"note": "x" * 6001}}]}],
         [{"question": "q", "entities": [{**entity, "id": "MATCH (n) DETACH DELETE n"}]}],
         [{"question": "q", "entities": [{**entity, "name": "n" * 121}]}],
     ):
