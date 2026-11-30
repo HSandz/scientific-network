@@ -52,6 +52,86 @@ def figures(out: Path) -> None:
     fig.tight_layout()
     fig.savefig(out / "trends" / "topic-shares.svg")
     plt.close(fig)
+    if (out / "cores" / "cores-summary.json").exists():
+        core_figures(out, plt)
+
+
+def core_figures(out: Path, plt) -> None:
+    """k-core size against k (all edges and the strict variant) and the normalized rich-club coefficient with its rewiring band, N1 and N2."""
+    nets = [n for n in ("N1", "N2") if (out / "cores" / f"cores-{n}.json").exists()]
+    fig, axes = plt.subplots(1, len(nets), figsize=(4.2 * len(nets), 3.2), squeeze=False)
+    for ax, name in zip(axes[0], nets):
+        c = _j(out / "cores" / f"cores-{name}.json")
+        ax.semilogy([p["k"] for p in c["profile"]], [p["nodes"] for p in c["profile"]], "o-", ms=2.5, color="#3b6ea5", label="all edges")
+        s = c["strict_variant"]
+        ax.semilogy([p["k"] for p in s["profile"]], [p["nodes"] for p in s["profile"]], "s--", ms=2.5, color="#c0632b", label=f"support ≥ {s['min_support']}")
+        ax.set_title(f"{name}: k-core size (k_max = {c['k_max']})")
+        ax.set_xlabel("k")
+        ax.legend(fontsize=8)
+    axes[0][0].set_ylabel("vertices in the k-core")
+    fig.tight_layout()
+    fig.savefig(out / "cores" / "core-profile.svg")
+    plt.close(fig)
+    fig, axes = plt.subplots(1, len(nets), figsize=(4.2 * len(nets), 3.2), squeeze=False)
+    for ax, name in zip(axes[0], nets):
+        rows = [r for r in _j(out / "cores" / f"cores-{name}.json")["rich_club"]["rows"] if r["rho"] is not None]
+        ks = [r["k"] for r in rows]
+        ax.plot(ks, [r["rho"] for r in rows], "-", color="#3b6ea5", lw=1.2, label="ρ(k) = φ / mean φ_rand")
+        ax.fill_between(ks, [(r["phi_rand_mean"] - 2 * (r["phi_rand_sd"] or 0)) / r["phi_rand_mean"] for r in rows],
+                        [(r["phi_rand_mean"] + 2 * (r["phi_rand_sd"] or 0)) / r["phi_rand_mean"] for r in rows], color="#999999", alpha=0.3, label="rewired ±2 sd")
+        ax.axhline(1, color="#555555", lw=0.8, ls=":")
+        ax.set_xscale("log")
+        ax.set_title(f"{name}: normalized rich club")
+        ax.set_xlabel("degree k (club = degree > k)")
+        ax.legend(fontsize=8)
+    axes[0][0].set_ylabel("ρ(k)")
+    fig.tight_layout()
+    fig.savefig(out / "cores" / "rich-club.svg")
+    plt.close(fig)
+
+
+def core_section(out: Path, cfg: dict) -> list[str]:
+    """README section for the cores stage; every number is read from the cores output files."""
+    L: list[str] = []
+    w = L.append
+    cc = cfg["cores"]
+    w("## S3 Network core (\"hạt nhân\", D048)\n")
+    w(f"Definition: {cc['definition']} Computed on the {cc['graph']}. Strict variant: {cc['strict_variant']['meaning']}. "
+      f"Rich club: {cc['rich_club']['coefficient']}, against {cc['rich_club']['replicates']} degree-preserving rewirings ({cc['rich_club']['swaps_per_edge']} swaps per edge); {cc['rich_club']['rule']}. "
+      f"Hyper-authorship check: {cc['hyper_authorship_check']}\n")
+    rows = []
+    for name in cc["networks"]:
+        c = _j(out / "cores" / f"cores-{name}.json")
+        inner, s, rc = c["innermost_core"], c["strict_variant"], c["rich_club"]
+        shares = ", ".join(_f(x["largest_single_item_share"], 2) for x in inner["components"][:5])
+        rows.append([name, c["nodes"], c["edges"], c["k_max"], inner["nodes"], len(inner["components"]), shares,
+                     s["k_max"], s["innermost_core"]["nodes"], s["innermost_overlap_with_all_edges_core"],
+                     "none" if rc["k_range"] is None else f"{rc['k_range'][0]}–{rc['k_range'][1]} ({len(rc['degrees_with_rich_club'])} of {len(rc['rows'])} degrees)"])
+    w(_table(["Network", "nodes", "edges", "k_max", "innermost core nodes", "its components", "largest single-paper share (per component)",
+              "strict k_max", "strict innermost nodes", "in both innermost cores", "rich-club degrees (rule holds)"], rows) + "\n")
+    for name in cc["networks"]:
+        c = _j(out / "cores" / f"cores-{name}.json")
+        inner = c["innermost_core"]
+        single = [x for x in inner["components"] if x["largest_single_item_share"] == 1.0]
+        kind = "researchers" if name == "N1" else "organizations"
+        w(f"**{name} innermost core** (k = {c['k_max']}, {inner['nodes']} {kind} in {len(inner['components'])} component(s); "
+          f"{len(single)} component(s) are a single paper's clique by the declared check). Members by PageRank: `cores/innermost-core-{name}.csv`; "
+          f"strict variant (repeated collaboration only): `cores/innermost-core-strict-{name}.csv`.\n")
+        members = _c(out / "cores" / f"innermost-core-strict-{name}.csv")
+        extra = ["organizations"] if name == "N1" else []
+        w(f"Strict-variant innermost core of {name} (k = {c['strict_variant']['k_max']}), top 10 by PageRank:\n")
+        w(_table(["component", "name", *extra, "papers", "community", "PageRank"],
+                 [[m["component"], m["name"], *[m[e] for e in extra], m["papers"], m["community"], f"{float(m['pagerank']):.2e}"] for m in members[:10]]) + "\n")
+        ov = c["core_community_overlap"]
+        w(f"Spread of {name} k-cores over the headline Leiden communities: " + "; ".join(
+            f"k = {o['k']}: {o['core_nodes']} nodes in {o['communities_touched']} communities (largest holds {_f(o['largest_community_share'], 2)})" for o in ov) + ".\n")
+        nuclei = c["community_nuclei"][:6]
+        w(f"Community nuclei of {name} (largest communities; nucleus = members with the community's highest core number, top {cc['community_nuclei']['top_n']} by PageRank; all: `cores/community-nuclei-{name}.csv`):\n")
+        w(_table(["community", "size", "nucleus k", "nucleus size", "mean core number", "nucleus (top by PageRank)"],
+                 [[r["community"], r["size"], r["nucleus_k"], r["nucleus_size"], _f(r["mean_coreness"], 2), r["nucleus_top"]] for r in nuclei]) + "\n")
+    w("Figures: `cores/core-profile.svg` (k-core size against k, all edges and the strict variant), `cores/rich-club.svg` (ρ(k) with the rewiring band). "
+      "Per-vertex core numbers: `cores/coreness-N*.csv.gz`.\n")
+    return L
 
 
 def build_readme(out: Path, cfg: dict) -> str:
@@ -208,6 +288,8 @@ def build_readme(out: Path, cfg: dict) -> str:
         w("  Excluded government parents (sample/count): " + f"{len(ru['excluded_parents'])} parents skipped: " + "; ".join(f"{p['parent_name']} ({p['edges_skipped']})" for p in ru["excluded_parents"][:12]) + ("; …" if len(ru["excluded_parents"]) > 12 else "") + ".")
     w("")
     w("Figure: `communities/community-sizes.svg` (rank-size plot of the headline communities; many tiny components produce the long tail).\n")
+    if "cores" in cfg and (out / "cores" / "cores-summary.json").exists():
+        L.extend(core_section(out, cfg))
     # trends
     w("## Trend metrics (specification 5.4)\n")
     w("Per subject and year: paper count, share of that year's 13,617-paper corpus (2,240 / 1,997 / 2,217 / 3,121 / 4,042 papers in 2021-2025), compound annual growth of the share 2021→2025, least-squares slope of the share with its p-value, year-over-year change, and class. "
