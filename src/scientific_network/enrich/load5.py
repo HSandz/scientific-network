@@ -5,6 +5,7 @@ layer is added with labeled lookups and 5,000-row transactions, then per-label a
 are reconciled against the canonical file. v4 nodes only gain properties from ``node_enrichments``.
 """
 
+import json
 import os
 from collections import Counter
 from pathlib import Path
@@ -17,6 +18,7 @@ from neo4j.exceptions import DriverError, Neo4jError
 from scientific_network.collect.storage import digest, write_json
 from scientific_network.contracts import GraphArtifact
 from scientific_network.enrich.graph5 import ENRICH_LABELS, RELATION_SPEC, enriched_counts, split_layers, validate_enriched
+from scientific_network.enrich.public_graph import PublicGraphArtifact, read_public_graph
 from scientific_network.graph.load import BATCH_SIZE, _count, _run_batches, flat, import_graph
 
 ENRICHED_BOLT_PORT = 7690
@@ -127,12 +129,23 @@ def import_enrichment(session, graph: dict, *, batch_size: int = BATCH_SIZE) -> 
             "transactions": transactions}
 
 
-def build(graph_path: Path, report_path: Path, *, batch_size: int = BATCH_SIZE, replace_enrichment: bool = False) -> dict:
-    import json
+def build(graph_path: Path, report_path: Path, *, batch_size: int = BATCH_SIZE, replace_enrichment: bool = False,
+          public_manifest: Path | None = None) -> dict:
     if report_path.exists() or report_path.resolve() == graph_path.resolve():
         raise ValueError(f"choose a new report path: {report_path} already exists (or is the graph file); load reports are never overwritten")
-    graph = json.loads(graph_path.read_text(encoding="utf-8"))
-    errors = validate_enriched(graph)
+    public_base_sha256 = None
+    if public_manifest is None:
+        if graph_path.suffix == ".gz":
+            raise ValueError("pass --public-manifest to load a compressed public graph")
+        data = graph_path.read_bytes()
+        graph = json.loads(data)
+        file_sha256 = digest(data)
+        del data
+        if "public_release" in graph:
+            raise ValueError("pass the original compressed graph and --public-manifest to load a public release")
+    else:
+        graph, file_sha256, public_base_sha256 = read_public_graph(graph_path, public_manifest)
+    errors = validate_enriched(graph, public_base_layer_sha256=public_base_sha256)
     if errors:
         raise ValueError("import blocked by enriched-graph errors: " + "; ".join(errors[:5]))
     load_dotenv(override=False)
@@ -142,7 +155,8 @@ def build(graph_path: Path, report_path: Path, *, batch_size: int = BATCH_SIZE, 
     uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
     check_enriched_target(uri)
     base, _ = split_layers(graph)
-    artifact = GraphArtifact.model_validate(base)
+    artifact_type = PublicGraphArtifact if public_manifest is not None else GraphArtifact
+    artifact = artifact_type.model_validate(base)
     try:
         with GraphDatabase.driver(uri, auth=(os.environ.get("NEO4J_USERNAME", "neo4j"), password), connection_timeout=15) as driver:
             driver.verify_connectivity()
@@ -162,10 +176,12 @@ def build(graph_path: Path, report_path: Path, *, batch_size: int = BATCH_SIZE, 
         raise ValueError(f"Neo4j import failed: {type(exc).__name__}: {str(getattr(exc, 'message', None) or exc)[:300]}") from None
     endpoint = urlsplit(uri)
     report = {"stage": "load-enriched", "graph_version": graph["graph_version"], "base_graph_version": graph["base_graph_version"],
-              "input_sha256": digest(graph_path.read_bytes()), "neo4j_endpoint": f"{endpoint.scheme}://{endpoint.hostname}:{endpoint.port}",
+              "input_sha256": file_sha256, "neo4j_endpoint": f"{endpoint.scheme}://{endpoint.hostname}:{endpoint.port}",
               "counts": enriched_counts(graph), "v4_layer_database": v4, "stale_enrichment_found": stale, "stale_enrichment_removed": removed,
               "enrichment_layer_database": added,
               "vector_index": "not created here; created with the embedding index (specification §6.2)",
               "semantic_accuracy": "not_measured_by_this_stage"}
+    if public_manifest is not None:
+        report["public_release"] = graph["public_release"]
     write_json(report_path, report)
     return report

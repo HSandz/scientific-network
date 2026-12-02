@@ -91,13 +91,16 @@ def node_id_for(node: dict) -> str:
     return entity_id(node["label"], props.get("key", ""))
 
 
-def validate_enriched(graph: dict, *, base_validator=None) -> list[str]:
+def validate_enriched(graph: dict, *, base_validator=None, public_base_layer_sha256: str | None = None) -> list[str]:
     """Structural checks for the enrichment layer and for the integrity of the v4 layer. Not a semantic accuracy claim."""
     errors: list[str] = []
     if graph.get("schema_version") not in (SCHEMA_VERSION, SCHEMA_VERSION_V2, SCHEMA_VERSION_V3):
         errors.append(f"unexpected schema_version {graph.get('schema_version')!r}")
     base, enrich = split_layers(graph)
-    if v4_layer_sha256(base) != graph.get("base_layer_sha256"):
+    if public_base_layer_sha256 is not None:
+        if v4_layer_sha256(base) != public_base_layer_sha256:
+            errors.append("redacted base layer differs from the public fingerprint")
+    elif v4_layer_sha256(base) != graph.get("base_layer_sha256"):
         errors.append("v4 layer differs from the base layer recorded at build time")
     if base_validator is not None:
         errors.extend(f"v4 layer: {e}" for e in base_validator(base))

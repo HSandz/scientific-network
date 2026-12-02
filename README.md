@@ -69,7 +69,7 @@ sentence, and the small model can still choose the wrong query.
 | --- | --- |
 | System URL (deployed Navigator) | **pending**: deployment prepared ([plan](ops/azure/navigator-deployment.md)), awaiting approval |
 | arXiv report | **pending** (milestone M5) |
-| Data release (enrichment layer, analysis outputs, benchmark) | **draft — publish pending**: [`data-v1` draft](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) (`57.5 MB` tarball + `MANIFEST.json`, abstracts redacted, CC BY 4.0 + third-party terms; once published, resolves at `releases/tag/data-v1`) |
+| Data release (enriched graph, analysis outputs, benchmark) | [`data-v1` on GitHub Releases](https://github.com/HSandz/scientific-network/releases/tag/data-v1) (redacted graph archive, `MANIFEST.json`, import instructions, and data licences) |
 | Frozen v4 Explorer (earlier deliverable) | <https://scientific-network-explorer.pages.dev/> |
 
 ### Key results and their caveats
@@ -109,9 +109,11 @@ Generated text in the app is labelled "AI-generated from graph data".
 
 ### Quick start (local)
 
+For graph queries and benchmark reuse, follow the import instructions in the [`data-v1` archive](https://github.com/HSandz/scientific-network/releases/tag/data-v1). The archive includes the redacted graph and a manifest for the `--public-manifest` import.
+
 Requires Python 3.12, [uv](https://docs.astral.sh/uv/), Node.js, Docker, and an ignored `.env` with
-`NEO4J_PASSWORD`. A fresh clone has no graph files (they are ignored). Restore them from the data
-release when it is published, or rebuild from the original sources.
+`NEO4J_PASSWORD`. The full Navigator setup below uses locally built graph files and a separate text
+index. A fresh clone needs those files built from the original sources.
 
 ```bash
 uv sync --locked --group dev --extra analysis --extra report

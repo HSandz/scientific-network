@@ -1642,3 +1642,20 @@ The user asked for a simpler, general chatbot with no pipelines or behaviour tha
 - **Models.** Unchanged. The new prompts have not been run on the production Qwen3.5-9B.
 - **Not deployed.** Needs the coordinated release described in `ops/azure/navigator-deployment.md`, section 5.
 - Related work: [WORK-2026-11-30-001](work-log/2026-11-30-001-ask-agent-loop.md).
+
+## D048 — Redacted public data release and verified Neo4j import (2026-12-02)
+
+The user requested correction and publication of the initial `data-v1` draft. The public export is
+derived from `enriched-cb371912e308` and retains the original graph fingerprint and stable IDs. The
+release manifest records a separate fingerprint of the redacted base layer and a checksum of the
+compressed public graph. The `--public-manifest` import checks both and accepts the redacted topic
+evidence schema. The canonical loader continues to require topic excerpts and the original fingerprint.
+
+The release scan checks overlapping ten-word windows from the corpus. Exact known paper titles are
+allowed in bibliographic fields. Generated descriptions with matches are replaced by hashes. Source
+graphs, audit and evaluation artifacts stay frozen, and the source-specific licences still apply.
+
+Make `data-v1` point to the exact release-builder commit. The data release runs independently of
+the Azure API and Cloudflare Pages deployment workflows on `main`.
+
+Related work: [WORK-2026-12-02-001](work-log/2026-12-02-001-public-data-release.md).

@@ -6,9 +6,9 @@ quality and analysis outputs, the QA benchmark questions and references, the com
 entity descriptions, a MANIFEST.json with SHA-256 hashes, a README and per-source licence and
 attribution notes. Follows docs/source-policy.md: no abstract text, no raw downloads, no PDFs.
 
-The build verifies itself. When the local OpenAlex works table is available, it scans every bundled
-text file for verbatim 10-word windows of corpus abstracts (windows inside the paper's own title
-excluded) and fails if any are found.
+The build scans bundled text for verbatim 10-word windows at every position in the local
+OpenAlex abstracts. It excludes windows inside the source paper's title and fails on any
+remaining match.
 
 Usage (from the repository root):
   uv run python ops/release/build-data-release.py \
@@ -19,6 +19,7 @@ Publishing (GitHub release or Zenodo) is a separate, manual step that needs the 
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -28,9 +29,12 @@ import shutil
 import subprocess
 import tarfile
 import time
-from typing import Any
+from typing import Any, Iterator, TextIO
+
+from scientific_network.enrich.graph5 import split_layers, v4_layer_sha256
 
 RELEASE_ID = "research-trend-navigator-data-v1"
+PUBLIC_GRAPH_PATH = "graph/enriched-graph-v3.public.json.gz"
 GRAPH_PATH = Path("data/processed/enriched-graph-v3/graph.json")
 GRAPH_SHA256 = "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3"
 GRAPH_VERSION = "enriched-cb371912e308"
@@ -85,7 +89,7 @@ EXCLUSIONS: list[tuple[str, str]] = [
     ("Evidence `excerpt` text in graph v3 (14,222 inferred_topic records)", "Abstract sentences; source policy publishes IDs, locators and hashes, not abstract text. Replaced by `excerpt_sha256`."),
     ("data/processed/rag-v1/chunks.json", "Abstract sentence chunks (abstract text)."),
     ("data/processed/rag-v1/vectors.sqlite", "Stores abstract-chunk text next to the embeddings."),
-    ("6 generated entity descriptions in graphrag/entity-descriptions.json", "They copied a clause verbatim from an abstract; replaced by `description_sha256`."),
+    ("Generated entity descriptions with verbatim abstract matches", "Matched descriptions are replaced by `description_sha256` in `graphrag/entity-descriptions.json`."),
     ("data/interim/release-v1/works.jsonl and all OpenAlex responses", "Raw downloads; contain abstracts (inverted indexes); immutable local cache."),
     ("data/raw/** (including data/raw/enrichment-v1 Wikipedia/Wikidata fetches)", "Raw downloads; Wikipedia page text stays local (source policy)."),
     ("Paper PDFs and GROBID TEI", "Not redistributable; none are bundled."),
@@ -118,56 +122,70 @@ def write_public_graph(dest: Path) -> dict[str, Any]:
     g = json.loads(GRAPH_PATH.read_text(encoding="utf-8"))
     if g.get("graph_version") != GRAPH_VERSION:
         raise SystemExit(f"unexpected graph_version {g.get('graph_version')}")
+    source_base_layer_sha256 = g["base_layer_sha256"]
     redacted = 0
     for ev in g.get("evidence") or []:
         x = ev.get("excerpt")
         if isinstance(x, str) and x:
             ev["excerpt_sha256"] = hashlib.sha256(x.encode("utf-8")).hexdigest()
             ev["excerpt"] = None
-            ev["excerpt_redacted"] = "abstract text not redistributed (docs/source-policy.md)"
             redacted += 1
+    base_layer, _ = split_layers(g)
+    public_base_layer_sha256 = v4_layer_sha256(base_layer)
     g["public_release"] = {
         "release_id": RELEASE_ID,
         "derived_from_graph_sha256": GRAPH_SHA256,
+        "base_layer_sha256": public_base_layer_sha256,
         "evidence_excerpts_redacted": redacted,
         "note": "Identical to graph v3 except evidence excerpts (abstract sentences) are replaced by their SHA-256.",
     }
     dest.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(dest, "wt", encoding="utf-8", compresslevel=9) as fh:
         json.dump(g, fh, ensure_ascii=False, separators=(",", ":"))
-    return {"redacted_excerpts": redacted, "nodes": len(g["nodes"]), "edges": len(g["edges"])}
+    return {
+        "path": PUBLIC_GRAPH_PATH,
+        "source_base_layer_sha256": source_base_layer_sha256,
+        "public_base_layer_sha256": public_base_layer_sha256,
+        "redacted_excerpts": redacted,
+        "nodes": len(g["nodes"]),
+        "edges": len(g["edges"]),
+    }
 
 
 _TOK = re.compile(r"[a-z0-9]+")
 
 
-def abstract_shingles(window: int = 10) -> set[str] | None:
-    """Every aligned 10-word window of every corpus abstract, minus windows inside the paper's title."""
+def _windows(words: list[str], window: int) -> Iterator[str]:
+    for i in range(len(words) - window + 1):
+        yield " ".join(words[i:i + window])
+
+
+def abstract_scan_inputs(window: int = 10) -> tuple[set[str], set[str]]:
+    """Collect overlapping corpus windows, excluding windows from the same paper's title."""
     if not WORKS_JSONL.exists():
-        return None
+        raise SystemExit(f"{WORKS_JSONL} is required for the abstract scan")
     shingles: set[str] = set()
+    titles: set[str] = set()
     with WORKS_JSONL.open(encoding="utf-8") as fh:
         for line in fh:
             o = json.loads(line)
             oa = o.get("openalex") or {}
             words = _TOK.findall((oa.get("abstract") or "").lower())
-            title = " ".join(_TOK.findall((oa.get("title") or "").lower()))
-            for i in range(0, max(0, len(words) - window + 1), window):
-                w = " ".join(words[i:i + window])
-                if w not in title:
-                    shingles.add(w)
-    return shingles
+            title = _TOK.findall((oa.get("title") or "").lower())
+            if title:
+                titles.add(" ".join(title))
+            title_windows = set(_windows(title, window))
+            shingles.update(w for w in _windows(words, window) if w not in title_windows)
+    return shingles, titles
 
 
 def _has_window(text: str, shingles: set[str], window: int = 10) -> bool:
     words = _TOK.findall(text.lower())
-    return any(" ".join(words[i:i + window]) in shingles for i in range(len(words) - window + 1))
+    return any(w in shingles for w in _windows(words, window))
 
 
-def sanitize_entity_descriptions(path: Path, shingles: set[str] | None) -> int:
+def sanitize_entity_descriptions(path: Path, shingles: set[str]) -> int:
     """Redact the few generated descriptions that copied a clause verbatim from an abstract."""
-    if shingles is None:
-        raise SystemExit(f"{WORKS_JSONL} is needed to check entity descriptions for abstract text")
     data = json.loads(path.read_text(encoding="utf-8"))
     n = 0
     for rec in data.get("descriptions") or []:
@@ -181,25 +199,64 @@ def sanitize_entity_descriptions(path: Path, shingles: set[str] | None) -> int:
     return n
 
 
-def abstract_scan(bundle: Path, shingles: set[str] | None, window: int = 10) -> dict[str, Any]:
-    """Count verbatim abstract windows in bundled text files (titles excluded)."""
-    if shingles is None:
-        return {"status": "not_run", "reason": f"{WORKS_JSONL} not available"}
+def _json_text_fields(value: Any, *, is_title: bool = False) -> Iterator[tuple[str, bool]]:
+    if isinstance(value, str):
+        yield value, is_title
+    elif isinstance(value, list):
+        for item in value:
+            yield from _json_text_fields(item)
+    elif isinstance(value, dict):
+        is_paper = value.get("label") == "Paper"
+        for key, item in value.items():
+            yield key, False
+            yield from _json_text_fields(item, is_title=_title_field(key, is_paper))
+
+
+def _title_field(key: str, is_paper: bool) -> bool:
+    return key in {"title", "paper_title"} or (is_paper and key == "name")
+
+
+def _text_fields(stream: TextIO, suffix: str) -> Iterator[tuple[str, bool]]:
+    if suffix == ".json":
+        yield from _json_text_fields(json.load(stream))
+    elif suffix == ".jsonl":
+        for line in stream:
+            yield from _json_text_fields(json.loads(line))
+    elif suffix == ".csv":
+        reader = csv.DictReader(stream)
+        for column in reader.fieldnames or []:
+            yield column, False
+        for row in reader:
+            is_paper = row.get("label") == "Paper"
+            for column, value in row.items():
+                if isinstance(value, str):
+                    yield value, _title_field(column, is_paper)
+    else:
+        yield from ((line, False) for line in stream)
+
+
+def abstract_scan(bundle: Path, shingles: set[str], titles: set[str], window: int = 10) -> dict[str, Any]:
+    """Count matches in logical text fields, exempting verified bibliographic titles."""
     hits: dict[str, int] = {}
     for path in sorted(bundle.rglob("*")):
         if not path.is_file():
             continue
-        opener = gzip.open if path.suffix == ".gz" else open
+        compressed = path.suffix == ".gz"
+        opener = gzip.open if compressed else open
+        suffix = path.with_suffix("").suffix if compressed else path.suffix
         n = 0
-        with opener(path, "rt", encoding="utf-8", errors="ignore") as fh:  # type: ignore[operator]
-            for line in fh:
-                words = _TOK.findall(line.lower())
-                for i in range(len(words) - window + 1):
-                    if " ".join(words[i:i + window]) in shingles:
-                        n += 1
+        with opener(path, "rt", encoding="utf-8") as fh:  # type: ignore[operator]
+            for field, is_title in _text_fields(fh, suffix):
+                if len(field) < 2 * window - 1:
+                    continue
+                words = _TOK.findall(field.lower())
+                if is_title and " ".join(words) in titles:
+                    continue
+                n += sum(w in shingles for w in _windows(words, window))
         if n:
             hits[str(path.relative_to(bundle))] = n
-    return {"status": "run", "window_words": window, "abstract_shingles": len(shingles), "files_with_hits": hits}
+    return {"status": "run", "window_words": window, "window_stride_words": 1,
+            "abstract_shingles": len(shingles), "files_with_hits": hits}
 
 
 def readme(manifest: dict[str, Any]) -> str:
@@ -217,7 +274,7 @@ analysis, GraphRAG community reports and a multi-hop QA benchmark.
 - Source graph SHA-256: `{GRAPH_SHA256}`. The bundled graph differs only in redacted evidence excerpts
   (`public_release` block inside the file).
 - Built {manifest['built_at']} from code commit `{manifest['code_commit']}`.
-- Hashes of every file: `MANIFEST.json`.
+- File checksums, redaction counts and the public base-layer fingerprint are in `MANIFEST.json`.
 
 ## Contents
 
@@ -246,9 +303,25 @@ and attribution. OpenAlex, ROR and Wikidata facts are CC0 1.0.
 
 ## Loading
 
-The graph file is the project's graph JSON (`nodes`, `edges`, `evidence`, `node_enrichments`,
-`affiliation_observations`). Load it with the repository's loader into an isolated Neo4j Community
-database; see the repository README.
+Download `{RELEASE_ID}.tar.gz` from the [data-v1 release](https://github.com/HSandz/scientific-network/releases/tag/data-v1)
+and extract it. From a clone of the repository at tag `data-v1`, follow the README's Python, uv,
+Docker and Neo4j password setup. Point `BUNDLE` to the extracted bundle with an absolute path.
+Use a fresh local `neo4j-enriched` database on Bolt port 7690.
+
+```bash
+uv sync --locked --group dev
+docker compose up -d --wait neo4j-enriched
+BUNDLE=/absolute/path/to/{RELEASE_ID}
+NEO4J_URI=bolt://127.0.0.1:7690 uv run research-network enrich load-graph \\
+  --graph "$BUNDLE/{PUBLIC_GRAPH_PATH}" \\
+  --public-manifest "$BUNDLE/MANIFEST.json" \\
+  --report reports/runs/public-data-v1-load.json
+```
+
+The import verifies the compressed graph's SHA-256 and the redacted base-layer fingerprint.
+Expected database totals are {manifest['graph']['nodes']:,} nodes and {manifest['graph']['edges']:,}
+relationships. The bundle supports graph and benchmark reuse. Abstract-based search in the full
+Navigator also needs a locally rebuilt text index.
 """
 
 
@@ -271,9 +344,9 @@ def build(out_dir: Path) -> dict[str, Any]:
     if bundle.exists():
         shutil.rmtree(bundle)
     bundle.mkdir(parents=True)
-    graph_info = write_public_graph(bundle / "graph" / "enriched-graph-v3.public.json.gz")
+    graph_info = write_public_graph(bundle / PUBLIC_GRAPH_PATH)
     files: list[dict[str, Any]] = [{
-        "path": "graph/enriched-graph-v3.public.json.gz",
+        "path": PUBLIC_GRAPH_PATH,
         "source": str(GRAPH_PATH),
         "licence": LICENCE_CLASSES["graph"],
         "description": f"Enriched graph v3 (gzip JSON), evidence excerpts redacted ({graph_info['redacted_excerpts']:,})",
@@ -287,7 +360,7 @@ def build(out_dir: Path) -> dict[str, Any]:
             (bundle / d).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(s, bundle / d)
             files.append({"path": str(d), "source": str(s), "licence": LICENCE_CLASSES[lic], "description": desc})
-    shingles = abstract_shingles()
+    shingles, titles = abstract_scan_inputs()
     redacted_desc = sanitize_entity_descriptions(bundle / "graphrag" / "entity-descriptions.json", shingles)
     graph_info["redacted_entity_descriptions"] = redacted_desc
     for f in files:
@@ -308,7 +381,7 @@ def build(out_dir: Path) -> dict[str, Any]:
     }
     (bundle / "LICENSES.md").write_text(LICENSES_MD, encoding="utf-8")
     (bundle / "README.md").write_text(readme(manifest), encoding="utf-8")
-    scan = abstract_scan(bundle, shingles)
+    scan = abstract_scan(bundle, shingles, titles)
     manifest["abstract_text_scan"] = scan
     manifest["readme_sha256"] = sha256_file(bundle / "README.md")
     manifest["licenses_sha256"] = sha256_file(bundle / "LICENSES.md")

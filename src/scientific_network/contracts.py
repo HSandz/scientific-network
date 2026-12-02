@@ -67,9 +67,12 @@ class EvidenceRecord(Record):
             self.source_url, self.retrieved_at, self.raw_sha256, self.source_locator
         )):
             raise ValueError("source evidence requires URL, retrieval time, hash, and locator")
-        if self.kind == EvidenceKind.INFERRED_TOPIC and not self.excerpt:
+        if self.kind == EvidenceKind.INFERRED_TOPIC and not self._has_topic_support():
             raise ValueError("topic evidence requires supporting text")
         return self
+
+    def _has_topic_support(self) -> bool:
+        return bool(self.excerpt)
 
 
 class Edge(Record):
