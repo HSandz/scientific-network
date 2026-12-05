@@ -7,6 +7,10 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-06-003 — Ask improvement implementation](2026-12-06-003-ask-improvement.md) tracks W0–W8. W0 baseline and blind held-out check completed.
+- [WORK-2026-12-06-002 — Ask improvement plan](2026-12-06-002-ask-improvement-plan.md): completed; [detailed plan](../final-exam/ask-improvement-plan.md) with workstreams W0–W8, targets and order of work; proposal for D049, no code changed.
+- [WORK-2026-12-06-001 — Ask audit](2026-12-06-001-ask-audit.md): completed; 67 live turns on Qwen3.5-4B, render models and screenshots; 19 defects with causes and a prioritized proposal in [the audit](../final-exam/ask-audit-2026-12-06.md). No code changed.
+
 - [WORK-2026-12-02-001 — Research Trend Navigator public data release](2026-12-02-001-public-data-release.md): corrected redaction and import, verified the archive on fresh Neo4j and published GitHub `data-v1`. The Zenodo draft and reserved DOI are ready for the archive transfer.
 
 - [WORK-2026-11-30-001 — One general agent loop for Ask](2026-11-30-001-ask-agent-loop.md): complete locally; one bounded tool-use loop, one checked writer and one result contract replace the per-question pipelines (D047); quick, browser and live tiers passed, v4 not run; small-model planning limits remain and cost per question rose; not pushed or deployed.

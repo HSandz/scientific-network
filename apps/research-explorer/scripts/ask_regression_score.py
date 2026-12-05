@@ -1,0 +1,271 @@
+"""Structural checks of Ask replay artifacts. This module does not grade prose."""
+from collections import Counter, defaultdict
+from math import ceil
+from statistics import median
+
+OUTCOME_ALIASES = {
+    "clarification": "clarify", "declined": "decline", "out_of_scope": "decline",
+    "chat": "chat_reply",
+}
+ROW_KINDS = {
+    "context": "excerpt", "findings": "finding", "report": "report",
+    "paper_list": "paper",
+}
+DIMENSION_FIELDS = {
+    "year": {"year", "years", "papers_by_year", "share_by_year"},
+    "venue": {"venue", "venue_id"}, "sector": {"sector"},
+}
+MEASURE_ALIASES = {
+    "in_citations": "citations", "papers_by_year": "paper_count",
+    "share_by_year": "share", "total_papers": "paper_count",
+}
+
+
+def outcome(final, terminal):
+    if terminal == "error" or final.get("error"):
+        return "error"
+    if terminal == "ambiguous" or final.get("ambiguous") or final.get("status") == "needs_disambiguation":
+        return "ambiguous"
+    if final.get("outcome"):
+        value = final["outcome"]
+        return OUTCOME_ALIASES.get(value, value)
+    if final.get("mode") == "chat":
+        return "clarify" if final.get("category") == "clarify" else "chat_reply"
+    return "error"
+
+
+def scalars(value):
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from scalars(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from scalars(item)
+    elif value is not None:
+        yield value
+
+
+def values(value):
+    return {str(item).casefold() for item in scalars(value)}
+
+
+def kind_matches(step, expected):
+    kinds = values(expected)
+    rows = step.get("rows") or []
+    if not rows:
+        return False
+    actual = step.get("row_kind") or (step.get("view") or {}).get("row_kind")
+    if actual:
+        return str(actual).casefold() in kinds
+    result = step.get("result_kind")
+    found = ROW_KINDS.get(result)
+    if found in kinds or (result == "community" and "community" in kinds):
+        return True
+    if "total" in kinds and step.get("population_papers") is not None and step.get("metric") == "paper_count":
+        return True
+    by = (step.get("args") or {}).get("by")
+    if by:
+        return str(by).split("_")[0].casefold() in kinds
+    actual = {
+        str(row.get("entity_type") or row.get("type") or row.get("label") or "").casefold()
+        for row in rows
+    } - {""}
+    return bool(actual) and actual <= kinds
+
+
+def has_dimensions(step, expected):
+    rows = step.get("rows") or []
+    dimensions = values(step.get("dims")) | values(step.get("dimensions"))
+    chart = (step.get("view") or {}).get("chart") or step.get("chart") or {}
+    dimensions |= values(chart.get("x")) | values(chart.get("group_by"))
+    fields = set().union(*(row.keys() for row in rows))
+    return all(
+        dim in dimensions or fields.intersection(DIMENSION_FIELDS.get(dim, {dim}))
+        for dim in values(expected)
+    )
+
+
+def has_filters(step, expected):
+    args = step.get("args") or {}
+    filters = {**(args.get("filters") or {}), **(step.get("filters") or {})}
+    period = args.get("period")
+    if isinstance(period, list) and len(period) == 2:
+        filters.setdefault("year_min", period[0])
+        filters.setdefault("year_max", period[1])
+    return all(values(val) == values(filters.get(key)) for key, val in expected.items())
+
+
+def measure_key(value):
+    return MEASURE_ALIASES.get(value, value)
+
+
+def chart_measure(step):
+    view = (step.get("view") or {}).get("chart") or {}
+    chart = step.get("chart") or {}
+    return measure_key(view.get("measure") or chart.get("value") or chart.get("points") or chart.get("from"))
+
+
+def dependency_steps(steps, roots):
+    by_number = {step["step"]: step for step in steps}
+    pending = list(roots)
+    found = {}
+    while pending:
+        number = pending.pop()
+        if number in found or number not in by_number:
+            continue
+        step = by_number[number]
+        found[number] = step
+        pending.extend(step.get("depends_on") or [])
+    return list(found.values())
+
+
+def expected_steps(case, final, render):
+    """Find compatible evidence for scoring even when a legacy answer selected the wrong step."""
+    expect = case["expect"]
+    steps = [step for step in final.get("steps") or [] if step.get("status", "ok") == "ok" and step["tool"] != "find"]
+    declared = final.get("answer_steps")
+    displayed = set(declared if declared is not None else render.get("answerSteps", []))
+    selected = [step for step in steps if step["step"] in displayed]
+    candidates = steps
+    assertions = {}
+
+    def constrain(name, predicate):
+        nonlocal candidates
+        candidates = [step for step in candidates if predicate(step)]
+        assertions[name] = bool(candidates)
+
+    if "row_kind" in expect:
+        assertions["row_kind"] = any(kind_matches(step, expect["row_kind"]) for step in selected)
+        candidates = [step for step in candidates if kind_matches(step, expect["row_kind"])]
+    if "result_kind" in expect:
+        constrain("result_kind", lambda step: step.get("result_kind") in values(expect["result_kind"]))
+    if "dims" in expect:
+        constrain("dims", lambda step: has_dimensions(step, expect["dims"]))
+    if "filters" in expect:
+        if not candidates and "empty" in expect.get("outcome_in", []):
+            candidates = [step for step in final.get("steps", []) if step["tool"] != "find" and step.get("status") == "empty"]
+        constrain("filters", lambda step: has_filters(step, expect["filters"]))
+    if "tool_args" in expect:
+        constrain("tool_args", lambda step: all(
+            values((step.get("args") or {}).get(key)) and
+            values((step.get("args") or {}).get(key)) <= values(value)
+            for key, value in expect["tool_args"].items()
+        ))
+    if "measure" in expect:
+        constrain("measure", lambda step: expect["measure"] in {
+            measure_key(step.get("metric")), chart_measure(step)
+        })
+    if "entities_per_series" in expect:
+        wanted = values(expect["entities_per_series"])
+        constrain("entities_per_series", lambda step: wanted <= {
+            str(row.get("entity_id") or row.get("id") or "").casefold()
+            for row in step.get("rows") or []
+        })
+    if expect.get("from_whole_set"):
+        constrain("whole_set", lambda step: bool((step.get("args") or {}).get("entity_ids_count", 0) > 10) or
+                  bool((step.get("details") or {}).get("result_handle_total", 0) > 10))
+    if expect.get("min_hops"):
+        constrain("hops", lambda step: sum(s["tool"] != "find" for s in
+                  dependency_steps(steps, [step["step"]])) >= expect["min_hops"])
+    if "entities" in expect:
+        used = dependency_steps(steps, [s["step"] for s in candidates])
+        ids = values([s.get("args") for s in used]) | values([s.get("rows") for s in used])
+        assertions["entities"] = values(expect["entities"]) <= ids
+    if candidates and (expect.get("row_kind") or expect.get("result_kind")):
+        assertions["answer_selection"] = bool(displayed & {step["step"] for step in candidates})
+    return assertions, candidates
+
+
+def score(case, record, previous=None):
+    final = record["final"] or {}
+    render = record["render"]
+    expect = case["expect"]
+    result = outcome(final, record.get("terminal"))
+    current, candidates = expected_steps(case, final, render)
+    assertions = {"outcome": result in expect["outcome_in"], **current}
+    answerable = expect.get("not_declined", False)
+    declined = (final.get("category") in {"out_of_scope", "clarify"} or result in {"clarify", "decline"})
+    if answerable:
+        assertions["not_declined"] = not declined
+    if expect.get("pagination"):
+        earlier = {s["tool"]: s.get("args") or {} for s in (previous or {}).get("steps") or [] if s.get("status") == "ok"}
+        assertions["pagination"] = any(
+            args.get("limit", 0) > earlier[s["tool"]].get("limit", 0) or args.get("offset", 0) > earlier[s["tool"]].get("offset", 0)
+            for s in candidates if s["tool"] in earlier for args in [s.get("args") or {}]
+        )
+    wanted = {s["step"] for s in candidates}
+    chart_numbers = set(render.get("chartSteps") or [])
+    table_numbers = set(render.get("tableSteps") or [])
+    answer_numbers = set(final["answer_steps"] if final.get("answer_steps") is not None else render.get("answerSteps") or [])
+    comparable = bool(wanted and (expect.get("row_kind") or expect.get("result_kind")))
+    # A ranked table or chart from another tool is allowed if selected as another answering part.
+    # With the legacy contract, the expectations can identify superseded or irrelevant steps.
+    non_answer = (chart_numbers | table_numbers) - (answer_numbers if final.get("answer_steps") is not None else wanted)
+    non_answer_view = bool(non_answer) and comparable
+    edge_ids = set(render.get("graphEdgeIds") or [])
+    rendered_steps = {step.get("step") for step in final.get("steps") or []
+                      if edge_ids.intersection(step.get("evidence_ids") or [])}
+    allowed_graph = {s["step"] for s in dependency_steps(final.get("steps") or [], answer_numbers or wanted)}
+    if comparable and rendered_steps - allowed_graph:
+        non_answer_view = True
+    by_number = {s["step"]: s for s in final.get("steps") or []}
+    expected_measure = expect.get("measure") or (final.get("intent") or {}).get("measure")
+    chart_measures = {chart_measure(by_number[n]) for n in chart_numbers if n in by_number} - {None}
+    chart_mismatch = bool(expected_measure and chart_measures and chart_measures != {expected_measure})
+    intra = render["intraColumn"]
+    render_pass = not (non_answer_view or chart_mismatch or intra)
+    return {
+        "id": case["id"], "run": record["run"], "outcome": result,
+        "assertions": assertions, "structural_pass": all(assertions.values()),
+        "render_pass": render_pass, "edge_count": render["edgeCount"], "intra_column_edges": intra,
+        "non_answer_view": non_answer_view, "chart_measure_mismatch": chart_mismatch,
+        "answerable_declined_or_clarified": answerable and declined,
+        "latency_s": record.get("elapsed"),
+        "tokens": (final.get("usage") or {}).get("question_tokens"),
+        "plan": [{"tool": s["tool"], "args": s.get("args"), "status": s.get("status")}
+                 for s in final.get("steps") or []],
+        "plan_valid": result != "error",
+    }
+
+
+def rate(numerator, denominator):
+    return round(numerator / denominator, 4) if denominator else None
+
+
+def quantiles(items):
+    data = sorted(item for item in items if item is not None)
+    if not data:
+        return {"n": 0, "median": None, "p95": None}
+    return {"n": len(data), "median": median(data), "p95": data[ceil(len(data) * 0.95) - 1]}
+
+
+def aggregate(scores):
+    by_id = defaultdict(list)
+    for s in scores:
+        by_id[s["id"]].append(s)
+    plans = [group for group in by_id.values() if len(group) > 1]
+    stable = sum(
+        all(s["plan_valid"] and (s["plan"], s["outcome"]) == (group[0]["plan"], group[0]["outcome"]) for s in group)
+        for group in plans
+    )
+    rows = [s["assertions"]["row_kind"] for s in scores if "row_kind" in s["assertions"]]
+    edges = sum(s["edge_count"] for s in scores)
+    intra = sum(s["intra_column_edges"] for s in scores)
+    return {
+        "turns": len(scores),
+        "structural_pass": sum(s["structural_pass"] for s in scores),
+        "structural_rate": rate(sum(s["structural_pass"] for s in scores), len(scores)),
+        "render_pass": sum(s["render_pass"] for s in scores),
+        "combined_pass": sum(s["structural_pass"] and s["render_pass"] for s in scores),
+        "row_kind": {"matched": sum(rows), "expected": len(rows), "rate": rate(sum(rows), len(rows))},
+        "outcomes": dict(Counter(s["outcome"] for s in scores)),
+        "same_plan": {"stable": stable, "questions": len(plans), "rate": rate(stable, len(plans))},
+        "graph_edges": {"total": edges, "same_column": intra, "same_column_rate": rate(intra, edges)},
+        "graphs_with_edges": sum(bool(s["edge_count"]) for s in scores),
+        "graphs_with_same_column_edges": sum(bool(s["intra_column_edges"]) for s in scores),
+        "non_answer_views": sum(s["non_answer_view"] for s in scores),
+        "chart_measure_mismatches": sum(s["chart_measure_mismatch"] for s in scores),
+        "answerable_declined_or_clarified": sum(s["answerable_declined_or_clarified"] for s in scores),
+        "latency_s": quantiles(s["latency_s"] for s in scores if s["plan_valid"]),
+        "tokens": quantiles(s["tokens"] for s in scores if s["plan_valid"]),
+    }
