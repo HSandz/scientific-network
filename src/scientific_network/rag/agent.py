@@ -680,7 +680,6 @@ def stream_ask(
     resolved_overrides: dict[str, str] | None = None,
     vector_store: Any = None,
     embed_fn: Callable[[str], Any] | None = None,
-    chunk_search: Callable[[str, Any, int], list[dict[str, Any]]] | None = None,
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
     history: list[dict[str, Any]] | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -693,7 +692,6 @@ def stream_ask(
     """
     context = ToolContext(
         toolset=toolset, llm=llm, vector_store=vector_store, embed_fn=embed_fn, reports_path=reports_path,
-        chunk_search=chunk_search,
         chosen={str(k).strip().lower(): str(v) for k, v in (resolved_overrides or {}).items()},
     )
     history = list(history or [])[-conversation.HISTORY_MAX_TURNS:]

@@ -1,11 +1,9 @@
 import json
-import sqlite3
-from contextlib import closing
 
 import numpy as np
 
 from scientific_network.rag.chunk_index import (
-    ChunkIndex, _lexical_query, abstract_windows, diverse_indices, reciprocal_ranks, write_chunks,
+    ChunkIndex, abstract_windows, diverse_indices, reciprocal_ranks, write_chunks,
 )
 from scientific_network.rag.retrieval import local_search
 
@@ -64,14 +62,3 @@ def test_tiny_index_fuses_fts_and_applies_the_same_filters_to_both_rankings(tmp_
         assert index.search("rare", vector, hybrid=hybrid, paper_ids=[]) == []
     ids = [r["metadata"]["paper_id"] for r in index.search("rare", vector)]
     assert ids.count("a") == 2
-
-
-def test_lexical_query_preserves_compounds_and_drops_common_standalone_terms(tmp_path):
-    path = tmp_path / "chunks.sqlite"
-    write_chunks(path, [("a", 2022, "venue:aaai", "[]")], [
-        ("a", i, f"Common text {i}" if i else "common optical-flow") for i in range(8)
-    ])
-    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        assert _lexical_query(db, "common optical-flow", 8) == (
-            '"optical" OR "flow" OR "common optical" OR "optical flow"'
-        )

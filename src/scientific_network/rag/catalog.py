@@ -52,7 +52,6 @@ class ToolContext:
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json")
     #: Names the person already chose among several people: lower-cased name -> ID.
     chosen: dict[str, str] = field(default_factory=dict)
-    chunk_search: Callable[[str, Any, int], list[dict[str, Any]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -333,7 +332,6 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
         raise UnsupportedRequest("Text search is not available: its index is missing.")
     found = local_search(
         args["query"], toolset=context.toolset, vector_store=context.vector_store, embed_fn=context.embed_fn,
-        chunk_search=context.chunk_search,
     )
     chunks = found["chunks"][:_MAX_EXCERPTS]
     paper_ids = list(dict.fromkeys(c["metadata"]["paper_id"] for c in chunks if c.get("metadata", {}).get("paper_id")))
@@ -342,11 +340,8 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     for chunk in chunks:
         paper = titles.get(chunk.get("metadata", {}).get("paper_id"))
         if paper:
-            text = chunk["text"]
-            if context.chunk_search is not None:
-                text = text.split("\n", 1)[-1]
             rows.append({"id": paper["id"], "name": paper["title"], "type": "Paper", "year": paper.get("year"),
-                         "excerpt": _one_line(text, _EXCERPT_CHARS)})
+                         "excerpt": _one_line(chunk["text"], _EXCERPT_CHARS)})
     entity_names = {n["id"]: n for n in context.toolset.backend.get_nodes_by_ids([e["id"] for e in found["entities"][:4]])}
     for entity in found["entities"][:4]:
         node = entity_names.get(entity["id"])
@@ -359,17 +354,16 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     nodes, edges = found["subgraph_nodes"], found["subgraph_edges"]
     if not edges:
         nodes, edges = papers_and_subjects_graph(context.toolset.backend, paper_ids)
-    description = ("Abstract windows by meaning and lexical match, plus entity descriptions and community reports."
-                   if context.chunk_search is not None else
-                   "Closest abstract sentences, entity descriptions and community reports by meaning.")
     return ToolResult(
         tool="search_text", args=args, title=f"Text search: {_one_line(args['query'], 80)}",
         columns=[column("name", "Match"), column("type", "Type"), column("excerpt", "Excerpt")],
         rows=rows, ids=[r["id"] for r in rows], paper_ids=found["paper_ids"],
         subgraph_nodes=nodes, subgraph_edges=edges, source_kind="local_search", empty=not rows,
-        note=f"{description} They are examples, not a complete set, so they support no count or ranking.",
+        note=(
+            "Closest abstract sentences, entity descriptions and community reports by meaning. "
+            "They are examples, not a complete set, so they support no count or ranking."
+        ),
         result_kind="context",
-        details={"chunk_index": "rag-v2"} if context.chunk_search is not None else {},
     )
 
 

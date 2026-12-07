@@ -62,14 +62,12 @@ def local_search(
     top_reports: int = 4,
     top_entities: int = 6,
     top_chunks: int = 10,
-    chunk_search: Callable[[str, np.ndarray, int], list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Entity-centric local search: link entities -> k-hop neighborhoods -> related reports + chunks -> budget pack."""
     q_vec = embed_fn(query)
     matched_entities = vector_store.search("entity_description", q_vec, top_k=top_entities)
     matched_reports = vector_store.search("community_report", q_vec, top_k=top_reports)
-    matched_chunks = (chunk_search(query, q_vec, top_chunks) if chunk_search is not None
-                      else vector_store.search("abstract_chunk", q_vec, top_k=top_chunks))
+    matched_chunks = vector_store.search("abstract_chunk", q_vec, top_k=top_chunks)
 
     # Also run deterministic name/surface entity find over query noun phrases / tokens
     linked_ids: list[str] = []
