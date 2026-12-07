@@ -40,6 +40,8 @@ _ANSWER_SYSTEM = (
     "- Copy numbers exactly as the results write them. Never calculate new ones (no sums, differences or ratios).\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
     "Use the column meanings to say what each value measures in plain words.\n"
+    "- Never count rows or items yourself; copy only explicit numbers from the results. Put each entity's values "
+    "in its own sentence or bullet.\n"
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
@@ -58,7 +60,7 @@ _LIST_MARKER_RE = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*•])\s+")
 # Digits that are part of a name ("GPT-4", "3D", "N2") or an ordinal ("2nd") are not quantities.
 _NUMBER_RE = re.compile(r"(?<![^\W_])(?<![^\W\d_]-)\d+(?:[.,]\d+)*(?![^\W\d_])")
 _WORD_RE = re.compile(r"[^\W_][\w'’]*(?:[.\-][\w'’]+)*")
-_CONNECTORS = frozenset({"of", "the", "and", "for", "in", "on", "at", "de", "di", "la", "&"})
+_CONNECTORS = frozenset({"of", "the", "and", "for", "de", "di", "la", "&"})
 #: How the collection and its venues are named; true of every answer.
 _ALWAYS_KNOWN = (
     "AAAI Conference on Artificial Intelligence; International Joint Conference on Artificial Intelligence; "
@@ -391,7 +393,10 @@ def check_results_used(answer: str, steps: list[dict[str, Any]], trace: dict[str
         value for s in shown for row in s["rows"] for label, value in row.items()
         if label not in ("cite", "papers", "Rank", "Year") and _norm(str(value)) not in names
     ]
-    found = numbers_in(json.dumps([values, [s.get("shown") for s in shown]], ensure_ascii=False)) - numbers_in(question)
+    found = numbers_in(
+        json.dumps([values, [s.get("shown") or s.get("population_papers") or s.get("rows_total") for s in shown]],
+                   ensure_ascii=False)
+    ) - numbers_in(question)
     if any(number_readings(token) & found for token in re.findall(r"\d+(?:[.,]\d+)*", answer)):
         return []
     return ["the results are not empty, but the answer names none of their rows and gives none of their values"]

@@ -44,6 +44,24 @@ def test_shown_claims_rejects_false_rest_and_invalid_n_of_m():
     assert check_shown_claims("Only 13,181 of 13,617 papers have affiliations.", trace) == []
 
 
+def test_population_papers_satisfies_check_results_used_and_connectors_do_not_merge():
+    from scientific_network.rag.answer import check_results_used, unsupported_names
+
+    step = {
+        "step": 1,
+        "tool": "aggregate",
+        "result_kind": "ranking",
+        "columns": [column("name", "Organization"), metric_column("paper_count")],
+        "rows": [{"id": "o1", "name": "Alpha University", "paper_count": 576}],
+        "row_count": 1,
+        "total_count": 2047,
+        "population_papers": 13617,
+    }
+    trace = writer_trace([step], {1})
+    assert check_results_used("The collection contains 13,617 distinct papers [step 1].", [step], trace, "How many papers?") == []
+    assert unsupported_names("Papers by Tsinghua University at AAAI and Peking University in IJCAI.", "Tsinghua University; Peking University; AAAI; IJCAI") == []
+
+
 @pytest.mark.parametrize("kind,row,extra", [
     ("ranking", {"id": "o1", "name": "Alpha University", "paper_count": 60}, {"metric": "paper_count", "total_count": 635}),
     ("comparison", {"id": "o1", "name": "Alpha University", "paper_count": 10}, {"metric": "paper_count", "total_count": 1}),
