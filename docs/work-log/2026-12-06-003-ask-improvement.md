@@ -661,7 +661,7 @@ model settings were verified at two slots with 8,192 context each.
 Focused pool tests passed (4), `uv run pytest -q` passed (969, 1 skipped),
 and `make test-quick` passed (5/5), all exit 0. `main` stays at `a4a3375`.
 
-### 2026-12-08 — R13 W4 close-out (in progress)
+### 2026-12-08 — R13 W4 close-out completed
 
 Restored H1-retry in `1a90af9`. H2 limits the writer's view of generated
 lists, carries ties at the cut, appends source scope and caveats, and
@@ -690,7 +690,7 @@ H2 at `40c4bfb` recorded 47/67 structural and 65/67 render (runner exit
 unverified duration, and the empty-year and either-dataset queries
 triggered the absence or scope checks. Raw labels, misattributions and
 false table claims were zero. Pytest and the quick tier caught a
-separate failure inherited from H1: generated items could mask a lead
+separate H2 failure: generated items could mask a lead
 asserting that nothing was found. The bounded retry checks the lead
 itself, keeps digits from column definitions out of prompt headers and
 provides the exact scoped statement permitted for a zero result.
@@ -711,3 +711,21 @@ the shortfall band and tied at a mean of 26.5. The recorded tie-break
 retains H1-retry, which was mechanically qualified earlier. The restored
 runtime matches `755db73`. The previously failing acceptance check
 passed on restored H1. The close-out ×3 starts from the committed source.
+
+All three closing repeats at `129000f` passed both gates (runner 0,
+gate 0). Each scored 47/67 structural, 65/67 render and one fallback,
+with zero raw labels, misattributions, false table claims or list
+coverage failures. All 67 plans matched across repeats. Median/p95
+latency was 4.42/13.40 s and median/p95 tokens were 3,463/12,729 over
+the 201 turns. All three run payloads and the AI-assessed verdicts are
+under `r13/`. H1 missed the pooled R9 complete counts by 1 and 2,
+which closes W4 under the shortfall rule.
+
+Final pytest (981 passed, 1 skipped), quick tier (5/5), and browser
+tier (81 backend, 10 RAG-tool, 97 Playwright) all exited 0. Inspected
+eight screenshots of `rank-org-1` and `cmp-1` in both themes at 1440×900
+and 390×844. The ranking footer and step references were visible.
+The comparison repeats values in its brief and generated bullets.
+Model restore exited 0 and verified two slots with 8,192 context each.
+No paid or live held-out runs. `main` remains at `a4a3375`. Reviewer
+merge precedes W5 `rag-v2`.

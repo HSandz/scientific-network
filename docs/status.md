@@ -12,7 +12,7 @@
 - [x] **Production Navigator (D043):** Azure + Cloudflare Pages serve `aefcd60` lineage with hosted Qwen3.5-9B (production-only exception). D044 was pushed; live site not tested by Claude for it.
 - [x] **Ask correctness (D046), local:** per-paper attribution, whole-population counts, answers from rows, evidence graphs, follow-ups. Quick, browser, live and v4 tiers passed; pytest 859/1 skipped.
 - [x] **One general Ask loop (D047), local:** one tool-use loop, one checked writer and one result contract replace the per-question pipelines. Quick, browser and live tiers passed; v4 tier not run.
-- [ ] **D049 Ask improvement:** W2 accepted on `main` (`a4a3375`). R12b's blind pooled AI assessment scored H1-retry 27/53 and 28/53, below 29/53 required from each evaluator. G1 remains on `ask-w4` with the H0 measurement tools.
+- [ ] **D049 Ask improvement:** W2 accepted on `main` (`a4a3375`). W4 closed on `ask-w4` with H1-retry and a recorded prose shortfall. The closing runtime passed all three dev gates at 47/67 structural with 67/67 identical plans.
 - [ ] **D046 + D047 release:** not pushed, not deployed. Needs a coordinated operator release ([steps, section 5](../ops/azure/navigator-deployment.md)): runtime contract changed, index v2 and `demo-cache-v3.json` needed.
 - [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md)): some 29 Nov acceptance checks still fail (item 3).
 - [x] **GitHub data release:** [`data-v1`](https://github.com/HSandz/scientific-network/releases/tag/data-v1) is public.
@@ -21,7 +21,7 @@
 
 ## Open items and next step
 
-1. **W4 awaits reviewer disposition before W5 `rag-v2`.** The R12b pooled comparison supersedes R12's prose verdicts. R9 scored 30/53 from each evaluator. G1 scored 26/53 and 25/53 and still fails the raw-label gate (28/67 turns). W2's prior open cases are in D049.
+1. **Reviewer merge of W4, then W5 `rag-v2`.** In R13's fresh AI-assessed batch (A/B), R9 scored 27/29, H1-retry 26/27 and H2 25/28 correct and complete. H2 missed full acceptance, and the shortfall rule's tie-break selected H1-retry. W5 needs thematic retrieval for overview queries and synthesis that preserves community scope and evidence roles. W2's prior open cases are in D049.
 2. **D046 + D047 release:** production still reports broader org counts (840 top org, 576/paper). Pushing `main` triggers an API build the VM should refuse to activate.
 3. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 4. **Prompt files need separate approval to commit.**

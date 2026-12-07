@@ -1847,3 +1847,29 @@ predeclared threshold was 29/53 for each evaluator. H1 remains reverted
 and the conditional live repeats were skipped. G1 remains on `ask-w4`,
 with its raw-label gate failure open for review. The gate tooling and
 stored measurements are unchanged. See the [R12b checkpoint](work-log/2026-12-06-003-ask-improvement.md#2026-12-08--r12b-pooled-prose-comparison-completed).
+
+On 8 December 2026, R13 compared R9, H1-retry and H2 in a fresh blind
+batch (seed 1301, 53 questions per system). Two independent
+`gpt-6.2-sol` evaluators at medium effort gave AI-assessed complete
+counts of 27/29, 26/27 and 25/28, respectively. Pooled agreement was
+141/159 (κ=0.801). H2 missed the minimum of 26/28. Both candidates met
+the R9-minus-three band and tied at 26.5. The recorded tie-break selected
+the earlier qualified H1-retry runtime, restored in `129000f`.
+
+W4.2 uses short checked prose and deterministic items for multi-row
+results. The earlier placeholder writer misbound values and omitted
+rows. H2's scoped caveats, tie expansion and absence check remained a
+measured alternative. Its retry passed both mechanical gates and cut
+median lead prose from 40 to 25 words, with rows named in the lead
+falling from 63.8% to 21.3%. H1's accepted prose shortfall is 1 and 2
+answers against pooled R9 and 16 and 15 against the plan's 42/53 target.
+The committed closing runtime passed both mechanical gates in all three
+live repeats, with 47/67 structural, 65/67 render, 67/67 identical plans,
+one fallback per run and zero raw labels, misattributions or false
+table claims. W4 closes on `ask-w4` for reviewer merge.
+The H1 sample still loses ties at the cut, leaves some scope implicit
+and can claim a dataset intersection is empty without measuring it.
+W5 should distinguish evidence drawn from individual communities,
+retrieve thematic evidence for overview questions, and preserve the
+method, task and claim roles carried by the source evidence. See
+[R13 receipts](../reports/runs/WORK-2026-12-06-003/r13/).
