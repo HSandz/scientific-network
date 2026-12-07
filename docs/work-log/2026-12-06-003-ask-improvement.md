@@ -793,3 +793,21 @@ entity first on 35/36 queries. Graph-guided v2 led judged nDCG@10
 [+0.134, +0.330]) and cleared proxy P@10 (51.25% versus 27.50%).
 It is the candidate for the live gate. Receipts are under
 `reports/runs/WORK-2026-12-06-003/r15/`.
+
+The guided Ask candidate at `7f7e50b` passed both live mechanical gates
+(0/0) at 46/67 structural and 65/67 render. `text-2` lost structural
+credit after the scoped search returned weaker evidence about
+hallucination and fell back. There were two fallbacks and zero
+misattributions, raw labels, false claims or list misses. Pytest
+(987 passed, 1 skipped) and the quick tier (5/5) exited 0. The
+unscored 40-question Ask runs are in progress.
+
+Both 40-question runs and six prose graders exited 0. The AI-assessed
+complete counts were 22/19 for v1 and 16/17 for v2 (A/B). The fixed
+v1-minus-two rule failed for evaluator A. Both systems used search_text
+on 35 questions. Duplicate windows reduced the number of distinct
+papers shown, and excerpt clipping cut some supporting findings.
+The bounded retry packs the first-ranked window per distinct paper,
+as in the offline metric, and preserves query-relevant sentences
+within the same excerpt budget. It changes the evidence supplied to
+Ask without changing the scoped ranking, writer or checks.

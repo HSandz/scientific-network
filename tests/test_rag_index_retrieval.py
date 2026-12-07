@@ -12,7 +12,7 @@ from scientific_network.rag.index import (
     validate_report_grounding,
 )
 from scientific_network.rag.llm import LLMResult
-from scientific_network.rag.retrieval import global_search, local_search
+from scientific_network.rag.retrieval import global_search, local_search, query_excerpt
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
 
@@ -234,3 +234,13 @@ def test_local_search_keeps_legacy_links_and_reports_when_using_hybrid_chunks():
     )
     assert queried == ["entity_description", "community_report"]
     assert result["paper_ids"] == ["p"]
+
+
+def test_query_excerpt_preserves_relevant_sentences_and_respects_budget():
+    text = "The embeddings were trained on a variety of unrelated samples. " \
+           "The model scored 92 percent on the OpticalFlow collection. Baselines are also reported."
+    assert query_excerpt(text, "OpticalFlow", 62) == "The model scored 92 percent on the OpticalFlow collection."
+    long_sentence = "The study " + "uses the baseline " * 20 + "and tests on OpticalFlow with held-out splits."
+    excerpt = query_excerpt(long_sentence, "OpticalFlow", 72)
+    assert "OpticalFlow" in excerpt
+    assert len(excerpt) <= 72

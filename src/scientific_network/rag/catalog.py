@@ -18,7 +18,7 @@ from typing import Any, Callable
 
 from scientific_network.rag.llm import LLMError
 from scientific_network.rag.graph_evidence import papers_and_subjects_graph
-from scientific_network.rag.retrieval import local_search, map_community_findings
+from scientific_network.rag.retrieval import local_search, map_community_findings, query_excerpt
 from scientific_network.rag.linking import linked_subject_ids
 from scientific_network.rag.tools import (
     ALLOWED_RELATIONS,
@@ -336,12 +336,17 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
         raise UnsupportedRequest("Text search is not available: its index is missing.")
     subjects = ()
     search = None
-    if context.chunk_search is not None:
+    guided = context.chunk_search
+    if guided is not None:
         subjects = (linked_subject_ids(context.toolset.find_mentions(args["query"]))
                     or context.found_subjects or context.text_subjects)
 
         def search(query, vector, top_k):
-            return context.chunk_search(query, vector, top_k, subjects)
+            candidates = guided(query, vector, 2 * top_k, subjects)
+            papers = {}
+            for row in candidates:
+                papers.setdefault(row["metadata"]["paper_id"], row)
+            return list(papers.values())[:top_k]
 
     found = local_search(
         args["query"], toolset=context.toolset, vector_store=context.vector_store, embed_fn=context.embed_fn,
@@ -355,10 +360,10 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
         paper = titles.get(chunk.get("metadata", {}).get("paper_id"))
         if paper:
             text = chunk["text"]
-            if context.chunk_search is not None:
-                text = text.split("\n", 1)[-1]
+            excerpt = (query_excerpt(text.split("\n", 1)[-1], args["query"], _EXCERPT_CHARS)
+                       if guided is not None else _one_line(text, _EXCERPT_CHARS))
             rows.append({"id": paper["id"], "name": paper["title"], "type": "Paper", "year": paper.get("year"),
-                         "excerpt": _one_line(text, _EXCERPT_CHARS)})
+                         "excerpt": excerpt})
     entity_names = {n["id"]: n for n in context.toolset.backend.get_nodes_by_ids([e["id"] for e in found["entities"][:4]])}
     for entity in found["entities"][:4]:
         node = entity_names.get(entity["id"])
