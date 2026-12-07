@@ -527,20 +527,27 @@ def test_events_arrive_in_order(toolset):
 # --- Answers ------------------------------------------------------------------------------
 
 def test_a_model_answer_that_passes_the_checks_is_shown(toolset):
-    result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS),
-                 "Alpha University has the most papers, with 6 [step 1].")
+    good = {
+        "lead": "{a} has the most papers, with {n}.",
+        "refs": {"a": [1, 0, "name"], "n": [1, 0, "paper_count"]},
+        "items": [],
+        "notes": [],
+        "papers": [],
+    }
+    result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS), good)
     assert result["answer_source"] == "model" and result["answer"].startswith("Alpha University")
+    assert "[step 1]" in result["answer"]
 
 
 @pytest.mark.parametrize("wrong", [
-    "Alpha University has the most papers, with 61 [step 1].",
-    "Omega Polytechnic Institute has the most papers, with 6 [step 1].",
-    "Alpha University has the most papers, with 6 [step 4].",
+    {"lead": "{a} has the most papers, with 61.", "refs": {"a": [1, 0, "name"]}, "items": [], "notes": [], "papers": []},
+    {"lead": "Omega Polytechnic Institute has the most papers, with {n}.", "refs": {"n": [1, 0, "paper_count"]}, "items": [], "notes": [], "papers": []},
+    {"lead": "{a} has the most papers, with {n}.", "refs": {"a": [4, 0, "name"], "n": [1, 0, "paper_count"]}, "items": [], "notes": [], "papers": []},
 ])
 def test_a_model_answer_that_fails_the_checks_twice_is_replaced_by_the_rows(toolset, wrong):
     result = ask(toolset, "Which organization has the most publications?", decide(RANK_ORGS), wrong, wrong)
     assert result["answer_source"] == "fallback" and result["rejected_answer_errors"]
-    assert wrong not in result["answer"] and "Alpha University" in result["answer"]
+    assert "61" not in result["answer"] and "Omega" not in result["answer"] and "Alpha University" in result["answer"]
 
 
 @pytest.mark.parametrize("language", ["en", "vi"])
@@ -699,10 +706,10 @@ def test_an_argument_written_one_level_off_is_put_where_it_belongs(toolset, misp
 
 
 def test_a_claim_that_nothing_was_found_is_rejected_when_rows_were(toolset):
-    refusal = "The results contain no information about this."
+    refusal = {"lead": "The results contain no information about this.", "refs": {}, "items": [], "notes": [], "papers": []}
     result = ask(toolset, "Which organization published most?", decide(RANK_ORGS), refusal, refusal)
     assert result["answer_source"] == "fallback"
-    assert any("names none of their rows" in e for e in result["rejected_answer_errors"])
+    assert any("resolve at least one ref" in e for e in result["rejected_answer_errors"])
 
 
 def test_a_linked_name_can_supply_the_id_without_a_lookup_step(toolset):
