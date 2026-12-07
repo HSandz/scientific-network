@@ -1,0 +1,154 @@
+"""Pool canonical Ask evidence for blind grading and unblind complete verdicts."""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import random
+
+from ask_prose_eval_bundle import build_prose_eval_items
+
+
+VERDICTS = ("correct_and_complete", "partial", "incorrect", "unverifiable")
+SYSTEMS = ("r9", "g1", "h1-retry")
+
+
+def make_pool(bundles, seed):
+    """Shuffle matching cases and export only the evidence visible to each evaluator."""
+    entries = []
+    questions_by_case = None
+    for system, items in bundles.items():
+        questions = {item["id"]: item["question"] for item in items}
+        if not questions or len(questions) != len(items):
+            raise ValueError(f"{system}: missing or duplicate cases")
+        if questions_by_case is None:
+            questions_by_case = questions
+        if questions != questions_by_case:
+            raise ValueError(f"{system}: cases or questions differ from the reference")
+        entries.extend((system, item) for item in items)
+
+    rng = random.Random(seed)
+    rng.shuffle(entries)
+    pool, key = [], {}
+    for system, item in entries:
+        opaque = f"{rng.getrandbits(96):024x}"
+        if opaque in key:
+            raise ValueError("duplicate opaque ID")
+        key[opaque] = {"system": system, "case": item["id"]}
+        pool.append({"id": opaque, **{k: item[k] for k in ("question", "answer", "returned_rows")}})
+    return pool, key
+
+
+def read_verdicts(paths, key):
+    result = {}
+    for path in paths:
+        for item in json.loads(path.read_text())["verdicts"]:
+            opaque, verdict, reason = (item[k] for k in ("id", "verdict", "reason"))
+            if opaque not in key or opaque in result or verdict not in VERDICTS or not reason.strip():
+                raise ValueError(f"invalid or duplicate verdict for {opaque}")
+            result[opaque] = {"verdict": verdict, "reason": reason.strip()}
+    if result.keys() != key.keys():
+        raise ValueError(f"missing {len(key.keys() - result.keys())} verdicts")
+    return result
+
+
+def paired_stats(a, b):
+    n = len(a)
+    agreed = sum(x == y for x, y in zip(a, b, strict=True))
+    counts_a, counts_b = Counter(a), Counter(b)
+    chance = sum(counts_a[v] * counts_b[v] for v in VERDICTS) / (n * n)
+    return {
+        "a": {v: counts_a[v] for v in VERDICTS}, "b": {v: counts_b[v] for v in VERDICTS},
+        "agreed": agreed, "items": n, "agreement": agreed / n,
+        "kappa": (agreed / n - chance) / (1 - chance) if chance < 1 else None,
+    }
+
+
+def unblind(key, a, b):
+    by_system = {s: {} for s in SYSTEMS}
+    for opaque, record in key.items():
+        by_system[record["system"]][record["case"]] = {"a": a[opaque], "b": b[opaque]}
+    counts = {}
+    for system, cases in by_system.items():
+        counts[system] = paired_stats(*([v[grader]["verdict"] for v in cases.values()] for grader in ("a", "b")))
+    complete = VERDICTS[0]
+    decisions = {}
+    for grader in ("a", "b"):
+        minimum = counts["r9"][grader][complete] - 1
+        score = counts["h1-retry"][grader][complete]
+        decisions[grader] = {"minimum": minimum, "score": score, "accepted": score >= minimum}
+
+    changes = {}
+    for case, before in sorted(by_system["r9"].items()):
+        after = by_system["h1-retry"][case]
+        previous = [before[g]["verdict"] for g in ("a", "b")]
+        current = [after[g]["verdict"] for g in ("a", "b")]
+        if previous == current:
+            continue
+        flip = [(y == complete) - (x == complete) for x, y in zip(previous, current)]
+        if flip[0] == flip[1] == 1:
+            agreement = "gain"
+        elif flip[0] == flip[1] == -1:
+            agreement = "loss"
+        elif previous[0] == previous[1] and current[0] == current[1]:
+            agreement = "other agreed transition"
+        else:
+            agreement = None
+        changes[case] = {"agreement": agreement, "r9": before, "h1-retry": after}
+    return {
+        "assessment": "AI-assessed", "systems": counts,
+        "pooled": paired_stats(*([results[i]["verdict"] for i in key] for results in (a, b))),
+        "decision": decisions, "accepted": all(d["accepted"] for d in decisions.values()),
+        "changes": changes,
+    }
+
+
+def write_json(path, data):
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(data, stream, ensure_ascii=False, separators=(",", ":"))
+        stream.write("\n")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    build = sub.add_parser("build")
+    for system in SYSTEMS:
+        build.add_argument(f"--{system}", type=Path, required=True)
+    build.add_argument("--out", type=Path, required=True)
+    build.add_argument("--seed", type=int, required=True)
+    build.add_argument("--chunk-size", type=int, default=27)
+    score = sub.add_parser("unblind")
+    score.add_argument("--key", type=Path, required=True)
+    score.add_argument("--a", nargs="+", type=Path, required=True)
+    score.add_argument("--b", nargs="+", type=Path, required=True)
+    score.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args(argv)
+    if args.command == "build":
+        if args.chunk_size < 1:
+            parser.error("chunk size must be positive")
+        bundles = {}
+        for system in SYSTEMS:
+            with getattr(args, system.replace("-", "_")).open(encoding="utf-8") as stream:
+                bundles[system] = build_prose_eval_items([json.loads(line) for line in stream if line.strip()])
+            if len(bundles[system]) != 53:
+                parser.error(f"{system}: expected 53 canonical cases from run 1")
+        pool, key = make_pool(bundles, args.seed)
+        blind = args.out / "blind"
+        blind.mkdir(parents=True, mode=0o700)
+        private = args.out / "private"
+        private.mkdir(mode=0o700)
+        write_json(private / "key.json", key)
+        for start in range(0, len(pool), args.chunk_size):
+            write_json(blind / f"chunk-{start // args.chunk_size + 1:02}.json", pool[start:start + args.chunk_size])
+        print(f"Pooled {len(pool)} items with seed {args.seed}")
+    else:
+        key = json.loads(args.key.read_text())
+        report = unblind(key, read_verdicts(args.a, key), read_verdicts(args.b, key))
+        write_json(args.out, report)
+        print(json.dumps({k: v for k, v in report.items() if k != "changes"}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
