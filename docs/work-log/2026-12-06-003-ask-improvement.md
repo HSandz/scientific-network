@@ -585,3 +585,21 @@ W5 `rag-v2`.
 2. **Stored-run metrics (`r12/h0-*`):** `r9/final` (201 turns, ×3) had **0** raw field labels, **0** misattributed values (`20` targeted unit tests passing); `r11/g1` (67 turns) had **28** raw field labels (`rank-org-1`, `count-3`, `text-2`, etc.) and **1** misattributed (`cooc-1` distributive `"each appearing in 2 papers"` when `Pubmed` has `3`, previously hidden by `rank=2`); `r11/g2` (67 turns) had **4** raw field labels (`comm-1`, `global-1`, `text-1`, `text-2`).
 3. **R10 vs R11 prose-eval discrepancy:** R10 exported non-selected empty steps into `steps`, whereas R11 filtered strictly to `answer_steps`, leaving `edge-1`, `edge-2`, and `net-1` with `"returned_rows": []` (`ask_prose_eval_bundle.py` restores non-`find`/executed steps so empty/ambiguous cases are verifiable).
 4. **Revert & post-revert tests (`073f268`):** Reverted G2 (`ec524e7`), leaving G1 (`558947d`) + H0 tooling cleanly in place; `uv run pytest -q` (`966 passed, 1 skipped`) and `make test-quick` (`5/5` steps) exited `0`. Next: Step H1 hybrid writer on `ask-w4`.
+
+### 2026-12-08T01:45:56+07:00 — R12 H1 continuation (in progress)
+
+Reviewed and replaced the unfinished H1 diff. Commit `8330f67` keeps free
+prose and appends code-rendered items by result kind. Shared grounding
+checks the prose. The focused tests passed (105). The stored-trace replay
+diff matched R9 except for row-count data on `entity-2`, `text-2` and
+`global-1`. R9 `text-3` selected two neighbor steps and follows the
+structured-list contract. One-slot measurements and review artifacts go
+under `reports/runs/WORK-2026-12-06-003/r12/`.
+
+The first 15-turn writer replay exposed a citation-count mix-up and a
+prose table-size claim. Commit `4cadf81` added the cited-measure check
+and kept row labels and display counts out of generated prose. Its
+reviewed replay had zero flagged values, false table claims, raw labels
+or list-coverage failures, with one fallback (`cooc-1`). The 1,578-paper
+AAAI total and the single-subject year series were stated in prose.
+The committed 67-turn live run started on one 16,384-context slot.
