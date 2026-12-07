@@ -1825,3 +1825,14 @@ complete, versus 30/53 and 28/53 on the reverted `r10/f2` candidate (`count-2` g
 mostly from single-item rankings). See [R10 checkpoint](work-log/2026-12-06-003-ask-improvement.md#2026-12-08t0004460700--r10-checkpoint-w4-tooling-kept-f1--f2-reverted-after-bounded-retries-partial).
 
 On 8 December 2026, R11 on `ask-w4` added list-coverage (`min(3, rows_shown)` entities/values on rankings/trends/lists) and writer-token tracking (`30116f1`), landed Step G1 (`558947d`: column meanings, `rows_shown` = UI table size separated from `rows_total`/`rows_in_prompt`, writer table-size ban, code `truncation_footer`, `count-2` `population_papers`, per-kind fallback), and landed Step G2 (`ec524e7`, `ask-answer-v2`). **W4.2 plan deviation:** R10 showed Qwen3.5-4B cannot reliably select item count or align multi-row/year references, so code deterministically renders `min(rows_shown, 5)` items (`render_step_items`, keying `series` by explicit `year` with missing years marked `missing`), while the writer outputs only a 1–2 sentence placeholder lead checked under a per-step `anyOf` JSON schema; text answers (`search_text`, `search_communities`) remain prose (`ask-answer-v1.1`). All structural and writer gates passed (`r11/final` ×3: `47/67` × 3 structural, `65/67` × 3 render, `4,010` median tokens [+12.26%], `25.37%` writer share, `0` misattributed, `0` false claims, `0` list-coverage failures, `1.49%` fallbacks), and `count-2` stayed fixed; however, blinded AI-assessed prose evaluation scored **28/53** and **27/53** (`κ=0.9109`) against reused `r9/final` (`40/53` and `39/53`), below the `>= 39` / `>= 38` acceptance threshold due to 4B lead-placeholder mis-mapping and omitted per-year breakdowns on `profile`/`trend`. W4 is recorded as **not accepted** and left committed on `ask-w4` (`ec524e7`) for reviewer disposition before W5 (`rag-v2`). See [R11 checkpoint](work-log/2026-12-06-003-ask-improvement.md#2026-12-08t0124510700--r11-checkpoint-w4-g1--g2-pass-structuralwriter-gates-prose-evaluation-not-accepted-ask-w4-at-ec524e7).
+
+R12 tested free prose followed by code-rendered items for multi-row
+rankings, comparisons, series, paper lists and neighborhoods. Profiles,
+paths, single-row results and text retrieval kept prose only. This was a
+trial alternative to W4.2 because the 4B writer misbound placeholders and
+dropped list items. The retry passed the mechanical gates at 47/67 with
+one fallback and zero raw labels or misattributions, but both fresh
+AI-assessed evaluators scored it 34/53. Their required minima were 39 and
+38 from R9. H1 was reverted in `6fe5432`. G1 remains the W4 runtime, with
+H0's metrics and consistent prose bundles. W4 has a remaining prose and
+raw-label shortfall. R13 is W5 `rag-v2`, pending review.

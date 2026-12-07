@@ -586,7 +586,7 @@ W5 `rag-v2`.
 3. **R10 vs R11 prose-eval discrepancy:** R10 exported non-selected empty steps into `steps`, whereas R11 filtered strictly to `answer_steps`, leaving `edge-1`, `edge-2`, and `net-1` with `"returned_rows": []` (`ask_prose_eval_bundle.py` restores non-`find`/executed steps so empty/ambiguous cases are verifiable).
 4. **Revert & post-revert tests (`073f268`):** Reverted G2 (`ec524e7`), leaving G1 (`558947d`) + H0 tooling cleanly in place; `uv run pytest -q` (`966 passed, 1 skipped`) and `make test-quick` (`5/5` steps) exited `0`. Next: Step H1 hybrid writer on `ask-w4`.
 
-### 2026-12-08T01:45:56+07:00 — R12 H1 continuation (in progress)
+### 2026-12-08T01:45:56+07:00 — R12 H1 continuation (completed)
 
 Reviewed and replaced the unfinished H1 diff. Commit `8330f67` keeps free
 prose and appends code-rendered items by result kind. Shared grounding
@@ -613,3 +613,26 @@ execution details from the structured prose input and checks names
 against selected evidence. Focused tests passed again (105). The retry
 is recording on one slot, and two independent evaluations of H1 are
 running against its canonical 53-question bundle.
+
+H1 received 35/53 and 33/53 correct and complete. The retry passed the
+mechanical gate (exit 0) at 47/67, 65/67 render, 3,430 median tokens, 19.66%
+writer share, zero raw labels or misattributions, and one fallback. Its
+independent AI-assessed prose scores were 34/53 and 34/53 against required
+39 and 38. The remaining defects include incomplete ties, an incorrect
+growth denominator, and unsupported synthesis across community reports.
+Reverted H1 in `6fe5432`. The G1 runtime and H0 tooling match `6a5333f`.
+The three-repeat H1 run was conditional on both gates passing.
+
+Compared eight retry and eight restored G1 screenshots with the R9
+baseline for `rank-org-1` and `cmp-1`, at 1440×900 and 390×844 in light
+and dark. The retry's lists rendered with step chips and the ranking
+footer appeared once. The comparison repeated values beneath the prose.
+G1 retains trace-label leakage and can leave a citation chip on its own
+line. Artifacts and verdicts are under `r12/`. Local llama.cpp restoration
+exited 0 at two slots with 8,192 context each.
+
+On restored G1, `uv run pytest -q` (966 passed, 1 skipped),
+`make test-quick` (5/5), and `make test-browser` (81 backend, 10 RAG-tool,
+97 Playwright) all exited 0. The evaluator-input comparison and both
+writer replays completed. No paid model calls or live held-out runs.
+`main` stays at `a4a3375`. Next is reviewer disposition before W5.
