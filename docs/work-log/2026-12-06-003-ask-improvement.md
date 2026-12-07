@@ -439,3 +439,38 @@ All five dev invocations used one 16,384-context slot and read-only Neo4j
 `enriched-cb371912e308`. Restoring `--parallel 2` at 8,192 context per slot
 exited 0. The held-out suite stayed unrun. Next is independent review of
 whether explicit result pagination is preferable to model-selected replay.
+
+### 2026-12-07T21:54:40+07:00 — R8 checkpoint (completed)
+
+The user approved one paid dev-only run on OpenRouter `qwen/qwen3.5-9b`
+with a US$5 stop threshold. The production-model diagnostic exceeds the
+course limit (9.65B parameters). Recorder commit `895f45c` measured accepted
+C (`efd74de`, runtime tree SHA-256
+`31d795958d48578caf7c57eacdae86da3978929371dd968b56d91083b7c03a25`).
+All 170 responses reported the requested model via PrimeIntellect (72),
+Parasail (60), Together (31), DeepInfra (6) and SiliconFlow (1).
+OpenRouter response usage and the settled API-key usage delta both recorded
+US$0.038936633. All 95 schema requests
+passed the existing local validator with zero parse errors or JSON repair
+retries. The writer retried on 14 turns and fell back on 10. The 4B payloads
+do not preserve per-request JSON or writer retry counts.
+
+Against R7 C×3 run 1, structural moved 42→44/67, render 64→67/67,
+row-kind 49→52/59, and conversation structural held at 8/14. Answerable
+declines or clarifications rose 1→2, and zero-step answerable failures
+fell 1→0. All three chat cases called no tools. Both runs had zero
+lookup-only answers and zero cap errors. Median/p95 latency moved
+3.80/13.58→3.40/9.72 s and tokens moved 3,523/13,410→3,514/9,296.
+Of nine structural gains, `cmp-3` used only two years, `multi-1`
+ranked Tsinghua itself and `conv-C-3` repeated a subject search without
+the authors. Seven cases regressed. `count-2` reported 1,578 correctly
+on 9B. This is an AI-assessed payload comparison of two serving setups.
+
+`uv run pytest -q` (919 passed, 1 skipped), `make test-quick` (5/5),
+dev scorability, and the one `--in-process --suite dev --runs 1` invocation
+exited 0. The browser tier was unrun. Receipts and the payload comparison
+are under `reports/runs/WORK-2026-12-06-003/r8/`. Actual-key grep scans
+passed before and after the run. Local llama.cpp stayed at `--parallel 2`
+with 8,192 context per slot. No live held-out run or production change.
+Next is independent review of query coverage, verified follow-up references
+and writer behaviour on correct results.

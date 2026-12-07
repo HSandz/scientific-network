@@ -1770,3 +1770,5 @@ the conversation cap. The next trial exposed one typed pagination action
 for the latest ranking, including an aggregate offset. The model also
 chose replay for scope edits, which lost venue and year filters. Both
 trials were reverted. C remains the accepted runtime.
+
+On 7 December 2026, R8 ran the accepted C runtime on OpenRouter `qwen/qwen3.5-9b` for one 67-turn dev diagnostic at US$0.038936633. This is production-model evidence outside the course limit under D043.
