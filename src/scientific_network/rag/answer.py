@@ -22,8 +22,423 @@ import unicodedata
 
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
-ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
+ANSWER_PROMPT_VERSION = "ask-answer-v2"
 CURRENT_ANSWER_PROMPT = ANSWER_PROMPT_VERSION
+_TEXT_PROMPT_VERSION = "ask-answer-v1.1"
+_TEXT_TOOLS = frozenset({"search_text", "search_communities"})
+_TEXT_KINDS = frozenset({"context", "findings", "report"})
+_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z0-9_.-]+)\}")
+_MAX_ROWS_V2 = 5
+
+_ANSWER_V2_SYSTEM = (
+    "You write ONLY the short 1-2 sentence lead for an answer about AAAI and IJCAI main-track papers (2021-2025).\n"
+    "Code renders the item list and row counts below your lead, so do NOT list all items or state table size.\n"
+    "Reply with ONE JSON object matching the schema:\n"
+    '{"lead": "1-2 short sentences in the user\'s language using {a}, {n}, etc.", '
+    '"refs": {"a": [step, row_or_null, "field"]}, "notes": []}\n'
+    "Rules:\n"
+    "- NEVER write literal result entity names or numbers inside 'lead' — put {placeholders} in 'lead' AND map every "
+    'placeholder in \'refs\' to [step, 0-based row, "field"]. Every key in \'refs\' MUST appear as {key} inside \'lead\'.\n'
+    "- Use 0-based integer row index (0, 1, ...) for every row field; use null ONLY with field \"population_papers\".\n"
+    "- Cite each step's main metric (e.g. citations, betweenness, share, paper_count) with valid fields from that step.\n"
+    "- Use short lowercase placeholder keys like {a}, {b}, {n}, {m}.\n"
+    "- Check that step and field match the same step's columns in Results (never mix fields across steps).\n"
+    "- In 'lead', only corpus years (2021-2025) and numbers from the question may appear outside {}; every other number "
+    "and every result name MUST be a {placeholder}. Do not add '%' after a share placeholder.\n"
+    "- Write NO [step N] brackets and NO bullet lists; code adds items and [step N] footnotes.\n"
+    "- Keep names inside {} (never translate entity names, even in Vietnamese).\n"
+    "- Leave 'notes' as [] unless 'assumptions' is present; do NOT copy caveats or raw numbers into 'notes'.\n"
+    "Examples:\n"
+    '1) {"lead": "{a} leads with {n} papers.", "refs": {"a": [1, 0, "name"], "n": [1, 0, "paper_count"]}, "notes": []}\n'
+    '2) {"lead": "AAAI published {n} papers in 2023.", "refs": {"n": [2, null, "population_papers"]}, "notes": []}'
+)
+
+
+def _selected_steps(steps: list[dict[str, Any]], final_numbers: set[int]) -> list[dict[str, Any]]:
+    selected = [s for s in steps if s.get("step") in final_numbers] if final_numbers else []
+    if not selected:
+        selected = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
+    return selected or steps
+
+
+def _is_text_turn(steps: list[dict[str, Any]], final_numbers: set[int]) -> bool:
+    selected = [
+        s for s in _selected_steps(steps, final_numbers)
+        if s.get("status", "ok") == "ok" and not s.get("empty") and s.get("rows")
+    ]
+    if not selected:
+        return True
+    return all(s.get("tool") in _TEXT_TOOLS or s.get("result_kind") in _TEXT_KINDS for s in selected)
+
+
+def _table_counts(step: dict[str, Any]) -> tuple[int, int]:
+    rows = step.get("rows") or []
+    rows_shown = len(rows)
+    raw_total = step.get("total_count") if step.get("total_count") is not None else step.get("row_count")
+    rows_total = max(int(raw_total or 0), rows_shown)
+    return rows_shown, rows_total
+
+
+def _col_unit(key: str, val: Any, col: dict[str, str], language: str) -> str:
+    vi = language == "vi"
+    is_one = isinstance(val, (int, float)) and not isinstance(val, bool) and abs(float(val) - 1.0) < 1e-9
+    units_en = {
+        "paper_count": "paper" if is_one else "papers",
+        "total_papers": "paper" if is_one else "papers",
+        "recent_window_papers": "recent paper" if is_one else "recent papers",
+        "citations": "citation inside the corpus" if is_one else "citations inside the corpus",
+        "in_citations": "citation inside the corpus" if is_one else "citations inside the corpus",
+        "in_corpus_citations": "citation inside the corpus" if is_one else "citations inside the corpus",
+        "support_count": "shared paper" if is_one else "shared papers",
+        "degree": "neighbor" if is_one else "neighbors",
+        "betweenness": "betweenness centrality",
+        "pagerank": "PageRank centrality",
+        "eigenvector": "eigenvector centrality",
+        "strength": "weighted degree",
+        "share": "of papers",
+        "share_change": "of share",
+        "share_delta": "of share",
+        "count_change": "paper change",
+        "cagr_of_share": "compound yearly growth of share",
+        "slope_of_share": "yearly share slope",
+        "lift": "specialization lift",
+        "rca": "RCA",
+        "ppr_score": "PPR score",
+    }
+    units_vi = {
+        "paper_count": "bài báo",
+        "total_papers": "bài báo",
+        "recent_window_papers": "bài báo gần đây",
+        "citations": "trích dẫn trong tập dữ liệu",
+        "in_citations": "trích dẫn trong tập dữ liệu",
+        "in_corpus_citations": "trích dẫn trong tập dữ liệu",
+        "support_count": "bài báo chung",
+        "degree": "liên kết",
+        "betweenness": "độ trung tâm betweenness",
+        "pagerank": "độ trung tâm PageRank",
+        "eigenvector": "độ trung tâm eigenvector",
+        "strength": "bậc có trọng số",
+        "share": "tỷ lệ bài báo",
+        "share_change": "thay đổi tỷ lệ",
+        "share_delta": "thay đổi tỷ lệ",
+        "count_change": "thay đổi số bài",
+        "cagr_of_share": "tăng trưởng kép hàng năm",
+        "slope_of_share": "độ dốc tỷ lệ hàng năm",
+        "lift": "mức chuyên biệt",
+        "rca": "RCA",
+        "ppr_score": "điểm PPR",
+    }
+    table = units_vi if vi else units_en
+    if key in table:
+        return table[key]
+    return str(col.get("meaning") or col.get("label") or key)
+
+
+def _format_measure_with_unit(
+    key: str,
+    raw_val: Any,
+    col: dict[str, str],
+    language: str,
+    *,
+    signed: bool = False,
+) -> str | None:
+    fmt = col.get("format", "text")
+    text = format_value(raw_val, fmt)
+    if text in (None, "", "undefined"):
+        return None
+    if language == "vi" and fmt == "share_change" and text.endswith(" points"):
+        text = text.removesuffix(" points") + " điểm"
+    if signed and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and raw_val > 0 and not text.startswith("+"):
+        text = f"+{text}"
+    unit = _col_unit(key, raw_val, col, language)
+    if language == "vi" and key in ("share_change", "share_delta"):
+        unit = "tỷ lệ"
+    if fmt == "times" and key == "lift":
+        return text
+    return f"{text} {unit}".strip() if unit else text
+
+
+def _series_step_label(step: dict[str, Any]) -> str:
+    title = str(step.get("title") or step.get("tool") or f"Step {step['step']}")
+    if ": " in title:
+        title = title.split(": ", 1)[1]
+    title = re.sub(r",?\s*years?\s+\d{4}\s+to\s+\d{4}\s*$", "", title, flags=re.I).strip()
+    return title or f"Step {step['step']}"
+
+
+def _render_series_group(
+    series_steps: list[dict[str, Any]],
+    language: str,
+) -> list[str]:
+    vi = language == "vi"
+    missing_lbl = "thiếu" if vi else "missing"
+    all_years = sorted(
+        {
+            int(r["year"])
+            for s in series_steps
+            for r in (s.get("rows") or [])
+            if isinstance(r, dict) and r.get("year") is not None
+        }
+    )
+
+    def fmt_year_point(row: dict[str, Any], measure: str, col: dict[str, str], *, short_unit: bool) -> str:
+        val = row.get(measure)
+        fmt = col.get("format", "text")
+        text = format_value(val, fmt)
+        if text in (None, "", "undefined"):
+            return missing_lbl
+        if short_unit and measure == "paper_count":
+            return f"{text} {'bài' if vi else ('paper' if val == 1 else 'papers')}"
+        if short_unit and measure == "share":
+            return text
+        unit = _col_unit(measure, val, col, language)
+        return f"{text} {unit}".strip()
+
+    if len(series_steps) > 1:
+        lines: list[str] = []
+        raw_labels = [_series_step_label(s) for s in series_steps]
+        for s, label in zip(series_steps, raw_labels):
+            cols = {c["key"]: c for c in (s.get("columns") or []) if "key" in c}
+            measure = s.get("metric") or "paper_count"
+            col = cols.get(measure, {"key": measure, "label": measure, "format": "int"})
+            by_year = {
+                int(r["year"]): r
+                for r in (s.get("rows") or [])
+                if isinstance(r, dict) and r.get("year") is not None
+            }
+            years = all_years or sorted(by_year)
+            pts = [
+                f"{y}: {fmt_year_point(by_year[y], measure, col, short_unit=True) if y in by_year else missing_lbl}"
+                for y in years
+            ]
+            lines.append(f"- {label}: {', '.join(pts)} [step {s['step']}]")
+        return lines
+
+    step = series_steps[0]
+    rows = [r for r in (step.get("rows") or []) if isinstance(r, dict)]
+    cols = {c["key"]: c for c in (step.get("columns") or []) if "key" in c}
+    measure = step.get("metric") or "paper_count"
+    col = cols.get(measure, {"key": measure, "label": measure, "format": "int"})
+
+    if rows and all(r.get("type") == "Year" or str(r.get("name", "")).isdigit() for r in rows):
+        by_year = {int(r["year"]): r for r in rows if r.get("year") is not None}
+        if not by_year:
+            return []
+        min_y, max_y = min(by_year), max(by_year)
+        years = list(range(min_y, max_y + 1)) if (max_y - min_y) <= 6 else sorted(by_year)
+        out: list[str] = []
+        for y in years[:5]:
+            if y in by_year:
+                val_txt = fmt_year_point(by_year[y], measure, col, short_unit=False)
+                out.append(f"- {y}: {val_txt} [step {step['step']}]")
+            else:
+                out.append(f"- {y}: {missing_lbl} [step {step['step']}]")
+        return out
+
+    by_entity: dict[str, dict[int, dict[str, Any]]] = {}
+    for r in rows:
+        ename = str(r.get("name") or r.get("id") or "")
+        yr = r.get("year")
+        if not ename or yr is None:
+            continue
+        by_entity.setdefault(ename, {})[int(yr)] = r
+    years = all_years or sorted({y for pts in by_entity.values() for y in pts})
+    out = []
+    for ename, pts_map in list(by_entity.items())[:5]:
+        pts = [
+            f"{y}: {fmt_year_point(pts_map[y], measure, col, short_unit=True) if y in pts_map else missing_lbl}"
+            for y in years
+        ]
+        out.append(f"- {ename}: {', '.join(pts)} [step {step['step']}]")
+    return out
+
+
+def render_step_items(
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    language: str = "en",
+) -> list[str]:
+    """Deterministically render structured result items in table order with column meanings."""
+    selected = [
+        s for s in _selected_steps(steps, final_numbers)
+        if s.get("status", "ok") == "ok" and not s.get("empty") and s.get("rows")
+        and not (s.get("tool") in _TEXT_TOOLS or s.get("result_kind") in _TEXT_KINDS)
+    ]
+    if not selected:
+        return []
+
+    vi = language == "vi"
+    non_series_count = sum(1 for s in selected if s.get("result_kind") != "series")
+    default_limit = 3 if non_series_count >= 3 else 5
+
+    series_steps = [s for s in selected if s.get("result_kind") == "series"]
+    series_rendered = False
+    lines: list[str] = []
+
+    for step in selected:
+        kind = step.get("result_kind") or ""
+        if kind == "series":
+            if not series_rendered:
+                lines.extend(_render_series_group(series_steps, language))
+                series_rendered = True
+            continue
+
+        k = step["step"]
+        ref = f"[step {k}]"
+        rows = [r for r in (step.get("rows") or []) if isinstance(r, dict)][:default_limit]
+        cols = {c["key"]: c for c in (step.get("columns") or []) if "key" in c}
+        metric = step.get("metric")
+
+        if kind in ("ranking", "comparison"):
+            for row in rows:
+                name = str(row.get("name") or row.get("id") or "")
+                m_key = metric if (metric and metric in row and row[metric] is not None) else None
+                if not m_key:
+                    m_key = next(
+                        (c["key"] for c in (step.get("columns") or [])
+                         if c.get("key") not in ("rank", "name", "type", "year") and row.get(c.get("key")) is not None),
+                        None,
+                    )
+                parts: list[str] = []
+                if m_key:
+                    col = cols.get(m_key, {"key": m_key, "label": m_key, "format": "text"})
+                    primary = _format_measure_with_unit(m_key, row[m_key], col, language)
+                    if primary:
+                        if m_key == "share" and row.get("paper_count") is not None and row.get("denominator") is not None:
+                            pc = format_value(row["paper_count"], "int")
+                            dn = format_value(row["denominator"], "int")
+                            primary = f"{primary} ({pc}/{dn} {'bài' if vi else 'papers'})"
+                        parts.append(primary)
+                if m_key not in ("paper_count", "share") and row.get("paper_count") is not None and "paper_count" in cols:
+                    pc_text = _format_measure_with_unit("paper_count", row["paper_count"], cols["paper_count"], language)
+                    if pc_text:
+                        parts.append(pc_text)
+                lines.append(f"- {name}: {', '.join(parts)} {ref}" if parts else f"- {name} {ref}")
+
+        elif kind in ("trend", "growth"):
+            single_row = len(step.get("rows") or []) == 1
+            for row in rows:
+                name = str(row.get("name") or row.get("id") or "")
+                parts = []
+                if row.get("total_papers") is not None and "total_papers" in cols:
+                    tp = _format_measure_with_unit("total_papers", row["total_papers"], cols["total_papers"], language)
+                    if tp:
+                        parts.append(tp)
+                if single_row and row.get("first_share") is not None and row.get("last_share") is not None:
+                    fs = format_value(row["first_share"], "share")
+                    ls = format_value(row["last_share"], "share")
+                    if fs and ls:
+                        parts.append(f"tỷ lệ {fs} → {ls}" if vi else f"share {fs} to {ls}")
+                if row.get("share_change") is not None and "share_change" in cols:
+                    sc = _format_measure_with_unit("share_change", row["share_change"], cols["share_change"], language)
+                    if sc:
+                        parts.append(sc)
+                if row.get("count_change") is not None and "count_change" in cols:
+                    cc = _format_measure_with_unit("count_change", row["count_change"], cols["count_change"], language, signed=True)
+                    if cc:
+                        parts.append(cc)
+                if row.get("cagr_of_share") is not None and "cagr_of_share" in cols:
+                    cg = _format_measure_with_unit("cagr_of_share", row["cagr_of_share"], cols["cagr_of_share"], language)
+                    if cg:
+                        parts.append(cg)
+                if metric and metric not in ("total_papers", "share_change", "count_change", "cagr_of_share") and row.get(metric) is not None:
+                    mv = _format_measure_with_unit(metric, row[metric], cols.get(metric, {"key": metric, "format": "number"}), language)
+                    if mv:
+                        parts.append(mv)
+                if row.get("class"):
+                    parts.append(str(row["class"]))
+                lines.append(f"- {name}: {', '.join(parts)} {ref}" if parts else f"- {name} {ref}")
+
+        elif kind == "paper_list":
+            for row in rows:
+                title = str(row.get("title") or row.get("name") or row.get("id") or "")
+                meta: list[str] = []
+                if row.get("year") is not None:
+                    meta.append(str(row["year"]))
+                if row.get("venue"):
+                    v = str(row["venue"])
+                    short_v = "AAAI" if "AAAI" in v else ("IJCAI" if "IJCAI" in v else v)
+                    meta.append(short_v)
+                if row.get("in_citations") is not None and "in_citations" in cols:
+                    ic = _format_measure_with_unit("in_citations", row["in_citations"], cols["in_citations"], language)
+                    if ic:
+                        meta.append(ic)
+                pid = str(row.get("id") or "")
+                cite = f"[{pid}]" if _PAPER_ID_RE.fullmatch(pid) else ref
+                desc = f" ({', '.join(meta)})" if meta else ""
+                lines.append(f"- {title}{desc} {cite}")
+
+        elif kind == "neighborhood":
+            for row in rows:
+                name = str(row.get("name") or row.get("id") or "")
+                parts = []
+                if row.get("support_count") is not None:
+                    sc = _format_measure_with_unit(
+                        "support_count", row["support_count"],
+                        cols.get("support_count", {"key": "support_count", "format": "int"}), language,
+                    )
+                    if sc:
+                        parts.append(sc)
+                rel = str(row.get("relation") or "")
+                if rel and rel not in ("COLLABORATED_WITH", "COAUTHORED"):
+                    parts.append(rel.replace("_", " ").lower())
+                lines.append(f"- {name}: {', '.join(parts)} {ref}" if parts else f"- {name} {ref}")
+
+        elif kind == "path":
+            for row in rows:
+                src = str(row.get("source_name") or row.get("source") or "")
+                tgt = str(row.get("target_name") or row.get("target") or "")
+                rel = str(row.get("relation") or "").replace("_", " ").lower()
+                supp = ""
+                if row.get("support_count") is not None:
+                    sc = _format_measure_with_unit(
+                        "support_count", row["support_count"],
+                        cols.get("support_count", {"key": "support_count", "format": "int"}), language,
+                    )
+                    if sc:
+                        supp = f" ({sc})"
+                lines.append(f"- {src} — {rel} → {tgt}{supp} {ref}")
+
+        elif kind == "profile":
+            for row in rows[:1]:
+                name = str(row.get("name") or row.get("id") or "")
+                parts = []
+                if row.get("type"):
+                    parts.append(str(row["type"]))
+                if row.get("paper_count") is not None:
+                    pc = _format_measure_with_unit(
+                        "paper_count", row["paper_count"],
+                        cols.get("paper_count", {"key": "paper_count", "format": "int"}), language,
+                    )
+                    if pc:
+                        parts.append(pc)
+                for extra_k in ("sector", "country", "community"):
+                    if row.get(extra_k):
+                        parts.append(str(row[extra_k]))
+                lines.append(f"- {name}: {', '.join(parts)} {ref}" if parts else f"- {name} {ref}")
+
+        elif kind == "community":
+            for row in rows:
+                name = str(row.get("name") or row.get("id") or "")
+                parts = []
+                if row.get("community_report"):
+                    parts.append(str(row["community_report"]))
+                for c in step.get("columns") or []:
+                    ck = c.get("key")
+                    if ck in ("name", "community_report", "rank", "type") or ck not in row or row[ck] is None:
+                        continue
+                    mv = _format_measure_with_unit(ck, row[ck], c, language)
+                    if mv:
+                        parts.append(mv)
+                lines.append(f"- {name}: {', '.join(parts)} {ref}" if parts else f"- {name} {ref}")
+
+        else:
+            for row in rows:
+                name = str(row.get("name") or row.get("id") or "")
+                val = _step_metric_value(row, step)
+                lines.append(f"- {name}: {val} {ref}" if val else f"- {name} {ref}")
+
+    return lines
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -592,6 +1007,265 @@ def _prose_list_coverage_errors(
     return []
 
 
+def _structured_row(row: dict[str, Any], idx: int, columns: list[dict[str, str]]) -> dict[str, Any]:
+    out: dict[str, Any] = {"row": idx}
+    for col in columns:
+        key = col.get("key") or ""
+        if not key or key not in row or key == "excerpt":
+            continue
+        raw = row[key]
+        if key == "relation" and isinstance(raw, str):
+            out[key] = raw.replace("_", " ").lower()
+            continue
+        if raw is None or isinstance(raw, dict):
+            continue
+        text = format_value(raw, col.get("format", "text"))
+        if text not in (None, ""):
+            out[key] = text
+    if row.get("year") is not None and "year" not in out:
+        out["year"] = str(row["year"])
+    if row.get("type") == "Paper" and _PAPER_ID_RE.fullmatch(str(row.get("id"))):
+        out["cite"] = row["id"]
+    return out
+
+
+def writer_trace_v2(
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    assumptions: list[str] | None = None,
+) -> dict[str, Any]:
+    """Compact trace for ``ask-answer-v2``: capped at 5 rows per step, with raw column keys."""
+    selected = [
+        s for s in _selected_steps(steps, final_numbers)
+        if s.get("status", "ok") == "ok" and not s.get("empty") and s.get("rows")
+    ]
+    out: list[dict[str, Any]] = []
+    for step in selected:
+        cols = step.get("columns") or []
+        rows = [
+            _structured_row(r, idx, cols)
+            for idx, r in enumerate((step.get("rows") or [])[:_MAX_ROWS_V2])
+            if isinstance(r, dict)
+        ]
+        entry: dict[str, Any] = {
+            "step": step["step"],
+            "result": step.get("title") or step.get("tool"),
+            "result_kind": step.get("result_kind") or "",
+            "columns": [
+                {
+                    "key": c.get("key", ""),
+                    "label": c.get("label", ""),
+                    "meaning": c.get("meaning") or c.get("label") or c.get("key", ""),
+                }
+                for c in cols if c.get("key") != "excerpt"
+            ],
+            "rows": rows,
+        }
+        if step.get("population_papers") is not None and step.get("result_kind") not in ("profile", "series"):
+            entry["population_papers"] = format_value(step["population_papers"], "int")
+            entry["population_meaning"] = (
+                f'distinct papers matching filters (cite as [{step["step"]}, null, "population_papers"])'
+            )
+        if step.get("note"):
+            entry["note"] = step["note"]
+        if step.get("caveats"):
+            entry["caveats"] = step["caveats"]
+        out.append(entry)
+    payload: dict[str, Any] = {"steps": out}
+    if assumptions:
+        payload["assumptions"] = list(assumptions)
+    return payload
+
+
+def lead_v2_schema(trace: dict[str, Any]) -> dict[str, Any]:
+    """Strict per-step ``anyOf`` JSON schema for lead-only ``ask-answer-v2`` responses."""
+    branches: list[dict[str, Any]] = []
+    for st in trace.get("steps") or []:
+        sno = st["step"]
+        rows = st.get("rows") or []
+        row_fields = sorted({k for r in rows for k in r if k != "row"})
+        if rows and row_fields:
+            branches.append({
+                "type": "array",
+                "prefixItems": [
+                    {"type": "integer", "enum": [sno]},
+                    {"type": "integer", "minimum": 0, "maximum": len(rows) - 1},
+                    {"type": "string", "enum": row_fields},
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+            })
+        if "population_papers" in st:
+            branches.append({
+                "type": "array",
+                "prefixItems": [
+                    {"type": "integer", "enum": [sno]},
+                    {"type": "null"},
+                    {"type": "string", "enum": ["population_papers"]},
+                ],
+                "minItems": 3,
+                "maxItems": 3,
+            })
+    if not branches:
+        branches = [{
+            "type": "array",
+            "prefixItems": [{"type": "integer", "enum": [1]}, {"type": "integer", "minimum": 0}, {"type": "string", "enum": ["name"]}],
+            "minItems": 3,
+            "maxItems": 3,
+        }]
+    ref_schema: dict[str, Any] = branches[0] if len(branches) == 1 else {"anyOf": branches}
+    return {
+        "type": "object",
+        "required": ["lead", "refs", "notes"],
+        "additionalProperties": False,
+        "properties": {
+            "lead": {"type": "string"},
+            "refs": {"type": "object", "additionalProperties": ref_schema},
+            "notes": {"type": "array", "maxItems": 2, "items": {"type": "string"}},
+        },
+    }
+
+
+def _resolve_lead_ref(ref: Any, by_step: dict[int, dict[str, Any]]) -> tuple[int, str]:
+    if not isinstance(ref, (list, tuple)) or len(ref) != 3:
+        raise ValueError(f"invalid ref {ref!r}")
+    step_num, row_idx, field = ref
+    if type(step_num) is not int or step_num not in by_step:
+        raise ValueError(f"ref step {step_num!r} is not an answer step")
+    if not isinstance(field, str) or not field:
+        raise ValueError(f"ref field {field!r} is invalid")
+    step = by_step[step_num]
+    if field == "population_papers" and (row_idx is None or row_idx == 0):
+        if step.get("result_kind") == "profile" or step.get("population_papers") is None:
+            raise ValueError(f"step {step_num} has no population_papers")
+        return step_num, format_value(step["population_papers"], "int") or ""
+    if row_idx is None:
+        raise ValueError(f"step-level field {field!r} is not supported")
+    rows = step.get("rows") or []
+    if type(row_idx) is not int or not 0 <= row_idx < len(rows):
+        raise ValueError(f"ref row {row_idx!r} out of range for step {step_num}")
+    row = rows[row_idx]
+    if field == "cite":
+        pid = row.get("id")
+        if row.get("type") == "Paper" and isinstance(pid, str) and _PAPER_ID_RE.fullmatch(pid):
+            return step_num, pid
+        raise ValueError(f"ref {ref!r}: row is not a paper")
+    if field not in row:
+        raise ValueError(f"ref {ref!r}: field not in row")
+    if field == "id" and not (row.get("type") == "Paper" and _PAPER_ID_RE.fullmatch(str(row.get("id")))):
+        raise ValueError(f"ref {ref!r}: internal ID cannot be printed as text")
+    raw_val = row[field]
+    if isinstance(raw_val, dict):
+        raise ValueError(f"ref {ref!r}: mapping field cannot be embedded in a sentence")
+    if field == "relation" and isinstance(raw_val, str):
+        return step_num, raw_val.replace("_", " ").lower()
+    cols = {c.get("key"): c for c in (step.get("columns") or []) if c.get("key")}
+    fmt = (cols.get(field) or {}).get("format", "text")
+    text = format_value(raw_val, fmt)
+    if text in (None, "", "undefined"):
+        raise ValueError(f"ref {ref!r}: empty or undefined value")
+    return step_num, text
+
+
+def _attach_step_tag(text: str, step_nums: list[int]) -> str:
+    stripped = _STEP_REF_RE.sub("", text).strip()
+    stripped = re.sub(r"[ \t]{2,}", " ", stripped)
+    if not stripped or not step_nums:
+        return stripped
+    tag = f"[step {', '.join(str(n) for n in sorted(set(step_nums)))}]"
+    if stripped[-1] in ".!?":
+        return f"{stripped[:-1].rstrip()} {tag}{stripped[-1]}"
+    return f"{stripped} {tag}"
+
+
+def render_lead_v2(
+    parsed: Any,
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    asked: str,
+    language: str = "en",
+) -> tuple[str, list[str]]:
+    """Fill placeholders in lead + notes, validate unreferenced text, and append code-rendered items."""
+    if not isinstance(parsed, dict):
+        return "", ["answer reply must be a JSON object"]
+    lead_raw = str(parsed.get("lead") or "").strip()
+    if not lead_raw:
+        return "", ["lead sentence is empty"]
+    refs = parsed.get("refs")
+    if not isinstance(refs, dict):
+        return "", ["refs must be an object"]
+    raw_notes = parsed.get("notes")
+    if raw_notes is None:
+        raw_notes = []
+    if not isinstance(raw_notes, list):
+        return "", ["notes must be an array"]
+
+    selected = [
+        s for s in _selected_steps(steps, final_numbers)
+        if s.get("status", "ok") == "ok" and not s.get("empty") and s.get("rows")
+    ]
+    by_step = {s["step"]: s for s in selected}
+    errors: list[str] = []
+    allowed_q_nums = numbers_in(asked)
+    step_titles = [str(s.get("title")) for s in selected if s.get("title")]
+    allowed_names_text = "\n".join([asked, _ALWAYS_KNOWN, *step_titles])
+
+    def fill_template(template: str) -> tuple[str, list[int]]:
+        used_steps: list[int] = []
+        clean_tmpl = _STEP_REF_RE.sub("", template).strip()
+        bare = _PLACEHOLDER_RE.sub(". ", clean_tmpl)
+        if "{" in bare or "}" in bare:
+            errors.append("malformed placeholder brace in lead")
+        for n in unsupported_numbers(bare, allowed_q_nums):
+            errors.append(f"literal number {n} in lead must come from a placeholder ref")
+        for nm in unsupported_names(bare, allowed_names_text):
+            errors.append(f"unreferenced name '{nm}' in lead must come from a placeholder ref")
+
+        def replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key not in refs:
+                errors.append(f"placeholder '{{{key}}}' missing from refs")
+                return match.group(0)
+            try:
+                sno, val = _resolve_lead_ref(refs[key], by_step)
+            except ValueError as exc:
+                errors.append(str(exc))
+                return match.group(0)
+            used_steps.append(sno)
+            return val
+
+        filled = _PLACEHOLDER_RE.sub(replace, clean_tmpl)
+        filled = re.sub(r"%+", "%", filled)
+        return filled, used_steps
+
+    filled_lead, lead_steps = fill_template(lead_raw)
+    if selected and any(s.get("rows") for s in selected) and not lead_steps:
+        errors.append("lead must resolve at least one ref from an answer step")
+
+    filled_notes: list[str] = []
+    for item in raw_notes[:2]:
+        txt = str(item or "").strip()
+        if not txt:
+            continue
+        fnote, nsteps = fill_template(txt)
+        tagged = _attach_step_tag(fnote, nsteps or lead_steps[:1])
+        filled_notes.append(tagged)
+
+    trace_compat = writer_trace(steps, final_numbers)
+    combined_prose = "\n".join([filled_lead, *filled_notes])
+    errors.extend(check_table_size_claims(combined_prose, trace_compat))
+    errors.extend(check_internal_ids(combined_prose, asked))
+
+    if errors:
+        return "", list(dict.fromkeys(errors))
+
+    tagged_lead = _attach_step_tag(filled_lead, lead_steps)
+    items = render_step_items(steps, final_numbers, language)
+    footer = truncation_footer(steps, final_numbers, language)
+    lines = [tagged_lead, *items, *filled_notes, *footer]
+    return "\n".join(lines), []
+
+
 def write_answer(
     question: str,
     steps: list[dict[str, Any]],
@@ -602,26 +1276,87 @@ def write_answer(
     standalone: str | None = None,
     assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The model's answer if it passes the checks (one retry), else a per-kind summary."""
-    trace = writer_trace(steps, final_numbers, assumptions=assumptions)
-    paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
+    """Code-rendered items + placeholder lead for structured results; prose mode for text answers."""
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
+    base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
+    fallback_tokens = 0
+
+    if _is_text_turn(steps, final_numbers):
+        trace = writer_trace(steps, final_numbers, assumptions=assumptions)
+        paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
+        user = f"Question: {question}\n"
+        if asked != question:
+            user += f"It means: {standalone}\n"
+        user += f"Results:\n{json.dumps(trace, ensure_ascii=False, separators=(',', ':'))}"
+        errors: list[str] = []
+        for attempt in (0, 1):
+            retry = "" if attempt == 0 else (
+                f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Write it again using only numbers and "
+                "names exactly as the results write them, and do not state how many rows are shown."
+            )
+            try:
+                result = llm.complete(
+                    prompt_version=_TEXT_PROMPT_VERSION if attempt == 0 else f"{_TEXT_PROMPT_VERSION}-retry",
+                    system=_ANSWER_SYSTEM, user=user + retry, max_tokens=700,
+                )
+                if not getattr(result, "cache_hit", False):
+                    fallback_tokens += int(getattr(result, "prompt_tokens", 0) or 0) + int(
+                        getattr(result, "completion_tokens", 0) or 0
+                    )
+            except InvalidJSONError as exc:
+                fallback_tokens += int(getattr(exc, "prompt_tokens", 0) or 0) + int(
+                    getattr(exc, "completion_tokens", 0) or 0
+                )
+                errors = [str(exc)]
+                continue
+            except LLMError as exc:
+                errors = [str(exc)]
+                continue
+            text = result.content.strip()
+            errors = verify_answer(text, trace, asked, paper_ids) + check_results_used(text, steps, trace, asked)
+            if not errors:
+                footer = truncation_footer(steps, final_numbers, language)
+                final_text = "\n".join([text, *footer]) if footer else text
+                w_tok = _meter_call_tokens(llm, base_tokens)
+                return {
+                    "answer": final_text,
+                    "source": "model",
+                    "errors": [],
+                    "attempts": attempt + 1,
+                    "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+                    "prompt_version": _TEXT_PROMPT_VERSION,
+                }
+        w_tok = _meter_call_tokens(llm, base_tokens)
+        return {
+            "answer": render_results(steps, final_numbers, language),
+            "source": "fallback",
+            "errors": errors,
+            "attempts": 2,
+            "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+            "prompt_version": _TEXT_PROMPT_VERSION,
+        }
+
+    trace_v2 = writer_trace_v2(steps, final_numbers, assumptions=assumptions)
+    schema = lead_v2_schema(trace_v2)
     user = f"Question: {question}\n"
     if asked != question:
         user += f"It means: {standalone}\n"
-    user += f"Results:\n{json.dumps(trace, ensure_ascii=False, separators=(',', ':'))}"
-    base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
-    fallback_tokens = 0
-    errors: list[str] = []
+    user += f"Results:\n{json.dumps(trace_v2, ensure_ascii=False, separators=(',', ':'))}"
+    errors = []
     for attempt in (0, 1):
         retry = "" if attempt == 0 else (
-            f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Write it again using only numbers and "
-            "names exactly as the results write them, and do not state how many rows are shown."
+            f"\n\nPrevious JSON failed checks: {'; '.join(errors[:6])}. "
+            "Rewrite 'lead' so EVERY result name and number uses {a}, {n}, etc. inside the lead text itself (every key in "
+            "refs must appear as {key} in lead), with NO literal result names, numbers, or table sizes."
         )
         try:
             result = llm.complete(
                 prompt_version=ANSWER_PROMPT_VERSION if attempt == 0 else f"{ANSWER_PROMPT_VERSION}-retry",
-                system=_ANSWER_SYSTEM, user=user + retry, max_tokens=700,
+                system=_ANSWER_V2_SYSTEM,
+                user=user + retry,
+                schema=schema,
+                schema_name="answer_lead",
+                max_tokens=260,
             )
             if not getattr(result, "cache_hit", False):
                 fallback_tokens += int(getattr(result, "prompt_tokens", 0) or 0) + int(
@@ -636,15 +1371,15 @@ def write_answer(
         except LLMError as exc:
             errors = [str(exc)]
             continue
-        text = result.content.strip()
-        errors = (
-            verify_answer(text, trace, asked, paper_ids)
-            + check_results_used(text, steps, trace, asked)
-            + _prose_list_coverage_errors(text, steps, final_numbers, asked)
-        )
+        parsed = getattr(result, "parsed", None)
+        if parsed is None:
+            try:
+                parsed = json.loads(result.content)
+            except Exception as exc:
+                errors = [f"invalid JSON: {exc}"]
+                continue
+        final_text, errors = render_lead_v2(parsed, steps, final_numbers, asked, language)
         if not errors:
-            footer = truncation_footer(steps, final_numbers, language)
-            final_text = "\n".join([text, *footer]) if footer else text
             w_tok = _meter_call_tokens(llm, base_tokens)
             return {
                 "answer": final_text,
@@ -676,12 +1411,14 @@ def _step_metric_value(row: dict[str, Any], step: dict[str, Any]) -> str | None:
             fmt = col_by_key.get(key, {}).get("format", "text")
             val = format_value(row[key], fmt)
             if val:
+                raw_num = row[key]
+                singular = isinstance(raw_num, (int, float)) and not isinstance(raw_num, bool) and abs(float(raw_num) - 1.0) < 1e-9
                 if key in ("paper_count", "total_papers") and "papers" not in val:
-                    return f"{val} papers"
+                    return f"{val} {'paper' if singular else 'papers'}"
                 if key in ("citations", "in_citations", "in_corpus_citations"):
-                    return f"{val} citations"
+                    return f"{val} {'citation' if singular else 'citations'}"
                 if key == "support_count":
-                    return f"{val} shared papers"
+                    return f"{val} {'shared paper' if singular else 'shared papers'}"
                 return val
     return None
 
@@ -814,7 +1551,7 @@ def _sentence_for_step(step: dict[str, Any], language: str) -> str:
 
 
 def render_results(steps: list[dict[str, Any]], final_numbers: set[int], language: str) -> str:
-    """One sentence per selected step from the rows (W4.4), or a missing-rows message when none exist."""
+    """Per-kind lead sentences + code-rendered items (W4.2/W4.4), or missing-rows message when empty."""
     selected = [
         step for step in steps
         if (not final_numbers or step["step"] in final_numbers)
@@ -822,8 +1559,9 @@ def render_results(steps: list[dict[str, Any]], final_numbers: set[int], languag
     ]
     if selected:
         sentences = [_sentence_for_step(step, language) for step in selected]
+        items = render_step_items(steps, final_numbers, language)
         footer = truncation_footer(steps, final_numbers, language)
-        return "\n".join([*sentences, *footer])
+        return "\n".join([*sentences, *items, *footer])
     notes = [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note") and s.get("tool") != "find"]
     notes = notes or [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note")]
     if notes:
