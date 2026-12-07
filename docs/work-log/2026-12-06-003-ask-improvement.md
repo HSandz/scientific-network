@@ -729,3 +729,13 @@ The comparison repeats values in its brief and generated bullets.
 Model restore exited 0 and verified two slots with 8,192 context each.
 No paid or live held-out runs. `main` remains at `a4a3375`. Reviewer
 merge precedes W5 `rag-v2`.
+
+### 2026-12-08 — R14 rag-v2 retrieval (in progress)
+
+Started `ask-w5` from reviewed `main` at `3557ee9`. Registered the
+development relevance protocol in `5994650` before retrieval measurement.
+The frozen QA manifest has four global-family development cases, including
+one trend case. Its fifteen global test cases are outside this run.
+Captured baseline artifact hashes. The index build uses the cached MiniLM
+revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` offline. Receipts
+are under `reports/runs/WORK-2026-12-06-003/r14/`.

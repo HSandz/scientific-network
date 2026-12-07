@@ -195,6 +195,12 @@ def parser() -> argparse.ArgumentParser:
     rag_build.add_argument("--load-neo4j-only", action="store_true")
     rag_build.add_argument("--max-reports", type=int, default=None)
     rag_build.add_argument("--max-llm-entities", type=int, default=None)
+    chunks = commands.add_parser("rag-chunks", help="build a new local rag-v2 abstract index")
+    chunks.add_argument("--config", type=Path, required=True)
+    chunks.add_argument("--texts", type=Path, required=True)
+    chunks.add_argument("--graph", type=Path, required=True)
+    chunks.add_argument("--output", type=Path, required=True)
+    chunks.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     split = commands.add_parser("split", help="freeze venue-balanced test/development/pilot membership")
     split.add_argument("--input", type=Path, required=True, help="corpus_manifest.jsonl")
     split.add_argument("--config", type=Path, default=Path("configs/quality.yaml"))
@@ -490,6 +496,10 @@ def main(argv: list[str] | None = None) -> int:
                     max_reports=args.max_reports,
                     max_llm_entities=args.max_llm_entities,
                 )
+            exit_code = 0
+        elif args.command == "rag-chunks":
+            from scientific_network.rag.chunk_index import build_chunk_index
+            result = build_chunk_index(args.config, args.texts, args.graph, args.output, device=args.device)
             exit_code = 0
         elif args.command == "enrich":
             from scientific_network.enrich.cli import run_enrich
