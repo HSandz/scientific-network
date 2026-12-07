@@ -603,3 +603,13 @@ reviewed replay had zero flagged values, false table claims, raw labels
 or list-coverage failures, with one fallback (`cooc-1`). The 1,578-paper
 AAAI total and the single-subject year series were stated in prose.
 The committed 67-turn live run started on one 16,384-context slot.
+
+H1 live at `4cadf81` completed (exit 0). Structural and render held at
+47/67 and 65/67. The writer gate exited 1 on seven fallbacks (10.45%)
+and one name copied from an exclusion caveat in `collab-1`. Raw labels,
+false table claims and list-coverage misses were zero. The bounded retry
+`755db73` narrows the list lead to the main finding, drops incidental
+execution details from the structured prose input and checks names
+against selected evidence. Focused tests passed again (105). The retry
+is recording on one slot, and two independent evaluations of H1 are
+running against its canonical 53-question bundle.
