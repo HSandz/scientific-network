@@ -6,9 +6,13 @@ from types import SimpleNamespace
 import pytest
 
 from scientific_network.rag.answer import (
+    check_hybrid_prose,
     check_results_used,
     check_table_size_claims,
+    compact_trace,
+    is_list_step,
     render_results,
+    render_step_items,
     truncation_footer,
     verify_answer,
     write_answer,
@@ -233,10 +237,44 @@ def test_fallback_writes_one_sentence_per_kind_without_row_dump_or_no_summary(ki
         assert "không viết được bản tóm tắt" not in text.lower()
         assert "[step 1]" in text
         assert "\n- " not in text
-        if extra.get("total_count", 1) > 1:
-            assert "1 of" in text or "1 trên" in text
-        else:
-            assert "1 of" not in text and "1 trên" not in text
+        assert "1 of" not in text and "1 trên" not in text
+
+
+@pytest.mark.parametrize("kind", ["ranking", "trend", "growth", "paper_list", "comparison", "series", "neighborhood", "community"])
+def test_hybrid_renders_multiple_rows_only_for_list_kinds(kind):
+    assert is_list_step({"result_kind": kind, "rows": [{}, {}]})
+    assert not is_list_step({"result_kind": kind, "rows": [{}]})
+    for other in ("path", "profile", "context", "findings", "report"):
+        assert not is_list_step({"result_kind": other, "rows": [{}, {}]})
+
+
+def test_hybrid_abbreviates_row_headers_and_keeps_legacy_text_rows():
+    step = {"step": 1, "tool": "search_text", "columns": [column("name", "Name"), metric_column("paper_count")],
+            "rows": [{"name": "Blue Institute", "paper_count": 0}]}
+    compact = compact_trace(writer_trace([step], {1}))["steps"][0]
+    assert compact["rows"] == ["Blue Institute | 0"]
+    assert len(compact["columns"]) == 2
+    legacy = writer_trace([step], {1}, text_only=True)["steps"][0]
+    assert "columns" not in legacy and legacy["rows"] == [{"Name": "Blue Institute", "Papers": "0"}]
+
+
+def test_hybrid_fills_aggregate_year_gap_only_with_full_trace():
+    step = {"step": 1, "tool": "aggregate", "metric": "paper_count", "result_kind": "series",
+            "title": "Publications", "args": {"by": "year", "filters": {"year_max": 2023}},
+            "rows": [{"year": 2021, "paper_count": 6}, {"year": 2023, "paper_count": 8}]}
+    line, = render_step_items(step, "en")
+    assert "2021: 6 papers, 2022: 0 papers, 2023: 8 papers" in line
+    line, note = render_step_items({**step, "row_count": 3}, "en")
+    assert "2022" not in line and "Only years with reported values" in note
+
+
+def test_hybrid_prose_checks_values_shared_claims_and_raw_labels():
+    step = {"step": 1, "rows": [{"name": "Alpha Institute", "paper_count": 2},
+                                {"name": "Beta Institute", "paper_count": 3}]}
+    assert check_hybrid_prose("Alpha Institute published 2 papers. Beta Institute published 3 papers.", [step], "") == []
+    assert check_hybrid_prose("Alpha Institute published 66 papers.", [step], "")
+    assert check_hybrid_prose("Alpha Institute and Beta Institute each published 2 papers.", [step], "")
+    assert check_hybrid_prose("- Name: Alpha Institute", [step], "")
 
 
 def test_fallback_mentions_could_not_write_summary_only_when_no_rows():
