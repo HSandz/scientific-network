@@ -18,8 +18,7 @@ from typing import Any, Callable
 
 from scientific_network.rag.llm import LLMError
 from scientific_network.rag.graph_evidence import papers_and_subjects_graph
-from scientific_network.rag.retrieval import local_search, map_community_findings, query_excerpt
-from scientific_network.rag.linking import linked_subject_ids
+from scientific_network.rag.retrieval import local_search, map_community_findings
 from scientific_network.rag.tools import (
     ALLOWED_RELATIONS,
     GROUPINGS,
@@ -53,9 +52,6 @@ class ToolContext:
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json")
     #: Names the person already chose among several people: lower-cased name -> ID.
     chosen: dict[str, str] = field(default_factory=dict)
-    chunk_search: Callable[[str, Any, int, tuple[str, ...]], list[dict[str, Any]]] | None = None
-    text_subjects: tuple[str, ...] = ()
-    found_subjects: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -334,23 +330,8 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     """Entity-centric GraphRAG retrieval: matching entities, their neighbours and abstract sentences."""
     if context.vector_store is None or context.embed_fn is None:
         raise UnsupportedRequest("Text search is not available: its index is missing.")
-    subjects = ()
-    search = None
-    guided = context.chunk_search
-    if guided is not None:
-        subjects = (linked_subject_ids(context.toolset.find_mentions(args["query"]))
-                    or context.found_subjects or context.text_subjects)
-
-        def search(query, vector, top_k):
-            candidates = guided(query, vector, 2 * top_k, subjects)
-            papers = {}
-            for row in candidates:
-                papers.setdefault(row["metadata"]["paper_id"], row)
-            return list(papers.values())[:top_k]
-
     found = local_search(
         args["query"], toolset=context.toolset, vector_store=context.vector_store, embed_fn=context.embed_fn,
-        chunk_search=search,
     )
     chunks = found["chunks"][:_MAX_EXCERPTS]
     paper_ids = list(dict.fromkeys(c["metadata"]["paper_id"] for c in chunks if c.get("metadata", {}).get("paper_id")))
@@ -359,11 +340,8 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     for chunk in chunks:
         paper = titles.get(chunk.get("metadata", {}).get("paper_id"))
         if paper:
-            text = chunk["text"]
-            excerpt = (query_excerpt(text.split("\n", 1)[-1], args["query"], _EXCERPT_CHARS)
-                       if guided is not None else _one_line(text, _EXCERPT_CHARS))
             rows.append({"id": paper["id"], "name": paper["title"], "type": "Paper", "year": paper.get("year"),
-                         "excerpt": excerpt})
+                         "excerpt": _one_line(chunk["text"], _EXCERPT_CHARS)})
     entity_names = {n["id"]: n for n in context.toolset.backend.get_nodes_by_ids([e["id"] for e in found["entities"][:4]])}
     for entity in found["entities"][:4]:
         node = entity_names.get(entity["id"])
@@ -376,18 +354,16 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     nodes, edges = found["subgraph_nodes"], found["subgraph_edges"]
     if not edges:
         nodes, edges = papers_and_subjects_graph(context.toolset.backend, paper_ids)
-    description = ("Abstract windows by meaning and lexical match, plus entity descriptions and community reports."
-                   if context.chunk_search is not None else
-                   "Closest abstract sentences, entity descriptions and community reports by meaning.")
     return ToolResult(
         tool="search_text", args=args, title=f"Text search: {_one_line(args['query'], 80)}",
         columns=[column("name", "Match"), column("type", "Type"), column("excerpt", "Excerpt")],
         rows=rows, ids=[r["id"] for r in rows], paper_ids=found["paper_ids"],
         subgraph_nodes=nodes, subgraph_edges=edges, source_kind="local_search", empty=not rows,
-        note=f"{description} They are examples, not a complete set, so they support no count or ranking.",
+        note=(
+            "Closest abstract sentences, entity descriptions and community reports by meaning. "
+            "They are examples, not a complete set, so they support no count or ranking."
+        ),
         result_kind="context",
-        details=({"chunk_index": "rag-v2", "linked_subject_ids": list(subjects)}
-                 if context.chunk_search is not None else {}),
     )
 
 

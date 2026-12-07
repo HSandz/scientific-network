@@ -13,36 +13,6 @@ from scientific_network.rag.llm import LLMClient, LLMError
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import RAGToolset
 
-_TERMS = re.compile(r"[^\W_]+", re.UNICODE)
-
-
-def query_excerpt(text: str, query: str, limit: int) -> str:
-    """Keep a query-relevant sentence and nearby context inside the excerpt budget."""
-    text = " ".join(text.split())
-    if len(text) <= limit:
-        return text
-    sentences = re.split(r"(?<=[.!?])\s+", text)
-    terms = {word for word in _TERMS.findall(query.casefold()) if len(word) >= 3}
-
-    def overlap(value):
-        return sum(map(len, terms.intersection(_TERMS.findall(value.casefold()))))
-
-    index = max(range(len(sentences)), key=lambda i: overlap(sentences[i]))
-    sentence = sentences[index]
-    if len(sentence) > limit:
-        matches = [token for token in _TERMS.finditer(sentence) if token.group().casefold() in terms]
-        anchor = max(matches, key=lambda token: len(token.group())).start() if matches else 0
-        start = min(max(0, anchor - limit // 3), len(sentence) - limit)
-        if start:
-            start = sentence.rfind(" ", 0, start) + 1
-        excerpt = sentence[start:start + limit]
-        return excerpt if start + limit == len(sentence) else excerpt.rsplit(" ", 1)[0]
-    if index + 1 < len(sentences) and len(sentence) + 1 + len(sentences[index + 1]) <= limit:
-        return f"{sentence} {sentences[index + 1]}"
-    if index and len(sentences[index - 1]) + 1 + len(sentence) <= limit:
-        return f"{sentences[index - 1]} {sentence}"
-    return sentence
-
 GLOBAL_MAP_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["points"],
@@ -92,14 +62,12 @@ def local_search(
     top_reports: int = 4,
     top_entities: int = 6,
     top_chunks: int = 10,
-    chunk_search: Callable[[str, np.ndarray, int], list[dict[str, Any]]] | None = None,
 ) -> dict[str, Any]:
     """Entity-centric local search: link entities -> k-hop neighborhoods -> related reports + chunks -> budget pack."""
     q_vec = embed_fn(query)
     matched_entities = vector_store.search("entity_description", q_vec, top_k=top_entities)
     matched_reports = vector_store.search("community_report", q_vec, top_k=top_reports)
-    matched_chunks = (chunk_search(query, q_vec, top_chunks) if chunk_search is not None
-                      else vector_store.search("abstract_chunk", q_vec, top_k=top_chunks))
+    matched_chunks = vector_store.search("abstract_chunk", q_vec, top_k=top_chunks)
 
     # Also run deterministic name/surface entity find over query noun phrases / tokens
     linked_ids: list[str] = []

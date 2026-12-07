@@ -2,7 +2,6 @@
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -12,7 +11,7 @@ from scientific_network.rag.index import (
     validate_report_grounding,
 )
 from scientific_network.rag.llm import LLMResult
-from scientific_network.rag.retrieval import global_search, local_search, query_excerpt
+from scientific_network.rag.retrieval import global_search, local_search
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
 
@@ -215,32 +214,3 @@ def test_entity_descriptions_attribution_and_labelling():
             assert "template" in str(item.get("provenance_label", "")).lower()
         else:
             raise AssertionError(f"Unexpected source_kind: {sk!r}")
-
-
-def test_local_search_keeps_legacy_links_and_reports_when_using_hybrid_chunks():
-    queried = []
-
-    def legacy(kind, vector, top_k):
-        queried.append(kind)
-        return []
-
-    def hybrid(query, vector, top_k):
-        assert query == "the subject"
-        return [{"id": "p#w0", "text": "Excerpt", "metadata": {"paper_id": "p"}}]
-
-    result = local_search(
-        "the subject", toolset=None, vector_store=SimpleNamespace(search=legacy),
-        embed_fn=lambda text: np.ones(2), chunk_search=hybrid,
-    )
-    assert queried == ["entity_description", "community_report"]
-    assert result["paper_ids"] == ["p"]
-
-
-def test_query_excerpt_preserves_relevant_sentences_and_respects_budget():
-    text = "The embeddings were trained on a variety of unrelated samples. " \
-           "The model scored 92 percent on the OpticalFlow collection. Baselines are also reported."
-    assert query_excerpt(text, "OpticalFlow", 62) == "The model scored 92 percent on the OpticalFlow collection."
-    long_sentence = "The study " + "uses the baseline " * 20 + "and tests on OpticalFlow with held-out splits."
-    excerpt = query_excerpt(long_sentence, "OpticalFlow", 72)
-    assert "OpticalFlow" in excerpt
-    assert len(excerpt) <= 72
