@@ -22,15 +22,15 @@ import unicodedata
 
 from scientific_network.rag.llm import LLMError
 
-ANSWER_PROMPT_VERSION = "ask-answer-v1"
+ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
 CURRENT_ANSWER_PROMPT = ANSWER_PROMPT_VERSION
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
     "query results you are given.\n"
     "Format: start with ONE plain sentence that answers the question. For a ranking or list, then give at most five "
-    "items as '- Name: values', and say the table has the rest when there are more. Otherwise write two to four short "
-    "sentences. No headings, no bold, no closing summary.\n"
+    "items as '- Name: values'. Never write 'the table has the rest'; mention 'N of M shown' only when rows_total > rows_shown. "
+    "Otherwise write two to four short sentences. No headings, no bold, no closing summary.\n"
     "Rules:\n"
     "- In the results, an organization may be a university, company, institute or lab.\n"
     "- Copy the names of organizations, people, papers and methods exactly as the results spell them. Never "
@@ -39,9 +39,11 @@ _ANSWER_SYSTEM = (
     "topics and paper titles exactly as the results write them; do not translate them.\n"
     "- Copy numbers exactly as the results write them. Never calculate new ones (no sums, differences or ratios).\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
-    "Say what a value measures in plain words.\n"
+    "Use the column meanings to say what each value measures in plain words.\n"
+    "- When the question asks how many papers match and a step gives population_papers, state population_papers "
+    "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Mention a note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
+    "- Mention any assumptions and any note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -133,34 +135,62 @@ def display_row(row: dict[str, Any], columns: list[dict[str, str]]) -> dict[str,
     return out
 
 
-def writer_trace(steps: list[dict[str, Any]], final_numbers: set[int]) -> dict[str, Any]:
-    """The results as the writer reads them, within the prompt budget.
-
-    Lookups of names are left out once a query ran on what they found.
-    """
-    searched = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
-    shown = searched or steps
+def writer_trace(
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    assumptions: list[str] | None = None,
+) -> dict[str, Any]:
+    """The results as the writer reads them: only selected ``answer_steps`` plus assumptions."""
+    selected = [s for s in steps if s.get("step") in final_numbers] if final_numbers else []
+    if not selected:
+        selected = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
+    shown = selected or steps
 
     def build(final_rows: int, earlier_rows: int) -> dict[str, Any]:
         out = []
         for step in shown:
-            cap = final_rows if step["step"] in final_numbers else earlier_rows
-            rows = [display_row(r, step.get("columns") or []) for r in (step.get("rows") or [])[:cap]]
-            entry: dict[str, Any] = {"step": step["step"], "result": step.get("title") or step.get("tool")}
+            cap = final_rows if (not final_numbers or step["step"] in final_numbers) else earlier_rows
+            cols = step.get("columns") or []
+            rows = [display_row(r, cols) for r in (step.get("rows") or [])[:cap]]
+            entry: dict[str, Any] = {
+                "step": step["step"],
+                "result": step.get("title") or step.get("tool"),
+                "result_kind": step.get("result_kind") or "",
+            }
             if step.get("status", "ok") != "ok" or step.get("empty"):
                 entry["status"] = step.get("status") if step.get("status", "ok") != "ok" else "found nothing"
+            if cols:
+                entry["columns"] = [
+                    {
+                        "key": c.get("key", ""),
+                        "label": c.get("label", ""),
+                        "meaning": c.get("meaning") or c.get("label") or c.get("key", ""),
+                    }
+                    for c in cols
+                ]
             for key in ("note", "caveats"):
                 if step.get(key):
                     entry[key] = step[key]
             if step.get("details", {}).get("summary"):
                 entry["summary"] = step["details"]["summary"]
+            if step.get("population_papers") is not None:
+                entry["population_papers"] = step["population_papers"]
+                entry["population_meaning"] = (
+                    "distinct papers matching the query filters (use this when asked how many papers match)"
+                )
             if rows:
-                total = step.get("total_count") or step.get("row_count")
-                if total and total > len(rows):
-                    entry["shown"] = f"{len(rows)} of {total}"
+                total = int(step.get("total_count") or step.get("row_count") or len(step.get("rows") or []))
+                entry["rows_shown"] = len(rows)
+                entry["rows_total"] = total
                 entry["rows"] = rows
+            else:
+                entry["rows_shown"] = 0
+                entry["rows_total"] = 0
             out.append(entry)
-        return {"steps": out}
+        payload: dict[str, Any] = {"steps": out}
+        if assumptions:
+            payload["assumptions"] = list(assumptions)
+        return payload
 
     for final_rows, earlier_rows in ((_MAX_ROWS_FINAL, _MAX_ROWS_EARLIER), (8, 2), (6, 1), (5, 0)):
         trace = build(final_rows, earlier_rows)
@@ -378,6 +408,48 @@ def check_citations(answer: str, paper_ids: set[str]) -> list[str]:
     return list(dict.fromkeys(errors))
 
 
+_FALSE_REST_RE = re.compile(
+    r"\b(?:table\s+has\s+the\s+rest|table\s+containing\s+the\s+rest|"
+    r"more\s+in\s+the\s+table|rest\s+(?:are|is)\s+in\s+the\s+table)\b",
+    re.I,
+)
+_N_OF_M_CLAIM_RE = re.compile(
+    r"\b(?:showing|shows?|top|listed|list|first|only)?\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)\b",
+    re.I,
+)
+
+
+def check_shown_claims(answer: str, trace: dict[str, Any]) -> list[str]:
+    """Reject false 'the table has the rest' or invalid 'N of M' claims."""
+    errors: list[str] = []
+    steps = [s for s in (trace.get("steps") or []) if s.get("rows")]
+    if _FALSE_REST_RE.search(answer):
+        errors.append("do not claim the table has the rest")
+    caveat_pairs: set[tuple[int, int]] = set()
+    valid_pairs: set[tuple[int, int]] = set()
+    for s in steps:
+        for cav in s.get("caveats") or []:
+            for m in _N_OF_M_CLAIM_RE.finditer(str(cav)):
+                caveat_pairs.add((int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))))
+        shown = int(s.get("rows_shown") or len(s.get("rows") or []))
+        total = int(s.get("rows_total") or shown)
+        if total > shown > 0:
+            valid_pairs.add((shown, total))
+    bullets = len(_LIST_MARKER_RE.findall(answer))
+    for m in _N_OF_M_CLAIM_RE.finditer(answer):
+        n_val = int(m.group(1).replace(",", ""))
+        m_val = int(m.group(2).replace(",", ""))
+        if (n_val, m_val) in caveat_pairs:
+            continue
+        if n_val >= m_val:
+            errors.append(f"'{m.group(0)}' is false because {n_val} >= {m_val}")
+        elif (n_val, m_val) not in valid_pairs and not (
+            bullets == n_val and any(int(s.get("rows_total") or 0) == m_val for s in steps)
+        ):
+            errors.append(f"'{m.group(0)}' does not match rows_shown/rows_total")
+    return errors
+
+
 def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: Iterable[str] = ()) -> list[str]:
     """Why the answer is not supported by ``trace``; empty when it is."""
     if not answer.strip():
@@ -397,6 +469,7 @@ def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: 
     errors += check_citations(answer, known_papers)
     errors += check_step_references(answer, {s["step"] for s in trace.get("steps") or []})
     errors += check_internal_ids(answer, question)
+    errors += check_shown_claims(answer, trace)
     return errors
 
 
@@ -410,9 +483,10 @@ def write_answer(
     final_numbers: set[int],
     language: str = "en",
     standalone: str | None = None,
+    assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The model's answer if it passes the checks (one retry), else the retrieved rows."""
-    trace = writer_trace(steps, final_numbers)
+    """The model's answer if it passes the checks (one retry), else a per-kind summary."""
+    trace = writer_trace(steps, final_numbers, assumptions=assumptions)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
     user = f"Question: {question}\n"
@@ -436,40 +510,194 @@ def write_answer(
         text = result.content.strip()
         errors = verify_answer(text, trace, asked, paper_ids) + check_results_used(text, steps, trace, asked)
         if not errors:
-            return {"answer": text, "source": "model", "errors": [], "attempts": attempt + 1}
-    return {"answer": render_results(steps, final_numbers, language), "source": "fallback", "errors": errors,
-            "attempts": 2}
+            return {
+                "answer": text,
+                "source": "model",
+                "errors": [],
+                "attempts": attempt + 1,
+                "prompt_version": ANSWER_PROMPT_VERSION,
+            }
+    return {
+        "answer": render_results(steps, final_numbers, language),
+        "source": "fallback",
+        "errors": errors,
+        "attempts": 2,
+        "prompt_version": ANSWER_PROMPT_VERSION,
+    }
+
+
+def _step_metric_value(row: dict[str, Any], step: dict[str, Any]) -> str | None:
+    metric = step.get("metric")
+    cols = {c["key"]: c for c in (step.get("columns") or []) if "key" in c}
+    if metric and metric in row:
+        fmt = (cols.get(metric) or {}).get("format", "text")
+        return format_value(row[metric], fmt)
+    for col in step.get("columns") or []:
+        key = col.get("key", "")
+        if key not in ("rank", "name", "type", "year", "venue", "excerpt") and key in row:
+            val = format_value(row[key], col.get("format", "text"))
+            if val is not None:
+                return val
+    return None
+
+
+def _shown_suffix(rows: list[dict[str, Any]], step: dict[str, Any], language: str) -> str:
+    shown = len(rows)
+    total = int(step.get("total_count") or step.get("row_count") or shown)
+    if total <= shown or shown <= 0:
+        return ""
+    if language == "vi":
+        return f" (Hiển thị {shown:,} trên {total:,}.)"
+    return f" ({shown:,} of {total:,} shown.)"
+
+
+def _sentence_for_step(step: dict[str, Any], language: str) -> str:
+    """One concise sentence for a selected step based on its result_kind (W4.4)."""
+    n = step["step"]
+    kind = step.get("result_kind") or ""
+    rows = step.get("rows") or []
+    vi = language == "vi"
+    ref = f"[step {n}]"
+    tail = _shown_suffix(rows, step, language)
+
+    def item_label(row: dict[str, Any]) -> str:
+        return str(row.get("name") or row.get("id") or "")
+
+    if kind == "ranking":
+        parts = []
+        for row in rows[:3]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        first = item_label(rows[0])
+        v0 = _step_metric_value(rows[0], step)
+        if len(rows) == 1:
+            sent = (
+                f"{first} đứng đầu với {v0} {ref}." if vi and v0 else
+                f"{first} leads with {v0} {ref}." if v0 else
+                f"{first} {ref}."
+            )
+        else:
+            others = ", ".join(parts[1:])
+            if vi:
+                sent = (
+                    f"{first} dẫn đầu với {v0}, tiếp theo là {others} {ref}." if v0
+                    else f"{first} đứng đầu, tiếp theo là {others} {ref}."
+                )
+            else:
+                sent = (
+                    f"{first} leads with {v0}, followed by {others} {ref}." if v0
+                    else f"{first} leads, followed by {others} {ref}."
+                )
+        return f"{sent}{tail}"
+
+    if kind == "comparison":
+        parts = []
+        for row in rows[:5]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        if vi:
+            return f"So sánh: {', '.join(parts)} {ref}.{tail}"
+        return f"Comparison: {', '.join(parts)} {ref}.{tail}"
+
+    if kind == "series":
+        by_entity: dict[str, list[tuple[Any, str | None]]] = {}
+        for row in rows:
+            eid = item_label(row)
+            yr = row.get("year") or row.get("id")
+            val = _step_metric_value(row, step)
+            by_entity.setdefault(eid, []).append((yr, val))
+        if all(r.get("type") == "Year" for r in rows):
+            pairs = [f"{r.get('year') or r.get('name')}: {_step_metric_value(r, step)}" for r in rows[:5]]
+            return f"{step.get('title') or 'Series'}: {', '.join(pairs)} {ref}.{tail}"
+        summaries = []
+        for eid, pts in list(by_entity.items())[:3]:
+            pts_str = ", ".join(f"{yr}: {val}" for yr, val in pts[:5])
+            summaries.append(f"{eid} ({pts_str})")
+        return f"{'; '.join(summaries)} {ref}.{tail}"
+
+    if kind == "trend":
+        parts = []
+        for row in rows[:3]:
+            name = item_label(row)
+            tot = format_value(row.get("total_papers"), "int") if row.get("total_papers") is not None else None
+            cls = row.get("class")
+            desc = f"{tot} papers" if tot and not vi else (f"{tot} bài" if tot else "")
+            if cls:
+                desc = f"{desc}, {cls}" if desc else str(cls)
+            parts.append(f"{name} ({desc})" if desc else name)
+        return f"{'; '.join(parts)} {ref}.{tail}"
+
+    if kind == "growth":
+        parts = []
+        for row in rows[:3]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        return f"{'; '.join(parts)} {ref}.{tail}"
+
+    if kind == "neighborhood":
+        parts = []
+        for row in rows[:4]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        total = int(step.get("total_count") or len(rows))
+        if vi:
+            return f"Các liên kết hàng đầu gồm {', '.join(parts)} (tổng {total}) {ref}.{tail}"
+        return f"Top neighbors include {', '.join(parts)} ({total} total) {ref}.{tail}"
+
+    if kind == "path":
+        hops = [f"{r.get('source_name')} → {r.get('target_name')}" for r in rows[:4] if r.get("source_name")]
+        return f"Connected via {'; '.join(hops)} {ref}." if hops else f"{step.get('title') or 'Path'} {ref}."
+
+    if kind == "paper_list":
+        top = rows[0]
+        total = int(step.get("population_papers") or step.get("total_count") or len(rows))
+        title = top.get("name") or top.get("title") or top.get("id")
+        pid = top.get("id")
+        cite = f" [{pid}]" if isinstance(pid, str) and _PAPER_ID_RE.fullmatch(pid) else ""
+        if vi:
+            return f"Có {total:,} bài báo khớp; đứng đầu là \"{title}\"{cite} {ref}.{tail}"
+        return f"{total:,} matching papers; top paper is \"{title}\"{cite} {ref}.{tail}"
+
+    if kind == "profile":
+        row = rows[0]
+        cnt = format_value(row.get("paper_count"), "int") if row.get("paper_count") is not None else "0"
+        if vi:
+            return f"{item_label(row)} có {cnt} bài báo {ref}."
+        return f"{item_label(row)} has {cnt} papers {ref}."
+
+    if kind == "community":
+        row = rows[0]
+        total = int(step.get("total_count") or len(rows))
+        rep = row.get("community_report") or step.get("title") or "community"
+        return f"{item_label(row)}: {rep} ({total:,} members) {ref}."
+
+    if kind in ("context", "findings", "report"):
+        top = rows[0]
+        if "claim" in top:
+            return f"{top['claim']} {ref}."
+        pid = top.get("id")
+        cite = f" [{pid}]" if isinstance(pid, str) and _PAPER_ID_RE.fullmatch(pid) else ""
+        return f"{item_label(top)}{cite}: {str(top.get('excerpt') or '')[:180]} {ref}."
+
+    val = _step_metric_value(rows[0], step)
+    head = f"{item_label(rows[0])} ({val})" if val else item_label(rows[0])
+    return f"{head} {ref}.{tail}"
 
 
 def render_results(steps: list[dict[str, Any]], final_numbers: set[int], language: str) -> str:
-    """The retrieved rows laid out from their column definitions, for when prose cannot be checked."""
-    lines: list[str] = []
-    for step in steps:
-        if step["step"] not in final_numbers or step.get("status", "ok") != "ok" or step.get("empty"):
-            continue
-        lines.append(f"{step.get('title') or step.get('tool')} [step {step['step']}]:")
-        columns = step.get("columns") or []
-        for row in (step.get("rows") or [])[:5]:
-            if "claim" in row:
-                lines.append(f"- {row['claim']}")
-                continue
-            if "source_name" in row:
-                lines.append(f"- {row['source_name']} — {str(row['relation']).replace('_', ' ').lower()} → {row['target_name']}")
-                continue
-            values = []
-            for item in columns:
-                if item["key"] in ("name", "rank", "type", "excerpt") or item["key"] not in row:
-                    continue
-                text = format_value(row[item["key"]], item.get("format", "text"))
-                if text:
-                    values.append(f"{item['label']}: {text}")
-            name = row.get("name") or row.get("id")
-            lines.append(f"- {name}" + (f" ({'; '.join(values[:4])})" if values else ""))
-    if lines:
-        return "\n".join([message(language, "no_summary"), *lines])
+    """One sentence per selected step from the rows (W4.4), or a missing-rows message when none exist."""
+    selected = [
+        step for step in steps
+        if (not final_numbers or step["step"] in final_numbers)
+        and step.get("status", "ok") == "ok" and not step.get("empty") and step.get("rows")
+    ]
+    if selected:
+        return "\n".join(_sentence_for_step(step, language) for step in selected)
     notes = [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note") and s.get("tool") != "find"]
     notes = notes or [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note")]
-    return "\n".join([message(language, "nothing"), *notes])
+    if notes:
+        return "\n".join([message(language, "nothing"), *notes])
+    return message(language, "no_summary")
 
 
 # ── evidence labels ─────────────────────────────────────────────────────────
