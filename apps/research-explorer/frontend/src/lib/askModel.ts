@@ -67,7 +67,7 @@ export interface TraceStep {
   depends_on?: number[];
   title?: string;
   /** How the rows read as a table (absent on results saved before D047). */
-  columns?: Array<{ key: string; label: string; format: string; meaning?: string }>;
+  columns?: Array<{ key: string; label: string; format: string }>;
   /** How the rows read as a chart; empty when there is nothing to plot. */
   chart?: StepChart;
   view?: { primary: EvidencePrimary; chart?: StepChart; graph_layout?: GraphLayout };
