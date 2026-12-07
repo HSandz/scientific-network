@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import statistics
 from typing import Any
 
 from scientific_network.rag.answer import (
@@ -14,8 +15,16 @@ from scientific_network.rag.answer import (
     _supported,
     capitalized_names,
     display_row,
+    format_value,
     numbers_in,
     unsupported_numbers,
+)
+
+# List coverage catches the single-item regression that the prose evaluation found in R10.
+LIST_COVERAGE_KINDS = frozenset({"ranking", "trend", "growth", "paper_list"})
+LIST_COVERAGE_EXEMPT_TOOLS = frozenset({"search_text", "search_communities"})
+LIST_COVERAGE_EXEMPT_OUTCOMES = frozenset(
+    {"clarify", "decline", "unsupported", "out_of_scope", "not_found", "empty", "ambiguous"}
 )
 
 _FIXED_CONNECTORS = frozenset({"of", "the", "and", "for", "de", "di", "la", "&"})
@@ -161,6 +170,86 @@ def _false_n_of_m_reason(answer: str, sel_steps: list[dict[str, Any]]) -> str | 
     return None
 
 
+def _list_coverage_failure(
+    final: dict[str, Any],
+    answer: str,
+    sel_steps: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    if (
+        final.get("mode") == "chat"
+        or final.get("category") in ("clarify", "out_of_scope")
+        or final.get("outcome") in LIST_COVERAGE_EXEMPT_OUTCOMES
+        or not sel_steps
+        or any(s.get("tool") in LIST_COVERAGE_EXEMPT_TOOLS for s in sel_steps)
+    ):
+        return None
+
+    norm_ans = f" {_norm(answer)} "
+    ans_nums = numbers_in(answer)
+    for step in sel_steps:
+        rk = step.get("result_kind")
+        if rk not in LIST_COVERAGE_KINDS:
+            continue
+        rows = [r for r in (step.get("rows") or []) if isinstance(r, dict)]
+        if len(rows) < 3:
+            continue
+        cols = step.get("columns") or []
+        metric_key = step.get("metric")
+        matched: set[Any] = set()
+        for idx, row in enumerate(rows):
+            hit_key: Any = None
+            has_entity_label = False
+            for key in ("name", "title", "source_name", "target_name"):
+                val = row.get(key)
+                if isinstance(val, str) and len(val.strip()) > 1:
+                    has_entity_label = True
+                    nv = _norm(val)
+                    short = _norm(re.sub(r"\s*\([^)]*\)", "", val))
+                    if (nv and f" {nv} " in norm_ans) or (len(short) > 2 and f" {short} " in norm_ans):
+                        hit_key = nv
+                        break
+            if hit_key is None and str(row.get("id") or "").startswith("paper:"):
+                has_entity_label = True
+                pid = str(row["id"])
+                if pid in answer:
+                    hit_key = pid
+            if hit_key is None and not has_entity_label:
+                # Pure value rows (no entity name or paper ID): match primary measure value.
+                candidate_keys = [metric_key] if metric_key else []
+                candidate_keys.extend(
+                    c.get("key") for c in cols if c.get("key") not in ("rank", "year", metric_key)
+                )
+                for key in candidate_keys:
+                    if key not in row or row[key] is None:
+                        continue
+                    col_fmt = next((c.get("format", "text") for c in cols if c.get("key") == key), "text")
+                    formatted = format_value(row[key], col_fmt)
+                    if isinstance(row[key], (int, float)) and not isinstance(row[key], bool):
+                        if float(row[key]) in ans_nums or (formatted and _supported_text_val(formatted, answer, norm_ans)):
+                            hit_key = (idx, key, row[key])
+                            break
+                    elif formatted and f" {_norm(formatted)} " in norm_ans:
+                        hit_key = (idx, key, formatted)
+                        break
+            if hit_key is not None:
+                matched.add(hit_key)
+
+        need = min(3, len(rows))
+        if len(matched) < need:
+            return {
+                "step": step.get("step"),
+                "result_kind": rk,
+                "rows_shown": len(rows),
+                "matched": len(matched),
+                "required": need,
+            }
+    return None
+
+
+def _supported_text_val(formatted: str, answer: str, norm_ans: str) -> bool:
+    return formatted in answer or (bool(_norm(formatted)) and f" {_norm(formatted)} " in norm_ans)
+
+
 def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Compute writer metrics for a single run's records."""
     misattributed: dict[str, dict[str, Any]] = {}
@@ -170,7 +259,10 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
     rejected_turns: list[str] = []
     false_claims: dict[str, str] = {}
     non_answer_step_nums: dict[str, list[str]] = {}
+    list_coverage_failures: dict[str, dict[str, Any]] = {}
     retries_recorded = False
+    writer_tokens_list: list[int] = []
+    writer_q_tokens_list: list[int] = []
 
     for record in records:
         cid = record["id"]
@@ -182,6 +274,11 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
             retries_recorded = True
             if (agent_meta.get("writer_attempts") or 1) > 1:
                 retries.append(cid)
+        if "writer_tokens" in agent_meta and isinstance(agent_meta.get("writer_tokens"), int):
+            writer_tokens_list.append(int(agent_meta["writer_tokens"]))
+            qtok = (final.get("usage") or {}).get("question_tokens")
+            if isinstance(qtok, int):
+                writer_q_tokens_list.append(qtok)
         if final.get("rejected_answer_errors"):
             rejected_turns.append(cid)
 
@@ -276,8 +373,20 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         nofm_reason = _false_n_of_m_reason(answer, sel_steps)
         if rest_reason or nofm_reason:
             false_claims[cid] = "; ".join(r for r in (rest_reason, nofm_reason) if r)
+        list_fail = _list_coverage_failure(final, answer, sel_steps)
+        if list_fail is not None:
+            list_coverage_failures[cid] = list_fail
 
     turns = len(records)
+    writer_tokens_recorded = bool(writer_tokens_list)
+    writer_tokens_total = sum(writer_tokens_list) if writer_tokens_recorded else None
+    question_tokens_total = sum(writer_q_tokens_list) if writer_q_tokens_list else None
+    writer_share_pct = (
+        round(100.0 * writer_tokens_total / question_tokens_total, 2)
+        if writer_tokens_total is not None and question_tokens_total
+        else None
+    )
+    writer_tokens_median = int(statistics.median(writer_tokens_list)) if writer_tokens_recorded else None
     return {
         "turns": turns,
         "misattributed_count": len(misattributed),
@@ -299,6 +408,14 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         "non_answer_step_numbers_count": len(non_answer_step_nums),
         "non_answer_step_numbers_case_ids": sorted(non_answer_step_nums),
         "non_answer_step_numbers_details": non_answer_step_nums,
+        "list_coverage_failures_count": len(list_coverage_failures),
+        "list_coverage_failures_case_ids": sorted(list_coverage_failures),
+        "list_coverage_failures_details": list_coverage_failures,
+        "writer_tokens_recorded": writer_tokens_recorded,
+        "writer_tokens_total": writer_tokens_total,
+        "question_tokens_total": question_tokens_total,
+        "writer_tokens_share_pct": writer_share_pct,
+        "writer_tokens_median": writer_tokens_median,
     }
 
 
@@ -331,7 +448,26 @@ def analyze_payloads(path: Path) -> dict[str, Any]:
         "non_answer_step_numbers_case_ids_union": sorted(
             {cid for r in per_run.values() for cid in r["non_answer_step_numbers_case_ids"]}
         ),
+        "list_coverage_failures_total": sum(r["list_coverage_failures_count"] for r in per_run.values()),
+        "list_coverage_failures_case_ids_union": sorted(
+            {cid for r in per_run.values() for cid in r["list_coverage_failures_case_ids"]}
+        ),
     }
+    if all(r.get("writer_tokens_recorded") for r in per_run.values()) and per_run:
+        wt_total = sum(r["writer_tokens_total"] or 0 for r in per_run.values())
+        qt_total = sum(r["question_tokens_total"] or 0 for r in per_run.values())
+        all_wt = [
+            int(rec["final"]["agent"]["writer_tokens"])
+            for rec in records
+            if isinstance(((rec.get("final") or {}).get("agent") or {}).get("writer_tokens"), int)
+        ]
+        aggregate.update({
+            "writer_tokens_recorded": True,
+            "writer_tokens_total": wt_total,
+            "question_tokens_total": qt_total or None,
+            "writer_tokens_share_pct": round(100.0 * wt_total / qt_total, 2) if qt_total else None,
+            "writer_tokens_median": int(statistics.median(all_wt)) if all_wt else None,
+        })
     return {"source": str(path), "aggregate": aggregate, "per_run": per_run}
 
 

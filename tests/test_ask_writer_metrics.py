@@ -144,3 +144,68 @@ def test_list_line_row_mismatch_fails_while_multi_clause_prose_passes(metrics_mo
     )
     res = metrics_mod.analyze_run([bad_list, ok_prose])
     assert res["misattributed_case_ids"] == ["list-1"]
+
+
+def test_list_coverage_pass_fail_and_exemptions(metrics_mod):
+    five_rows = [
+        {"id": f"organization:{i}", "name": name, "paper_count": 10 - i}
+        for i, name in enumerate(["Alpha University", "Beta Institute", "Gamma Lab", "Delta Tech", "Epsilon College"], 1)
+    ]
+    trend_rows = [
+        {"id": f"method:{i}", "name": name, "class": "rising", "total_papers": 20 - i}
+        for i, name in enumerate(["Large Language Models", "Graph Contrastive Learning", "Diffusion Models", "U-Net", "RL"], 1)
+    ]
+    passing = _record(
+        "rank-pass",
+        "Alpha University leads [step 1].\n- Alpha University: 9 papers\n- Beta Institute: 8 papers\n- Gamma Lab: 7 papers",
+        rows=five_rows,
+    )
+    failing_ranking = _record(
+        "rank-fail",
+        "Alpha University leads with 9 papers [step 1].\n- Alpha University: 9 papers",
+        rows=five_rows,
+    )
+    failing_trend = _record(
+        "trend-fail",
+        "Large Language Models leads among rising methods [step 1].\n- Large Language Models: 19 papers, rising",
+        rows=trend_rows,
+    )
+    failing_trend["final"]["steps"][0]["result_kind"] = "trend"
+    failing_trend["final"]["steps"][0]["metric"] = "total_papers"
+    failing_trend["final"]["steps"][0]["columns"] = [
+        {"key": "name", "label": "Subject", "format": "text"},
+        {"key": "class", "label": "Trend", "format": "text"},
+        {"key": "total_papers", "label": "Papers", "format": "int"},
+    ]
+
+    exempt_text = _record(
+        "text-exempt",
+        "One matching passage discusses Alpha University.",
+        rows=five_rows,
+    )
+    exempt_text["final"]["steps"][0]["tool"] = "search_text"
+    exempt_text["final"]["steps"][0]["result_kind"] = "context"
+
+    exempt_chat = _record("chat-exempt", "Hello!", rows=five_rows)
+    exempt_chat["final"]["mode"] = "chat"
+
+    exempt_clarify = _record("clarify-exempt", "Which entity?", rows=five_rows)
+    exempt_clarify["final"]["outcome"] = "clarify"
+
+    res = metrics_mod.analyze_run([passing, failing_ranking, failing_trend, exempt_text, exempt_chat, exempt_clarify])
+    assert res["list_coverage_failures_case_ids"] == ["rank-fail", "trend-fail"]
+    assert res["list_coverage_failures_count"] == 2
+
+    value_rows = [
+        {"year": 2021, "paper_count": 12},
+        {"year": 2022, "paper_count": 25},
+        {"year": 2023, "paper_count": 41},
+    ]
+    val_pass = _record("val-pass", "Papers rose from 12 to 25 and 41 [step 1].", rows=value_rows)
+    val_pass["final"]["steps"][0]["metric"] = "paper_count"
+    val_pass["final"]["steps"][0]["columns"] = [
+        {"key": "year", "label": "Year", "format": "int"},
+        {"key": "paper_count", "label": "Papers", "format": "int"},
+    ]
+    res_val = metrics_mod.analyze_run([val_pass])
+    assert res_val["list_coverage_failures_count"] == 0

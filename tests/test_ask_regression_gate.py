@@ -164,3 +164,46 @@ def test_writer_gate_rejects_target_misattribution_and_false_claims(gate_mod, tm
     wchecks = res["runs"][0]["writer"]["checks"]
     assert wchecks["target_zero_pass"] is False
     assert wchecks["false_claims_pass"] is False
+
+
+def test_writer_gate_enforces_list_coverage_against_prev(gate_mod, tmp_path: Path):
+    suite = _write_suite(tmp_path / "suite.jsonl")
+    three_rows = [
+        {"id": "organization:1", "name": "Alpha University", "paper_count": 6},
+        {"id": "organization:2", "name": "Beta Institute", "paper_count": 5},
+        {"id": "organization:3", "name": "Gamma Lab", "paper_count": 4},
+    ]
+    step_three = {
+        "step": 1,
+        "tool": "aggregate",
+        "result_kind": "ranking",
+        "args": {"by": "organization"},
+        "status": "ok",
+        "rows": three_rows,
+        "row_count": 3,
+        "total_count": 3,
+        "columns": [
+            {"key": "name", "label": "Organization", "format": "text"},
+            {"key": "paper_count", "label": "Papers", "format": "int"},
+        ],
+    }
+    prev = _make_bundle(
+        tmp_path / "prev",
+        multi_steps=[step_three],
+        multi_answer="Alpha University leads [step 1].\n- Alpha University: 6\n- Beta Institute: 5\n- Gamma Lab: 4",
+        other_steps=[step_three],
+    )
+    # Note: other-1 also drops to 1 entity since its default answer only names Alpha University,
+    # while prev has list coverage failure on other-1 (count=1) and curr adds multi-1 (count=2).
+    curr = _make_bundle(
+        tmp_path / "curr",
+        multi_steps=[step_three],
+        multi_answer="Alpha University leads [step 1].\n- Alpha University: 6",
+        other_steps=[step_three],
+    )
+    res = gate_mod.evaluate_gate(prev_dir=prev, curr_dir=curr, suite_path=suite, writer_gate=True)
+    assert res["pass_gate"] is False
+    wchecks = res["runs"][0]["writer"]["checks"]
+    assert wchecks["list_coverage_pass"] is False
+    assert res["runs"][0]["writer"]["list_coverage_failures_count"] == 2
+    assert res["runs"][0]["writer"]["prev_list_coverage_failures_count"] == 1

@@ -202,6 +202,9 @@ def evaluate_gate(
                 "target_zero_pass": not (mis_cases & set(TARGET_ZERO_MISATTRIBUTION)),
                 "false_claims_pass": curr_w["false_rest_or_n_of_m_count"] == 0,
                 "fallback_rate_pass": curr_w["fallback_rate"] < 0.05,
+                "list_coverage_pass": (
+                    curr_w["list_coverage_failures_count"] <= prev_w["list_coverage_failures_count"]
+                ),
             }
             row["writer"] = {
                 "misattributed_count": curr_mis,
@@ -212,6 +215,9 @@ def evaluate_gate(
                 "fallback_count": curr_w["fallback_count"],
                 "fallback_rate": curr_w["fallback_rate"],
                 "non_answer_step_numbers_count": curr_w["non_answer_step_numbers_count"],
+                "list_coverage_failures_count": curr_w["list_coverage_failures_count"],
+                "prev_list_coverage_failures_count": prev_w["list_coverage_failures_count"],
+                "list_coverage_failures_case_ids": curr_w["list_coverage_failures_case_ids"],
                 "checks": writer_checks,
             }
             pass_gate = pass_gate and all(writer_checks.values())
