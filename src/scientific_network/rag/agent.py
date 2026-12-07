@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections import defaultdict
 from pathlib import Path
 import re
 import time
@@ -61,6 +62,8 @@ DECISION_MAX_TOKENS = 600
 TRACE_ROWS = 50
 TRACE_IDS = 50
 TRACE_EVIDENCE = 30
+# A short reference can expand to the backend's largest supported neighborhood.
+MAX_ENTITY_ARGUMENTS = 20_000
 _OBSERVED_ROWS = 8
 _OBSERVED_ROWS_EARLIER = 3
 _OBSERVATION_CHARS = 5500
@@ -130,24 +133,20 @@ def system_prompt() -> str:
         "Rules:\n"
         "- Arguments named ID take whole graph IDs such as method:Q123, from results or the conversation. Get a named entity's ID with find. "
         "Never write a name where an ID goes and never make up an ID.\n"
-        "- A call may use an earlier step's result: \"$step1.ids\" (all of it) or \"$step1.ids[0]\" (the first; "
-        "positions start at 0). Steps are numbered in the order they run, across all your replies.\n"
+        "- To pass a whole set, write entity_ids:[\"$step1.ids\"] (including rows not shown). Use \"$step1.ids[0]\" "
+        "for just the first ID. Steps are numbered in call order within this turn.\n"
         "- Keep every restriction the question states (years, venue, subject, organization, person) in the "
         "arguments, and add none it does not state.\n"
-        "- One call over the whole set beats many calls: to compare several entities or rank within a set, pass "
-        "them together as entity_ids.\n"
-        "- When the question is about entities related to X (its collaborators, co-authors, citing papers), get "
-        "that set with neighbors first and then query the set with entity_ids \"$stepN.ids\"; a query on X "
-        "itself does not answer it.\n"
+        "- Use neighbors for collaborators and coauthors ranked by shared papers. If asked to measure something "
+        "about those partners, pass the neighbor step's entire set as entity_ids:[\"$stepN.ids\"].\n"
         "- If a call fails or finds nothing, fix its arguments or try another tool. Never answer a different "
         "question instead.\n"
         "- 'question' is where you resolve the conversation: replace every reference to it (it, they, those, "
         "that one, a numbered place such as the third one, 'what about ...') with the names meant; a numbered "
         "place is that number in the latest turn's list. Keep earlier restrictions unless the message replaces "
         "them. Never ask for something the conversation already says. A message that stands alone takes nothing "
-        "from the conversation. The conversation holds no results: call tools again for every new question, "
-        "using its IDs and restrictions. To change or extend an earlier result, repeat its call (shown under "
-        "'ran') with the arguments changed, for example a larger limit.\n"
+        "from the conversation. Run the earlier call shown under 'ran' again if the follow-up needs its whole set, "
+        "then pass its new $stepN.ids to the next query. To change a result, rerun the call with the requested changes.\n"
         "- The collection IS the AAAI and IJCAI papers: filter by venue only when the question names one of the "
         "two and not the other.\n"
         "Example of the form, for 'How many papers of <organization> use <method>?': calls "
@@ -263,14 +262,37 @@ class _Run:
         return matches[0] if len(matches) == 1 else value
 
     def _check_ids(self, tool: str, args: dict[str, Any]) -> None:
-        for parameter, value in id_arguments(tool, args):
+        ids = id_arguments(tool, args)
+        if len(ids) > MAX_ENTITY_ARGUMENTS:
+            raise UnsupportedRequest(f"Call exceeds {MAX_ENTITY_ARGUMENTS} entity IDs. Narrow the source set.")
+        for parameter, value in ids:
             if not looks_like_id(value):
                 raise UnsupportedRequest(f"{parameter} needs a graph ID, but {value!r} is a name. Use find first.")
             if value not in self.allowed_ids:
                 raise UnsupportedRequest(f"{value!r} was not returned by any tool or the conversation. Use find first.")
-        for parameter, value in id_arguments(tool, args):
+        for _, value in ids:
             if value in self.same_name and value not in self.context.chosen.values() and value not in self.known:
                 raise _Ambiguous(*self.same_name[value])
+
+    def _consumed_sets(self, tool: str, args: dict[str, Any], dependencies: set[int]) -> list[dict[str, Any]]:
+        """Record membership proven against the complete tool arguments before trace truncation."""
+        inputs = defaultdict(set)
+        filters = args.get("filters") or {}
+        for key, entity_id in id_arguments(tool, args):
+            if key in ("entity_ids", "node_id") or key in filters:
+                inputs[key].add(entity_id)
+        consumed = []
+        for number in sorted(dependencies):
+            if not 1 <= number <= len(self.results):
+                continue
+            source = self.results[number - 1]
+            if source is None or source.tool == "find":
+                continue
+            entity_ids = set(source.ids)
+            for key, entities in inputs.items():
+                if entity_ids and entity_ids <= entities:
+                    consumed.append({"step": number, "argument": key, "count": len(entity_ids)})
+        return consumed
 
     def _is_found_set(self, raw: Any) -> bool:
         """Whether ``raw`` hands on the whole result of a relationship search, such as all collaborators."""
@@ -367,7 +389,14 @@ class _Run:
             return self._record(number, tool, args, depends, "error", "The query could not be run.")
         if repairs:
             result.note = " ".join([*repairs, result.note]).strip()
-        return self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
+        consumed = self._consumed_sets(tool, args, depends)
+        if consumed:
+            usage = " ".join(f"{item['argument']} used all {item['count']} IDs from step {item['step']}." for item in consumed)
+            result.note = f"{result.note} {usage}".strip()
+        step = self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
+        if consumed:
+            step["input_sets"] = consumed
+        return step
 
     def _record(
         self, number: int, tool: str, args: dict[str, Any], depends: set[int], status: str, note: str,
@@ -456,8 +485,9 @@ class _Run:
                     if k not in ("cite", "papers") and str(v) != str(row.get("name"))
                 )
                 lines.append(f"  - {row.get('name')} [{row.get('id')}] {values}")
-            if step["row_count"] > rows:
-                lines.append(f"  ({step['row_count'] - rows} more rows; \"$step{step['step']}.ids\" is all of them)")
+            result = self.results[step["step"] - 1]
+            if result is not None and result.tool != "find" and len(result.ids) > rows:
+                lines.append(f"  $step{step['step']}.ids contains {len(result.ids)} IDs, including those not shown.")
             return "\n".join(lines)
 
         for latest_rows, earlier_rows in ((_OBSERVED_ROWS, _OBSERVED_ROWS_EARLIER), (5, 2), (3, 1)):

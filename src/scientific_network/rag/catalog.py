@@ -411,7 +411,8 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "papers in this corpus), share (fraction), share_growth or count_growth (change between up to after_year "
         "and after it, for by=organization with a subject filter; the split year goes in after_year, never in "
         "year filters; only_increased keeps rises only). Use year filters for ordinary date restrictions. entity_ids "
-        "of the same kind as 'by' are exactly the groups to report: to compare entities, set by to their kind. "
+        "of the same kind as 'by' are the groups whose own papers are counted. A single organization ID here "
+        "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
         "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
         {"by": _s(enum=list(GROUPINGS)),
@@ -428,8 +429,9 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "neighbors",
-        "What is directly linked to an entity (or each of several). predicates: COLLABORATED_WITH (organizations), "
-        "COAUTHORED_WITH (researchers), AFFILIATED_WITH, APPLIED_TO (method to task), EVALUATED_ON (to dataset). "
+        "What is directly linked to an entity (or each of several). COLLABORATED_WITH ranks an organization's partners "
+        "by shared papers. COAUTHORED_WITH does the same for researchers. Other predicates include AFFILIATED_WITH, "
+        "APPLIED_TO (method to task), EVALUATED_ON (to dataset). limit caps displayed rows; ids keep the full returned set. "
         "target_labels limits the kind of neighbour. For a method, task or dataset, include_cooccurrence adds "
         "those appearing in the same papers. filters keep links whose papers match.",
         {"node_id": _list(_s(), id=True), "predicates": _PREDICATES,
@@ -572,7 +574,9 @@ def catalog_text() -> str:
     )
     lines.append(
         f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
-        "Each *_all filter requires every listed ID. query_text filters by literal title text; use graph IDs for subjects. "
+        "For example dataset_id means any listed dataset, dataset_all requires them all in the same paper. "
+        "Other *_all filters work the same way. sector limits organizational affiliations: academia includes universities; "
+        "industry covers companies. query_text filters literal title text. "
         "Give only the filters the question needs; without venue both venues are included."
     )
     return "\n".join(lines)

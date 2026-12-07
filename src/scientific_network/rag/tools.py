@@ -1695,6 +1695,8 @@ class RAGToolset:
             caveats.append("The neighbourhood was too large to read completely.")
         if paper_filters:
             notes.append(f"restricted to {self._scope_text(paper_filters)}")
+        if rows and len(seeds) == 1 and all(r["relation"] == "COLLABORATED_WITH" for r in rows):
+            notes.append(f"partners of {about} ranked by distinct shared papers")
         return ToolResult(
             tool="neighbors",
             args=args,
@@ -2185,6 +2187,8 @@ class RAGToolset:
             note = f"Counted {len(base)} distinct papers by year, for {scope}."
         elif comparing:
             note = f"Compared {total_groups} named {plural} by {METRIC_LABELS[value_key].lower()} ({scope})."
+            if grouping == "organization" and total_groups == 1:
+                note += " This measures the named organization's own output. Use neighbors for its collaboration partners."
         else:
             noun = plural if total_groups != 1 else grouping
             note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(base)} distinct papers ({scope})."

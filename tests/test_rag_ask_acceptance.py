@@ -251,6 +251,32 @@ def test_multi_hop_ranks_the_collaborators_the_first_step_found(toolset):
     assert 3 in result["steps"][3]["depends_on"]
 
 
+def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
+    result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                 decide(find("Alpha University", "Organization"),
+                        ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"], "limit": 1}),
+                        ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
+    _, source, ranking = result["steps"]
+    assert len(source["rows"]) == 1 and source["total_count"] == 2
+    assert "distinct shared papers" in source["note"]
+    assert set(ranking["args"]["entity_ids"]) == {ORG["beta"], ORG["gamma"]}
+    assert ranking["input_sets"] == [{"step": 2, "argument": "entity_ids", "count": 2}]
+    assert "used all 2 IDs from step 2" in ranking["note"]
+    own = toolset.aggregate([ORG["alpha"]], by="organization")
+    assert {r["id"] for r in own.rows} == {ORG["alpha"]}
+    assert "own output" in own.note
+
+
+def test_expanded_set_respects_argument_bound(toolset, monkeypatch):
+    monkeypatch.setattr("scientific_network.rag.agent.MAX_ENTITY_ARGUMENTS", 1)
+    result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                 decide(find("Alpha University", "Organization"),
+                        ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}),
+                        ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})),
+                 decide(action="answer"))
+    assert [step["tool"] for step in result["steps"]] == ["find", "neighbors"]
+
+
 def test_entities_that_only_led_to_the_answer_are_not_drawn_as_it(toolset):
     result = ask(toolset, "What did the most productive organization write?",
                  decide(("aggregate", {"by": "organization", "limit": 2}), then="continue"),
