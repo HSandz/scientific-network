@@ -14,7 +14,6 @@ INTENT_SCHEMA = {
         "per": {"type": "array", "items": {"type": "string", "enum": list(DIMENSIONS)}, "maxItems": 3},
         "entities": {"type": "array", "items": {"type": "string", "pattern": ID_ARGUMENT_PATTERN}, "maxItems": 6},
     },
-    "required": ["per", "entities"],
     "additionalProperties": False,
 }
 

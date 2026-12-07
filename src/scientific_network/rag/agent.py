@@ -692,9 +692,9 @@ def stream_ask(
             try:
                 resolved = run._resolve(value)
             except (LookupError, UnsupportedRequest, _Ambiguous):
-                resolved = value
+                continue
             entities.update(resolved if isinstance(resolved, list) else [resolved])
-        return planning.coverage(intent, selected, entities)
+        return planning.coverage(intent, selected, entities & run.allowed_ids)
 
     def request_correction() -> bool:
         nonlocal correction, coverage_round
@@ -748,9 +748,8 @@ def stream_ask(
             feedback = ""
         if sketch:
             parts.append(
-                "After calls, give intent.per only for requested breakdowns across years, venues or sectors "
-                "(a scope filter does not count). Give intent.entities only for named or compared entities, "
-                "using known IDs or step references. Use empty lists when absent."
+                "Append intent with explicit grouping axes in per and named entities in entities (known IDs or "
+                "step references). Filters are not groupings. Omit absent fields."
             )
         if correcting:
             parts.append(correction)

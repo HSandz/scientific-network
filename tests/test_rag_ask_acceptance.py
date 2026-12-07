@@ -432,6 +432,13 @@ def test_grouping_does_not_apply_to_paths():
     assert agent.planning.coverage({"per": ["year"]}, [step], {ORG["beta"]}) == (set(), set())
 
 
+def test_unverified_sketch_ids_do_not_trigger_repair(toolset):
+    result = ask(toolset, "Rank organizations",
+                 {**decide(RANK_ORGS), "intent": {"entities": ["organization:nonexistent", "$step8.first_id"]}})
+    assert result["outcome"] == "answered"
+    assert result["agent"]["coverage_round"] is False
+
+
 def test_the_same_call_is_not_run_twice_and_the_loop_is_bounded(toolset):
     again = decide(RANK_ORGS, then="continue")
     result = ask(toolset, "Which organization publishes most?", *[again] * 20)
