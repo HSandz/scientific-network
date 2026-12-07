@@ -214,6 +214,9 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
                     val = row.get(key)
                     if isinstance(val, str) and len(val.strip()) > 2 and not val.strip().isdigit():
                         entity_nums.setdefault(_norm(val), set()).update(rnums)
+                        short = _norm(re.sub(r"\s*\([^)]*\)", "", val))
+                        if len(short) > 2:
+                            entity_nums.setdefault(short, set()).update(rnums)
             totals_nums |= _step_totals_numbers(s)
             if s.get("caveats"):
                 caveat_blobs.append(json.dumps(s["caveats"], ensure_ascii=False))

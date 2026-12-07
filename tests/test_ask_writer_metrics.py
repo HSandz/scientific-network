@@ -121,3 +121,16 @@ def test_counts_fallbacks_and_retries_and_in_at_on_not_merged(metrics_mod):
     assert res["fallback_rate"] == 0.5
     assert res["retries_recorded"] is True
     assert res["retry_case_ids"] == ["fb-1", "ok-1"]
+
+
+def test_comparison_sentence_with_parenthetical_org_suffix_is_not_false_row_mismatch(metrics_mod):
+    rec = _record(
+        "cmp-2",
+        "Tencent has 328 papers compared to Alibaba Group (China) with 238 papers [step 1].",
+        rows=[
+            {"id": "organization:1", "name": "Tencent (China)", "paper_count": 328},
+            {"id": "organization:2", "name": "Alibaba Group (China)", "paper_count": 238},
+        ],
+    )
+    res = metrics_mod.analyze_run([rec])
+    assert res["misattributed_count"] == 0
