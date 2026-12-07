@@ -141,3 +141,95 @@ def test_sse_replay_keeps_event_order_and_decodes_multi_line_data(checks, monkey
         {"type": "token", "data": {"text": "Example"}},
         {"type": "final", "data": {"outcome": "answered"}},
     ]
+
+
+def test_regression_provider_is_local_by_default(checks):
+    from ask_regression import MODEL, parse_args
+
+    assert parse_args(["--in-process", "--suite", "dev", "--slots", "1"])[1].provider == "local"
+    approved = ["--provider", "openrouter", "--remote-model", MODEL]
+    _, remote = parse_args(["--in-process", "--suite", "dev", "--runs", "1", *approved])
+    assert remote.remote_model == MODEL
+    for invalid in (
+        ["--in-process", "--suite", "holdout", *approved],
+        ["--in-process", "--suite", "dev", "--runs", "2", *approved],
+        ["--api", "http://localhost:8000", "--suite", "dev", *approved],
+        ["--api", "https://openrouter.ai", "--suite", "dev"],
+        ["--in-process", "--suite", "dev", "--resume"],
+    ):
+        with pytest.raises(SystemExit) as error:
+            parse_args(invalid)
+        assert error.value.code == 2
+
+
+def test_openrouter_records_repair_and_redacts_provider_echoes(checks, monkeypatch):
+    from io import StringIO
+    import json
+
+    import httpx
+    from ask_regression_openrouter import BASE_URL, KEY_ENV, MODEL, OpenRouterRecorder, RecordingStopped
+    from scientific_network.rag.llm import LLMConfig
+
+    key = "unit-test-provider-secret"
+    monkeypatch.setenv(KEY_ENV, key)
+    calls = []
+
+    def reply(request):
+        assert request.headers["Authorization"] == f"Bearer {key}"
+        assert request.url.host == "openrouter.ai"
+        body = json.loads(request.content)
+        calls.append(body)
+        if len(calls) == 3:
+            return httpx.Response(503, json={"error": {"message": key}})
+        raw = f"invalid JSON with {key}" if len(calls) == 1 else json.dumps({"answer": key})
+        return httpx.Response(200, json={
+            "provider": key, "model": MODEL, "usage": {"cost": 0.125, "prompt_tokens": 13, "completion_tokens": 2},
+            "choices": [{"message": {"content": raw}, "finish_reason": "stop"}],
+        })
+
+    ledger = StringIO()
+    args = {"prompt_version": "test", "system": "System", "user": "Question", "schema": {"type": "object"}}
+    with OpenRouterRecorder(LLMConfig(BASE_URL, MODEL, api_key_env=KEY_ENV), key=key, ledger=ledger,
+                            transport=httpx.MockTransport(reply)) as client:
+        result = client.complete(**args)
+        assert result.parsed == {"answer": "[REDACTED]"}
+        assert result.attempts == 2
+        assert str(client.cost) == "0.250"
+        assert all(call["response_format"]["json_schema"]["strict"] for call in calls)
+        assert key not in json.dumps(calls)
+        assert "[REDACTED]" in calls[1]["messages"][2]["content"]
+        with pytest.raises(RecordingStopped, match="HTTP 503") as failure:
+            client.complete(**args)
+        assert failure.value.resumable
+        assert key not in str(failure.value)
+        assert key not in client.safe_json({"error": key})
+        responses = [row for row in client.receipts if row["event"] == "response"]
+        assert [r["parse_failure"] for r in responses] == [True, False, None]
+        assert [r["local_schema_valid"] for r in responses] == [False, True, None]
+        assert [r["repair_retry"] for r in responses] == [False, True, False]
+    assert key not in ledger.getvalue()
+
+
+def test_openrouter_stops_after_billed_cap_without_another_request(checks, monkeypatch):
+    from io import StringIO
+
+    import httpx
+    from ask_regression_openrouter import BASE_URL, KEY_ENV, MODEL, OpenRouterRecorder, RecordingStopped
+    from scientific_network.rag.llm import LLMConfig
+
+    key = "test-only-key"
+    monkeypatch.setenv(KEY_ENV, key)
+    requests = []
+
+    def paid(request):
+        requests.append(request)
+        return httpx.Response(200, json={"usage": {"cost": 0.02}})
+
+    with OpenRouterRecorder(LLMConfig(BASE_URL, MODEL, api_key_env=KEY_ENV), key=key, ledger=StringIO(),
+                            previous=[{"cost_usd": "4.99"}], transport=httpx.MockTransport(paid)) as client:
+        for _ in range(2):
+            with pytest.raises(RecordingStopped, match="exceeded the US\\$5 cap") as failure:
+                client.complete(prompt_version="test", system="System", user="Question")
+            assert not failure.value.resumable
+        assert len(requests) == 1
+        assert str(client.cost) == "5.01"
