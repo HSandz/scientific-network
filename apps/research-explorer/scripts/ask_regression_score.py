@@ -148,6 +148,9 @@ def yearly_count_series(step, expect):
     if (step.get("result_kind") != "trend" or len(rows) != 1
             or chart.get("points") != "papers_by_year" or chart_measure(step) != "paper_count"):
         return False
+    subject = rows[0].get("id")
+    if not subject or subject != (step.get("args") or {}).get("subject_or_kind") or values(expect.get("entities")) != values(subject):
+        return False
     series = rows[0].get("papers_by_year")
     filters = expect.get("filters") or {}
     first = filters.get("year_min", CORPUS_YEARS[0])
