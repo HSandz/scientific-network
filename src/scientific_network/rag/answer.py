@@ -20,18 +20,21 @@ import re
 from typing import Any, Iterable
 import unicodedata
 
-from scientific_network.rag.llm import LLMError
+from scientific_network.rag.llm import InvalidJSONError, LLMError
 
-ANSWER_PROMPT_VERSION = "ask-answer-v1"
+ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
 CURRENT_ANSWER_PROMPT = ANSWER_PROMPT_VERSION
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
     "query results you are given.\n"
-    "Format: start with ONE plain sentence that answers the question. For a ranking or list, then give at most five "
-    "items as '- Name: values', and say the table has the rest when there are more. Otherwise write two to four short "
-    "sentences. No headings, no bold, no closing summary.\n"
+    "Format: start with ONE plain sentence that answers the question. Whenever a step has result_kind in "
+    "('ranking', 'trend', 'growth', 'paper_list') with 3 or more rows (rows_shown >= 3), ALWAYS add '- Name: values' "
+    "bullets for the first 5 rows (or all rows if fewer than 5), even for 'Who' or 'Which' questions. Otherwise write "
+    "two to four short sentences. No headings, no bold, no closing summary.\n"
     "Rules:\n"
+    "- Never state how many rows are shown or displayed, never count rows yourself, and never write 'the table has the "
+    "rest' or 'N of M shown'.\n"
     "- In the results, an organization may be a university, company, institute or lab.\n"
     "- Copy the names of organizations, people, papers and methods exactly as the results spell them. Never "
     "translate a name, in any language.\n"
@@ -39,9 +42,11 @@ _ANSWER_SYSTEM = (
     "topics and paper titles exactly as the results write them; do not translate them.\n"
     "- Copy numbers exactly as the results write them. Never calculate new ones (no sums, differences or ratios).\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
-    "Say what a value measures in plain words.\n"
+    "Use the column meanings to say what each value measures in plain words.\n"
+    "- When the question asks how many papers match and a step gives population_papers, state population_papers "
+    "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Mention a note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
+    "- Mention any assumptions and any note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -56,7 +61,25 @@ _LIST_MARKER_RE = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*•])\s+")
 # Digits that are part of a name ("GPT-4", "3D", "N2") or an ordinal ("2nd") are not quantities.
 _NUMBER_RE = re.compile(r"(?<![^\W_])(?<![^\W\d_]-)\d+(?:[.,]\d+)*(?![^\W\d_])")
 _WORD_RE = re.compile(r"[^\W_][\w'’]*(?:[.\-][\w'’]+)*")
-_CONNECTORS = frozenset({"of", "the", "and", "for", "in", "on", "at", "de", "di", "la", "&"})
+_CONNECTORS = frozenset({"of", "the", "and", "for", "de", "di", "la", "&"})
+_FALSE_REST_RE = re.compile(
+    r"\b(?:table\s+has\s+the\s+rest|table\s+containing\s+the\s+rest|"
+    r"more\s+in\s+the\s+table|rest\s+(?:are|is)\s+in\s+the\s+table|table\s+has\s+no\s+more)\b",
+    re.I,
+)
+_DISPLAYED_SIZE_RE = re.compile(
+    r"\b(?:only|just)\s+\d[\d,]*\s+(?:rows?|items?|results?|entries|papers?|organizations?|researchers?|methods?|tasks?|datasets?|topics?)\s+"
+    r"(?:are|is|were)?\s*(?:shown|displayed|listed|returned|included)\b"
+    r"|\b(?:shows?|showing|display(?:s|ed|ing)?|lists?|listed)\s+(?:only\s+|just\s+|first\s+|top\s+)?\d[\d,]*\s+"
+    r"(?:rows?|items?|results?|entries)\b"
+    r"|\b\d[\d,]*\s+(?:rows?|items?|results?|entries)\s+(?:are|is|were)\s+(?:shown|displayed|listed|returned)\b",
+    re.I,
+)
+_N_OF_M_CLAIM_RE = re.compile(
+    r"\b(?:showing|shows?|show|displayed|display|listed|list|top|first|only)?\s*"
+    r"(\d[\d,]*)\s+(?:out\s+)?of\s+(\d[\d,]*)\b",
+    re.I,
+)
 #: How the collection and its venues are named; true of every answer.
 _ALWAYS_KNOWN = (
     "AAAI Conference on Artificial Intelligence; International Joint Conference on Artificial Intelligence; "
@@ -133,34 +156,64 @@ def display_row(row: dict[str, Any], columns: list[dict[str, str]]) -> dict[str,
     return out
 
 
-def writer_trace(steps: list[dict[str, Any]], final_numbers: set[int]) -> dict[str, Any]:
-    """The results as the writer reads them, within the prompt budget.
-
-    Lookups of names are left out once a query ran on what they found.
-    """
-    searched = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
-    shown = searched or steps
+def writer_trace(
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    assumptions: list[str] | None = None,
+) -> dict[str, Any]:
+    """The results as the writer reads them: only selected ``answer_steps`` plus assumptions."""
+    selected = [s for s in steps if s.get("step") in final_numbers] if final_numbers else []
+    if not selected:
+        selected = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
+    shown = selected or steps
 
     def build(final_rows: int, earlier_rows: int) -> dict[str, Any]:
         out = []
         for step in shown:
-            cap = final_rows if step["step"] in final_numbers else earlier_rows
-            rows = [display_row(r, step.get("columns") or []) for r in (step.get("rows") or [])[:cap]]
-            entry: dict[str, Any] = {"step": step["step"], "result": step.get("title") or step.get("tool")}
+            cap = final_rows if (not final_numbers or step["step"] in final_numbers) else earlier_rows
+            cols = step.get("columns") or []
+            table_rows = step.get("rows") or []
+            rows_shown = len(table_rows)
+            raw_total = step.get("total_count") if step.get("total_count") is not None else step.get("row_count")
+            rows_total = max(int(raw_total or 0), rows_shown)
+            rows = [display_row(r, cols) for r in table_rows[:cap]]
+            entry: dict[str, Any] = {
+                "step": step["step"],
+                "result": step.get("title") or step.get("tool"),
+                "result_kind": step.get("result_kind") or "",
+            }
             if step.get("status", "ok") != "ok" or step.get("empty"):
                 entry["status"] = step.get("status") if step.get("status", "ok") != "ok" else "found nothing"
+            if cols:
+                entry["columns"] = [
+                    {
+                        "key": c.get("key", ""),
+                        "label": c.get("label", ""),
+                        "meaning": c.get("meaning") or c.get("label") or c.get("key", ""),
+                    }
+                    for c in cols
+                ]
             for key in ("note", "caveats"):
                 if step.get(key):
                     entry[key] = step[key]
             if step.get("details", {}).get("summary"):
                 entry["summary"] = step["details"]["summary"]
+            if step.get("population_papers") is not None and step.get("result_kind") != "profile":
+                entry["population_papers"] = step["population_papers"]
+                entry["population_meaning"] = (
+                    "distinct papers matching the query filters (state this when asked how many papers match)"
+                )
+            entry["rows_shown"] = rows_shown
+            entry["rows_total"] = rows_total
             if rows:
-                total = step.get("total_count") or step.get("row_count")
-                if total and total > len(rows):
-                    entry["shown"] = f"{len(rows)} of {total}"
+                if len(rows) < rows_shown:
+                    entry["rows_in_prompt"] = len(rows)
                 entry["rows"] = rows
             out.append(entry)
-        return {"steps": out}
+        payload: dict[str, Any] = {"steps": out}
+        if assumptions:
+            payload["assumptions"] = list(assumptions)
+        return payload
 
     for final_rows, earlier_rows in ((_MAX_ROWS_FINAL, _MAX_ROWS_EARLIER), (8, 2), (6, 1), (5, 0)):
         trace = build(final_rows, earlier_rows)
@@ -262,11 +315,15 @@ def capitalized_names(text: str) -> list[tuple[str, bool]]:
     return found
 
 
+def _strip_possessive(text: str) -> str:
+    return re.sub(r"(?:'s|’s)\b", "", text)
+
+
 def unsupported_names(text: str, known: str) -> list[str]:
-    corpus = f" {_norm(known)} "
+    corpus = f" {_norm(_strip_possessive(known))} "
 
     def stated(name: str) -> bool:
-        normed = _norm(name)
+        normed = _norm(_strip_possessive(name))
         return f" {normed} " in corpus or f" {normed.removeprefix('the ')} " in corpus
 
     def multi_word(name: str) -> bool:
@@ -274,24 +331,28 @@ def unsupported_names(text: str, known: str) -> list[str]:
 
     missing: list[str] = []
     for phrase, starts_sentence in capitalized_names(text):
-        words = phrase.split()
-        candidates = [phrase]
-        # The first word of a sentence is capitalized whether or not it belongs to the name.
-        if starts_sentence:
-            rest = words[1:]
-            while rest and rest[0].lower() in _CONNECTORS:
-                rest = rest[1:]
-            if sum(next((c for c in w if c.isalpha()), "").isupper() for w in rest) < 2:
+        subparts = re.split(r"\s+(?:in|at|on)\s+", phrase)
+        for idx, sub in enumerate(subparts):
+            if not multi_word(sub):
                 continue
-            candidates.append(" ".join(rest))
-        if any(stated(c) for c in candidates):
-            continue
-        # "A and B" may be two stated names side by side rather than one unstated name.
-        parts = re.split(r"\s+(?:and|&)\s+", candidates[-1])
-        if len(parts) > 1:
-            missing.extend(p for p in parts if multi_word(p) and not stated(p))
-        else:
-            missing.append(candidates[-1])
+            words = sub.split()
+            candidates = [sub]
+            # The first word of a sentence is capitalized whether or not it belongs to the name.
+            if starts_sentence and idx == 0:
+                rest = words[1:]
+                while rest and rest[0].lower() in _CONNECTORS:
+                    rest = rest[1:]
+                if sum(next((c for c in w if c.isalpha()), "").isupper() for w in rest) < 2:
+                    continue
+                candidates.append(" ".join(rest))
+            if any(stated(c) for c in candidates):
+                continue
+            # "A and B" may be two stated names side by side rather than one unstated name.
+            parts = re.split(r"\s+(?:and|&)\s+", candidates[-1])
+            if len(parts) > 1:
+                missing.extend(p for p in parts if multi_word(p) and not stated(p))
+            else:
+                missing.append(candidates[-1])
     return list(dict.fromkeys(missing))
 
 
@@ -361,10 +422,35 @@ def check_results_used(answer: str, steps: list[dict[str, Any]], trace: dict[str
         value for s in shown for row in s["rows"] for label, value in row.items()
         if label not in ("cite", "papers", "Rank", "Year") and _norm(str(value)) not in names
     ]
-    found = numbers_in(json.dumps([values, [s.get("shown") for s in shown]], ensure_ascii=False)) - numbers_in(question)
+    found = numbers_in(
+        json.dumps([values, [s.get("shown") or s.get("population_papers") for s in shown]], ensure_ascii=False)
+    ) - numbers_in(question)
     if any(number_readings(token) & found for token in re.findall(r"\d+(?:[.,]\d+)*", answer)):
         return []
     return ["the results are not empty, but the answer names none of their rows and gives none of their values"]
+
+
+def check_table_size_claims(answer: str, trace: dict[str, Any]) -> list[str]:
+    """Reject any sentence where the writer states a table size, 'N of M', or 'the table has the rest'."""
+    errors: list[str] = []
+    if _FALSE_REST_RE.search(answer):
+        errors.append("do not claim the table has the rest")
+    if _DISPLAYED_SIZE_RE.search(answer):
+        errors.append("do not state how many rows are shown or displayed")
+    caveat_pairs: set[tuple[int, int]] = set()
+    for step in trace.get("steps") or []:
+        for cav in step.get("caveats") or []:
+            for m in _N_OF_M_CLAIM_RE.finditer(str(cav)):
+                caveat_pairs.add((int(m.group(1).replace(",", "")), int(m.group(2).replace(",", ""))))
+    for m in _N_OF_M_CLAIM_RE.finditer(answer):
+        n_val = int(m.group(1).replace(",", ""))
+        m_val = int(m.group(2).replace(",", ""))
+        if (n_val, m_val) not in caveat_pairs:
+            errors.append(f"do not state table-size ratio '{m.group(0)}' (code adds truncation note when needed)")
+    return list(dict.fromkeys(errors))
+
+
+check_shown_claims = check_table_size_claims
 
 
 def check_citations(answer: str, paper_ids: set[str]) -> list[str]:
@@ -383,10 +469,9 @@ def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: 
     if not answer.strip():
         return ["the answer is empty"]
     stated = json.dumps(trace, ensure_ascii=False)
-    # Step numbers and positions are not facts about the results.
-    facts = re.sub(r'"step": \d+', "", stated)
+    # Step numbers, prompt truncation caps, and table counts are not facts to invent or copy as table sizes.
+    facts = re.sub(r'"(?:step|rows_in_prompt|rows_shown)"\s*:\s*\d+', "", stated)
     allowed = numbers_in(facts) | numbers_in(question)
-    allowed |= {float(len(s.get("rows") or [])) for s in trace.get("steps") or []}
     known_papers = set(paper_ids) | set(_PAPER_ID_RE.findall(stated))
     errors = [f"number {n} is not in the results" for n in unsupported_numbers(answer, allowed)]
     errors += [
@@ -397,10 +482,115 @@ def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: 
     errors += check_citations(answer, known_papers)
     errors += check_step_references(answer, {s["step"] for s in trace.get("steps") or []})
     errors += check_internal_ids(answer, question)
+    errors += check_table_size_claims(answer, trace)
     return errors
 
 
+_PLURAL_NOUNS = {
+    "Organization": ("organizations", "tổ chức"),
+    "Researcher": ("researchers", "nhà nghiên cứu"),
+    "Paper": ("papers", "bài báo"),
+    "Method": ("methods", "phương pháp"),
+    "Task": ("tasks", "nhiệm vụ"),
+    "Dataset": ("datasets", "bộ dữ liệu"),
+    "Topic": ("topics", "chủ đề"),
+    "Venue": ("venues", "hội nghị"),
+    "Sector": ("sectors", "lĩnh vực"),
+    "Year": ("years", "năm"),
+}
+
+
+def _step_row_noun(step: dict[str, Any], language: str) -> str:
+    vi = language == "vi"
+    kind = step.get("result_kind") or ""
+    if kind == "paper_list" or step.get("tool") == "papers":
+        return "bài báo" if vi else "papers"
+    if kind == "neighborhood":
+        return "liên kết" if vi else "neighbors"
+    if kind == "community":
+        return "thành viên" if vi else "members"
+    if kind == "series":
+        return "hàng" if vi else "rows"
+    if kind in ("context", "findings", "report"):
+        return "đoạn trích" if vi else "excerpts"
+    rows = step.get("rows") or []
+    first_type = rows[0].get("type") if rows and isinstance(rows[0], dict) else None
+    if isinstance(first_type, str) and first_type in _PLURAL_NOUNS:
+        return _PLURAL_NOUNS[first_type][1 if vi else 0]
+    cols = step.get("columns") or []
+    for col in cols:
+        lbl = str(col.get("label") or "")
+        if lbl in _PLURAL_NOUNS:
+            return _PLURAL_NOUNS[lbl][1 if vi else 0]
+    return "kết quả" if vi else "rows"
+
+
+def truncation_footer(
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    language: str = "en",
+) -> list[str]:
+    """Emit 'N of M <row noun> shown [step k]' ONLY when rows_total > rows_shown."""
+    lines: list[str] = []
+    for step in steps:
+        if final_numbers and step["step"] not in final_numbers:
+            continue
+        if step.get("status", "ok") != "ok" or step.get("empty"):
+            continue
+        rows = step.get("rows") or []
+        rows_shown = len(rows)
+        if rows_shown <= 0:
+            continue
+        raw_total = step.get("total_count") if step.get("total_count") is not None else step.get("row_count")
+        rows_total = max(int(raw_total or 0), rows_shown)
+        if rows_total <= rows_shown:
+            continue
+        noun = _step_row_noun(step, language)
+        if language == "vi":
+            lines.append(f"Hiển thị {rows_shown:,} trên {rows_total:,} {noun} [step {step['step']}].")
+        else:
+            lines.append(f"{rows_shown:,} of {rows_total:,} {noun} shown [step {step['step']}].")
+    return lines
+
+
+def _meter_call_tokens(llm: Any, base_tokens: int) -> int | None:
+    if hasattr(llm, "tokens") and isinstance(llm.tokens, int):
+        return int(llm.tokens) - base_tokens
+    return None
+
+
 # ── writing ─────────────────────────────────────────────────────────────────
+
+_PROSE_LIST_KINDS = frozenset({"ranking", "trend", "growth"})
+_COUNT_Q_RE = re.compile(r"\b(?:how many|total number of|count of|bao nhiêu)\b", re.I)
+
+
+def _prose_list_coverage_errors(
+    answer: str,
+    steps: list[dict[str, Any]],
+    final_numbers: set[int],
+    question: str,
+) -> list[str]:
+    if _COUNT_Q_RE.search(question):
+        return []
+    norm_ans = f" {_norm(answer)} "
+    for step in steps:
+        if final_numbers and step.get("step") not in final_numbers:
+            continue
+        if step.get("result_kind") not in _PROSE_LIST_KINDS:
+            continue
+        rows = [r for r in (step.get("rows") or []) if isinstance(r, dict)]
+        if len(rows) < 3:
+            continue
+        matched = {
+            _norm(str(r["name"]))
+            for r in rows
+            if r.get("name") and f" {_norm(str(r['name']))} " in norm_ans
+        }
+        if len(matched) < min(3, len(rows)):
+            return [f"list the top 5 rows (at least 3) as '- Name: value' for step {step['step']}"]
+    return []
+
 
 def write_answer(
     question: str,
@@ -410,66 +600,235 @@ def write_answer(
     final_numbers: set[int],
     language: str = "en",
     standalone: str | None = None,
+    assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The model's answer if it passes the checks (one retry), else the retrieved rows."""
-    trace = writer_trace(steps, final_numbers)
+    """The model's answer if it passes the checks (one retry), else a per-kind summary."""
+    trace = writer_trace(steps, final_numbers, assumptions=assumptions)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
     user = f"Question: {question}\n"
     if asked != question:
         user += f"It means: {standalone}\n"
     user += f"Results:\n{json.dumps(trace, ensure_ascii=False, separators=(',', ':'))}"
+    base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
+    fallback_tokens = 0
     errors: list[str] = []
     for attempt in (0, 1):
         retry = "" if attempt == 0 else (
             f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Write it again using only numbers and "
-            "names exactly as the results write them."
+            "names exactly as the results write them, and do not state how many rows are shown."
         )
         try:
             result = llm.complete(
                 prompt_version=ANSWER_PROMPT_VERSION if attempt == 0 else f"{ANSWER_PROMPT_VERSION}-retry",
                 system=_ANSWER_SYSTEM, user=user + retry, max_tokens=700,
             )
+            if not getattr(result, "cache_hit", False):
+                fallback_tokens += int(getattr(result, "prompt_tokens", 0) or 0) + int(
+                    getattr(result, "completion_tokens", 0) or 0
+                )
+        except InvalidJSONError as exc:
+            fallback_tokens += int(getattr(exc, "prompt_tokens", 0) or 0) + int(
+                getattr(exc, "completion_tokens", 0) or 0
+            )
+            errors = [str(exc)]
+            continue
         except LLMError as exc:
             errors = [str(exc)]
             continue
         text = result.content.strip()
-        errors = verify_answer(text, trace, asked, paper_ids) + check_results_used(text, steps, trace, asked)
+        errors = (
+            verify_answer(text, trace, asked, paper_ids)
+            + check_results_used(text, steps, trace, asked)
+            + _prose_list_coverage_errors(text, steps, final_numbers, asked)
+        )
         if not errors:
-            return {"answer": text, "source": "model", "errors": [], "attempts": attempt + 1}
-    return {"answer": render_results(steps, final_numbers, language), "source": "fallback", "errors": errors,
-            "attempts": 2}
+            footer = truncation_footer(steps, final_numbers, language)
+            final_text = "\n".join([text, *footer]) if footer else text
+            w_tok = _meter_call_tokens(llm, base_tokens)
+            return {
+                "answer": final_text,
+                "source": "model",
+                "errors": [],
+                "attempts": attempt + 1,
+                "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+                "prompt_version": ANSWER_PROMPT_VERSION,
+            }
+    w_tok = _meter_call_tokens(llm, base_tokens)
+    return {
+        "answer": render_results(steps, final_numbers, language),
+        "source": "fallback",
+        "errors": errors,
+        "attempts": 2,
+        "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+        "prompt_version": ANSWER_PROMPT_VERSION,
+    }
+
+
+def _step_metric_value(row: dict[str, Any], step: dict[str, Any]) -> str | None:
+    metric = step.get("metric")
+    cols = step.get("columns") or []
+    col_by_key = {c["key"]: c for c in cols if "key" in c}
+    keys = [metric] if metric else []
+    keys += [k for k in col_by_key if k not in ("name", "rank", "type", "excerpt", "year", metric)]
+    for key in keys:
+        if key and key in row and row[key] is not None:
+            fmt = col_by_key.get(key, {}).get("format", "text")
+            val = format_value(row[key], fmt)
+            if val:
+                if key in ("paper_count", "total_papers") and "papers" not in val:
+                    return f"{val} papers"
+                if key in ("citations", "in_citations", "in_corpus_citations"):
+                    return f"{val} citations"
+                if key == "support_count":
+                    return f"{val} shared papers"
+                return val
+    return None
+
+
+def _sentence_for_step(step: dict[str, Any], language: str) -> str:
+    """One concise sentence for a selected step based on its result_kind (W4.4)."""
+    n = step["step"]
+    kind = step.get("result_kind") or ""
+    rows = step.get("rows") or []
+    vi = language == "vi"
+    ref = f"[step {n}]"
+
+    def item_label(row: dict[str, Any]) -> str:
+        return str(row.get("name") or row.get("id") or "")
+
+    if kind == "ranking":
+        parts = []
+        for row in rows[:3]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        first = item_label(rows[0])
+        v0 = _step_metric_value(rows[0], step)
+        if len(rows) == 1:
+            return (
+                f"{first} đứng đầu với {v0} {ref}." if vi and v0 else
+                f"{first} leads with {v0} {ref}." if v0 else
+                f"{first} {ref}."
+            )
+        others = ", ".join(parts[1:])
+        if vi:
+            return (
+                f"{first} dẫn đầu với {v0}, tiếp theo là {others} {ref}." if v0
+                else f"{first} đứng đầu, tiếp theo là {others} {ref}."
+            )
+        return (
+            f"{first} leads with {v0}, followed by {others} {ref}." if v0
+            else f"{first} leads, followed by {others} {ref}."
+        )
+
+    if kind == "comparison":
+        parts = []
+        for row in rows[:5]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        return f"So sánh: {', '.join(parts)} {ref}." if vi else f"Comparison: {', '.join(parts)} {ref}."
+
+    if kind == "series":
+        if all(r.get("type") == "Year" for r in rows):
+            pairs = [f"{r.get('year') or r.get('name')}: {_step_metric_value(r, step)}" for r in rows[:5]]
+            return f"{step.get('title') or 'Series'}: {', '.join(pairs)} {ref}."
+        by_entity: dict[str, list[tuple[Any, str | None]]] = {}
+        for row in rows:
+            eid = item_label(row)
+            yr = row.get("year") or row.get("id")
+            val = _step_metric_value(row, step)
+            by_entity.setdefault(eid, []).append((yr, val))
+        summaries = []
+        for eid, pts in list(by_entity.items())[:3]:
+            pts_str = ", ".join(f"{yr}: {val}" for yr, val in pts[:5])
+            summaries.append(f"{eid} ({pts_str})")
+        return f"{'; '.join(summaries)} {ref}."
+
+    if kind == "trend":
+        parts = []
+        for row in rows[:3]:
+            name = item_label(row)
+            tot = format_value(row.get("total_papers"), "int") if row.get("total_papers") is not None else None
+            cls = row.get("class")
+            desc = f"{tot} papers" if tot and not vi else (f"{tot} bài" if tot else "")
+            if cls:
+                desc = f"{desc}, {cls}" if desc else str(cls)
+            parts.append(f"{name} ({desc})" if desc else name)
+        return f"{'; '.join(parts)} {ref}."
+
+    if kind == "growth":
+        parts = []
+        for row in rows[:3]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        return f"{'; '.join(parts)} {ref}."
+
+    if kind == "neighborhood":
+        parts = []
+        for row in rows[:4]:
+            val = _step_metric_value(row, step)
+            parts.append(f"{item_label(row)} ({val})" if val else item_label(row))
+        total = int(step.get("total_count") or len(rows))
+        if vi:
+            return f"Các liên kết hàng đầu gồm {', '.join(parts)} (tổng {total}) {ref}."
+        return f"Top neighbors include {', '.join(parts)} ({total} total) {ref}."
+
+    if kind == "path":
+        hops = [f"{r.get('source_name')} → {r.get('target_name')}" for r in rows[:4] if r.get("source_name")]
+        return f"Connected via {'; '.join(hops)} {ref}." if hops else f"{step.get('title') or 'Path'} {ref}."
+
+    if kind == "paper_list":
+        top = rows[0]
+        total = int(step.get("population_papers") or step.get("total_count") or len(rows))
+        title = top.get("name") or top.get("title") or top.get("id")
+        pid = top.get("id")
+        cite = f" [{pid}]" if isinstance(pid, str) and _PAPER_ID_RE.fullmatch(pid) else ""
+        if vi:
+            return f"Có {total:,} bài báo khớp; đứng đầu là \"{title}\"{cite} {ref}."
+        return f"{total:,} matching papers; top paper is \"{title}\"{cite} {ref}."
+
+    if kind == "profile":
+        row = rows[0]
+        cnt = format_value(row.get("paper_count"), "int") if row.get("paper_count") is not None else "0"
+        if vi:
+            return f"{item_label(row)} có {cnt} bài báo {ref}."
+        return f"{item_label(row)} has {cnt} papers {ref}."
+
+    if kind == "community":
+        row = rows[0]
+        total = int(step.get("total_count") or len(rows))
+        rep = row.get("community_report") or step.get("title") or "community"
+        return f"{item_label(row)}: {rep} ({total:,} members) {ref}."
+
+    if kind in ("context", "findings", "report"):
+        top = rows[0]
+        if "claim" in top:
+            return f"{top['claim']} {ref}."
+        pid = top.get("id")
+        cite = f" [{pid}]" if isinstance(pid, str) and _PAPER_ID_RE.fullmatch(pid) else ""
+        return f"{item_label(top)}{cite}: {str(top.get('excerpt') or '')[:180]} {ref}."
+
+    val = _step_metric_value(rows[0], step)
+    head = f"{item_label(rows[0])} ({val})" if val else item_label(rows[0])
+    return f"{head} {ref}."
 
 
 def render_results(steps: list[dict[str, Any]], final_numbers: set[int], language: str) -> str:
-    """The retrieved rows laid out from their column definitions, for when prose cannot be checked."""
-    lines: list[str] = []
-    for step in steps:
-        if step["step"] not in final_numbers or step.get("status", "ok") != "ok" or step.get("empty"):
-            continue
-        lines.append(f"{step.get('title') or step.get('tool')} [step {step['step']}]:")
-        columns = step.get("columns") or []
-        for row in (step.get("rows") or [])[:5]:
-            if "claim" in row:
-                lines.append(f"- {row['claim']}")
-                continue
-            if "source_name" in row:
-                lines.append(f"- {row['source_name']} — {str(row['relation']).replace('_', ' ').lower()} → {row['target_name']}")
-                continue
-            values = []
-            for item in columns:
-                if item["key"] in ("name", "rank", "type", "excerpt") or item["key"] not in row:
-                    continue
-                text = format_value(row[item["key"]], item.get("format", "text"))
-                if text:
-                    values.append(f"{item['label']}: {text}")
-            name = row.get("name") or row.get("id")
-            lines.append(f"- {name}" + (f" ({'; '.join(values[:4])})" if values else ""))
-    if lines:
-        return "\n".join([message(language, "no_summary"), *lines])
+    """One sentence per selected step from the rows (W4.4), or a missing-rows message when none exist."""
+    selected = [
+        step for step in steps
+        if (not final_numbers or step["step"] in final_numbers)
+        and step.get("status", "ok") == "ok" and not step.get("empty") and step.get("rows")
+    ]
+    if selected:
+        sentences = [_sentence_for_step(step, language) for step in selected]
+        footer = truncation_footer(steps, final_numbers, language)
+        return "\n".join([*sentences, *footer])
     notes = [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note") and s.get("tool") != "find"]
     notes = notes or [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note")]
-    return "\n".join([message(language, "nothing"), *notes])
+    if notes:
+        return "\n".join([message(language, "no_summary"), *notes])
+    return message(language, "nothing")
 
 
 # ── evidence labels ─────────────────────────────────────────────────────────

@@ -105,8 +105,70 @@ class ToolResult(BaseModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
-def column(key: str, label: str, fmt: str = "text") -> dict[str, str]:
-    return {"key": key, "label": label, "format": fmt}
+_COLUMN_MEANINGS: dict[str, str] = {
+    "rank": "position in the ordered result (1 is highest)",
+    "name": "name of the entity or group",
+    "type": "entity kind (Organization, Researcher, Paper, Method, Task, Dataset, Topic, Year, Sector)",
+    "year": "publication year",
+    "venue": "conference venue (AAAI or IJCAI)",
+    "paper_count": "distinct matching papers",
+    "total_papers": "total matching papers over the period",
+    "citations": "citations received from papers inside this AAAI/IJCAI collection",
+    "in_citations": "citations received from papers inside this AAAI/IJCAI collection",
+    "in_corpus_citations": "citations received from papers inside this AAAI/IJCAI collection",
+    "share": "fraction of matching papers relative to the denominator",
+    "denominator": "denominator used to compute share",
+    "share_delta": "change in share after the split year minus up to the split year",
+    "share_change": "change in share from first year to last year in the period",
+    "count_change": "change in paper count from first year to last year in the period",
+    "slope_of_share": "linear yearly slope of paper share",
+    "cagr_of_share": "compound annual growth rate of paper share",
+    "lift": "personalized PageRank lift measuring specialization in the scope relative to overall prominence",
+    "rca": "revealed comparative advantage in the scope",
+    "ppr_score": "personalized PageRank score from the scope",
+    "pagerank": "PageRank centrality in the network",
+    "betweenness": "betweenness centrality in the network",
+    "eigenvector": "eigenvector centrality in the network",
+    "degree": "number of distinct neighbors in the network",
+    "strength": "weighted degree (fractional collaboration weight)",
+    "support_count": "distinct shared papers supporting this relationship",
+    "relation": "stored or derived relationship type",
+    "source_name": "source entity of the path hop",
+    "target_name": "target entity of the path hop",
+    "center_name": "starting entity queried",
+    "papers_by_year": "distinct papers per year",
+    "community": "network community assignment",
+    "community_report": "AI-generated summary title of the community",
+    "sector": "organization sector (academia, industry, government, nonprofit)",
+    "country": "two-letter country code",
+    "affiliations": "organizations listed by this researcher",
+    "subject_papers": "papers on the scoped subject",
+    "pre_papers": "subject papers up to the split year",
+    "post_papers": "subject papers after the split year",
+    "pre_share": "subject share of the organization's papers up to the split year",
+    "post_share": "subject share of the organization's papers after the split year",
+    "first_share": "share of papers in the first year of the period",
+    "last_share": "share of papers in the last year of the period",
+    "class": "5-year trend classification (rising, declining, emerging, stable)",
+    "recent_window_papers": "papers in the recent 2024-2025 window",
+    "claim": "AI-extracted finding from community reports",
+    "excerpt": "matching abstract sentence, description, or report snippet",
+}
+
+
+def column_meaning(key: str, label: str = "") -> str:
+    return _COLUMN_MEANINGS.get(key) or label or key
+
+
+def enrich_column_meanings(columns: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [
+        {**col, "meaning": col.get("meaning") or column_meaning(col.get("key", ""), col.get("label", ""))}
+        for col in columns
+    ]
+
+
+def column(key: str, label: str, fmt: str = "text", meaning: str | None = None) -> dict[str, str]:
+    return {"key": key, "label": label, "format": fmt, "meaning": meaning or column_meaning(key, label)}
 
 
 def bars(value: str, label: str, fmt: str = "int") -> dict[str, Any]:
@@ -121,8 +183,9 @@ _METRIC_FORMATS = {
 }
 
 
-def metric_column(key: str, label: str | None = None) -> dict[str, str]:
-    return column(key, label or METRIC_LABELS.get(key, key), _METRIC_FORMATS.get(key, "number"))
+def metric_column(key: str, label: str | None = None, meaning: str | None = None) -> dict[str, str]:
+    resolved_label = label or METRIC_LABELS.get(key, key)
+    return column(key, resolved_label, _METRIC_FORMATS.get(key, "number"), meaning=meaning)
 
 
 CORPUS_YEARS = (2021, 2025)
@@ -1910,7 +1973,10 @@ class RAGToolset:
         note = "Shares use all papers matching the filters in each year." if measure == "share" else "Distinct papers per entity per year."
         columns = [column("name", "Entity"), column("year", "Year", "int"), metric_column("paper_count")]
         if measure == "share":
-            columns += [metric_column("share"), column("denominator", "Year denominator", "int")]
+            columns += [
+                metric_column("share", meaning="this entity's matching papers divided by all matching papers in that year"),
+                column("denominator", "Year denominator", "int", meaning="all matching papers in that year"),
+            ]
         attributed = any(n["label"] == "Organization" for n in nodes) or bool(flt.get("organization_id") or flt.get("sector"))
         return ToolResult(
             tool="series", args={"entity_ids": ids, "measure": measure, "years": years, "filters": flt},
@@ -2216,11 +2282,13 @@ class RAGToolset:
         columns = [column("name", noun_title)]
         if grouping != "year":
             columns.insert(0, column("rank", "Rank", "int"))
-        columns.append(metric_column(value_key))
+        share_meaning = f"matching papers divided by {share_of}" if value_key == "share" and share_of else None
+        columns.append(metric_column(value_key, meaning=share_meaning))
         if value_key != "paper_count":
             columns.append(metric_column("paper_count"))
         if value_key == "share":
-            columns.append(column("denominator", "Out of", "int"))
+            denom_meaning = f"denominator for share ({share_of})" if share_of else None
+            columns.append(column("denominator", "Out of", "int", meaning=denom_meaning))
         if grouping == "year":
             chart = {"type": "lines", "x": "year", "value": value_key, "label": METRIC_LABELS[value_key],
                      "format": _METRIC_FORMATS[value_key]}

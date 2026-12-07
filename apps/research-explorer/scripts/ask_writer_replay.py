@@ -118,6 +118,8 @@ def replay_records(
         )
         agent_meta = dict(final.get("agent") or {})
         agent_meta["writer_attempts"] = written["attempts"]
+        if "writer_tokens" in written:
+            agent_meta["writer_tokens"] = written["writer_tokens"]
         agent_meta["writer_prompt_version"] = written.get("prompt_version", answer_mod.ANSWER_PROMPT_VERSION)
         final["agent"] = agent_meta
         copied["final"] = final
