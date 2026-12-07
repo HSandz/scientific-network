@@ -574,45 +574,6 @@ def test_a_follow_up_may_use_ids_the_conversation_carried(toolset):
     assert follow["read_as"] == "Show me what Beta Institute wrote"
 
 
-@pytest.mark.parametrize("limit", [None, 3])
-def test_replay_expands_the_selected_ranking_and_keeps_its_scope(toolset, limit):
-    filters = {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023}
-    first = {**decide(("aggregate", {"by": "organization", "filters": filters, "limit": 1})),
-             "answer_steps": [1]}
-    prior = ask(toolset, "Rank AAAI organizations in 2023", first)
-    history = [{"question": prior["question"], **conversation.result_context(prior)}]
-    reply = {**decide(action="replay"), **({"replay_limit": limit} if limit else {})}
-    result = ask(toolset, "Continue that ranking", reply, history=history)
-    step, = result["steps"]
-    assert result["outcome"] == "answered"
-    assert step["args"] == {"by": "organization", "filters": filters, "limit": 2}
-    assert len(step["rows"]) == 2
-    assert "replay" in result["_llm"].calls[0]["schema"]["properties"]["action"]["enum"]
-
-
-def test_replay_is_unavailable_for_incomplete_or_exhausted_rankings():
-    args = {"by": "organization", "limit": 10, "page": {"shown": 10, "total": 93}}
-    assert conversation.ranking_page([{"calls": [{"tool": "aggregate", "args": args}]}], 50) is not None
-    for invalid in ({**args, "entity_ids_count": 51}, {**args, "page": {"shown": 10, "total": 10}},
-                    {**args, "offset": 83}):
-        assert conversation.ranking_page([{"calls": [{"tool": "aggregate", "args": invalid}]}], 50) is None
-
-
-def test_replay_after_the_row_cap_returns_the_next_ranked_rows(toolset, monkeypatch):
-    monkeypatch.setattr(agent, "TRACE_ROWS", 1)
-    filters = {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023}
-    prior = ask(toolset, "Rank AAAI organizations in 2023",
-                decide(("aggregate", {"by": "organization", "filters": filters, "limit": 1})))
-    history = [{"question": prior["question"], **conversation.result_context(prior)}]
-    result = ask(toolset, "Continue that ranking", decide(action="replay"), history=history)
-    step, = result["steps"]
-    assert step["args"] == {"by": "organization", "filters": filters, "limit": 1, "offset": 1}
-    assert step["rows"][0]["id"] != prior["steps"][0]["rows"][0]["id"]
-    assert step["total_count"] == 2
-    latest = {"question": result["question"], **conversation.result_context(result)}
-    assert conversation.ranking_page([latest], 1) is None
-
-
 @pytest.mark.parametrize(("question", "filters"), [
     ("Use 2023 figures?", {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023,
                           "method_id": [GNN]}),

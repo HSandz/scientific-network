@@ -38,7 +38,6 @@ HISTORY_CALL_CHARS = 320
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
 _FILTER_KEYS = ("venue", "year_min", "year_max")
-_RANKING_TOOLS = frozenset({"aggregate", "rank"})
 
 
 class MeteredLLM:
@@ -74,8 +73,7 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
             continue
         raw = call.get("args") or {}
         try:
-            args = prepare_args(tool, {k: v for k, v in raw.items()
-                                       if k not in ("entity_ids_count", "node_id_count", "page", "offset")})
+            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count")})
         except UnsupportedRequest:
             continue
         # A trace can show a prefix of a large set. It cannot be reused as the full set.
@@ -84,27 +82,6 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
                 args[f"{key}_count"] = raw[f"{key}_count"]
                 args.pop(key, None)
         yield tool, args
-
-
-def ranking_page(history: list[dict[str, Any]], max_rows: int) -> tuple[str, dict[str, Any], int, int, int] | None:
-    """Return the complete query and bounds for the latest displayed ranking."""
-    calls = (history[-1].get("calls") or [])[-1:] if history else []
-    if not calls or calls[0].get("tool") not in _RANKING_TOOLS:
-        return None
-    raw = calls[0].get("args") or {}
-    page = raw.get("page")
-    if not isinstance(page, dict) or {"entity_ids_count", "node_id_count"} & raw.keys():
-        return None
-    shown, total = page.get("shown"), page.get("total")
-    offset = raw.get("offset", 0)
-    if any(type(n) is not int for n in (shown, total, offset)) or offset < 0 or not 0 < shown <= max_rows:
-        return None
-    if offset + shown >= total:
-        return None
-    for tool, args in _history_calls({"calls": calls}):
-        if tool == "aggregate" or (not offset and max(shown, args.get("limit", 0)) < min(total, max_rows)):
-            return tool, args, shown, total, offset
-    return None
 
 
 def _call_text(tool: str, args: dict[str, Any], known: dict[str, dict[str, str]]) -> str:
@@ -326,18 +303,14 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         if item.get("id") and item.get("entity_type") != "Venue"
     }
     filters = (last.get("args") or {}).get("filters") or {}
-    calls = []
-    for step in (finals if declared is not None else steps):
-        if step.get("status", "ok") != "ok" or step["tool"] == "find":
-            continue
-        args = {k: v for k, v in (step.get("args") or {}).items() if v not in (None, "", [], {})}
-        if step is last and step.get("result_kind") == "ranking" and step["tool"] in _RANKING_TOOLS:
-            args["page"] = {"shown": step.get("row_count"), "total": step.get("total_count")}
-        calls.append({"tool": step["tool"], "args": args})
     return {
         "entities": list(entities.values()),
         "subjects": list(subjects.values())[:HISTORY_MAX_SUBJECTS],
         "metric": last.get("metric_label") or None,
         "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (str, int))},
-        "calls": calls[-HISTORY_MAX_CALLS:],
+        "calls": [
+            {"tool": s["tool"], "args": {k: v for k, v in (s.get("args") or {}).items() if v not in (None, "", [], {})}}
+            for s in (finals if declared is not None else steps)
+            if s.get("status", "ok") == "ok" and s.get("tool") != "find"
+        ][-HISTORY_MAX_CALLS:],
     }

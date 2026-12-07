@@ -93,20 +93,16 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False, pagination: bool = False) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved and not reconsidering and not pagination:
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    fields = {**properties, "action": {"type": "string", "enum": actions}}
-    if pagination:
-        actions.append("replay")
-        fields["replay_limit"] = {"type": "integer", "minimum": 1, "maximum": TRACE_ROWS}
-    return {**DECISION_SCHEMA, "properties": fields}
+    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -327,12 +323,11 @@ class _Run:
         return {**args, "filters": kept}, [f"The venue filter {dropped} was not applied: no message names it."]
 
     # ── running ─────────────────────────────────────────────────────────────
-    def call(self, tool: str, raw_args: dict[str, Any], *, replaying: bool = False,
-             replay_offset: int = 0) -> dict[str, Any] | None:
+    def call(self, tool: str, raw_args: dict[str, Any]) -> dict[str, Any] | None:
         """Run one call. Returns its step, or None when it could not be run as written."""
         self.calls_made += 1
         number = len(self.steps) + 1
-        raw_args, repairs = (raw_args, []) if replaying else self._whole_results(raw_args)
+        raw_args, repairs = self._whole_results(raw_args)
         depends = self._referenced(raw_args)
         try:
             try:
@@ -341,11 +336,8 @@ class _Run:
                 return self._record(number, tool, raw_args, depends, "skipped",
                                     f"Not run, because step {missing.args[0]} returned nothing.")
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
-            if replay_offset:
-                args["offset"] = replay_offset
-            if not replaying:
-                args, unstated = self._stated_venues(args)
-                repairs += unstated
+            args, unstated = self._stated_venues(args)
+            repairs += unstated
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
             self.problems.append(f"{tool} {json.dumps(raw_args, ensure_ascii=False)[:300]} was not run: {problem}")
@@ -677,7 +669,6 @@ def stream_ask(
     mentions = run.mention_context(question)
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
-    page = conversation.ranking_page(history, TRACE_ROWS) if not forced else None
     nudged = exhausted = last_round_failed = False
     reconsidered = retried_name = False
     feedback = ""
@@ -701,7 +692,6 @@ def stream_ask(
     while True:
         rounds += 1
         retrying = bool(feedback)
-        can_replay = page is not None and not run.steps
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
             "in your calls, changing or dropping only what the new message changes."
@@ -721,16 +711,10 @@ def stream_ask(
         if feedback:
             parts.append(feedback)
             feedback = ""
-        if can_replay:
-            _, _, _, total, _ = page
-            parts.append(
-                f"The previous ranking has more rows available ({total} total). Choose action='replay' with "
-                "no calls only to continue the same ranking. Replay keeps the original ranking and filters."
-            )
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, pagination=can_replay),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
@@ -749,21 +733,6 @@ def stream_ask(
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
         action, calls = decided["action"], list(decided["calls"])
-        replaying = can_replay and action == "replay"
-        replay_offset = 0
-        if replaying:
-            tool, args, shown, total, offset = page
-            previous = max(shown, args.get("limit", 0))
-            requested = decided.get("replay_limit")
-            if offset or previous >= TRACE_ROWS:
-                replay_offset = offset + shown
-                limit = min(TRACE_ROWS, total - replay_offset,
-                            requested if type(requested) is int and requested > 0 else shown)
-            else:
-                limit = min(TRACE_ROWS, total, requested if type(requested) is int and requested > previous else 2 * previous)
-            calls = [{"tool": tool, "args": {**args, "limit": limit}}]
-            action = "call_tools"
-            decided = {**decided, "then": "answer", "answer_steps": []}
         if forced and rounds == 1 and action in ("call_tools", "answer"):
             if not any(c["tool"] == forced for c in calls):
                 calls = [{"tool": forced, "args": {"query": standalone}}, *calls]
@@ -781,15 +750,12 @@ def stream_ask(
                 if run.calls_made >= MAX_CALLS:
                     break
                 try:
-                    step = run.call(call["tool"], call["args"], replaying=replaying, replay_offset=replay_offset)
+                    step = run.call(call["tool"], call["args"])
                 except _Ambiguous as found:
                     ambiguous = found
                     break
                 if step is None:
                     continue
-                if replaying and step["status"] == "ok":
-                    position = f" from position {replay_offset + 1}" if replay_offset else ""
-                    step["note"] = f"Re-ran the previous ranking with limit {limit}{position}. {step['note']}"
                 if assumption and step["status"] == "ok" and step["tool"] != "find":
                     step["note"] = f"{message(language, 'assumption')} {assumption} {step['note']}".strip()
                 ran.append(step)

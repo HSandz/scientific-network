@@ -287,7 +287,7 @@ def _aggregate(context: ToolContext, args: dict[str, Any], *, found_set: bool = 
             filters[key] = args[key]
     return context.toolset.aggregate(
         args.get("entity_ids"), by=args["by"], metric=args.get("metric", "paper_count"), filters=filters,
-        limit=args.get("limit", 10), found_set=found_set, offset=args.get("offset", 0),
+        limit=args.get("limit", 10), found_set=found_set,
     )
 
 
