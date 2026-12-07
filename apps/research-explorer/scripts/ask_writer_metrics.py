@@ -9,8 +9,8 @@ from typing import Any
 
 from scientific_network.rag.answer import (
     _ALWAYS_KNOWN,
+    _LIST_LINE_RE,
     _norm,
-    _sentence_spans,
     _supported,
     capitalized_names,
     display_row,
@@ -243,13 +243,15 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         )
 
         row_mismatches: list[dict[str, Any]] = []
-        for start, end in _sentence_spans(answer):
-            sent = answer[start:end].strip()
-            norm_s = f" {_norm(sent)} "
+        for line in answer.split("\n"):
+            item = _LIST_LINE_RE.match(line)
+            if not item:
+                continue
+            norm_s = f" {_norm(item.group(1))} "
             named = [n for n in entity_nums if f" {n} " in norm_s]
             named = [n for n in named if not any(n != other and n in other for other in named)]
             if len(named) == 1:
-                bad = unsupported_numbers(sent, entity_nums[named[0]] | totals_nums | caveat_nums | q_nums)
+                bad = unsupported_numbers(item.group(1), entity_nums[named[0]] | totals_nums | caveat_nums | q_nums)
                 if bad:
                     row_mismatches.append({"entity": named[0], "numbers": bad})
 

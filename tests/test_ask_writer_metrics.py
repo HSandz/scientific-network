@@ -134,3 +134,13 @@ def test_comparison_sentence_with_parenthetical_org_suffix_is_not_false_row_mism
     )
     res = metrics_mod.analyze_run([rec])
     assert res["misattributed_count"] == 0
+
+
+def test_list_line_row_mismatch_fails_while_multi_clause_prose_passes(metrics_mod):
+    bad_list = _record("list-1", "1. Alpha University: 4 papers")
+    ok_prose = _record(
+        "prose-1",
+        "Alpha University leads with 6 papers, followed by another organization with 4 papers [step 1].",
+    )
+    res = metrics_mod.analyze_run([bad_list, ok_prose])
+    assert res["misattributed_case_ids"] == ["list-1"]
