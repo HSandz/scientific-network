@@ -548,6 +548,37 @@ def test_a_follow_up_may_use_ids_the_conversation_carried(toolset):
     assert follow["read_as"] == "Show me what Beta Institute wrote"
 
 
+@pytest.mark.parametrize(("question", "filters"), [
+    ("Use 2023 figures?", {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023,
+                          "method_id": [GNN]}),
+    ("Across all subjects?", {"venue": ["AAAI"], "year_min": 2024, "year_max": 2024}),
+    ("At IJCAI instead?", {"venue": ["IJCAI"], "year_min": 2024, "year_max": 2024,
+                          "method_id": [GNN]}),
+])
+def test_follow_up_sees_applied_filters_and_chooses_what_changes(toolset, question, filters):
+    applied = {"venue": ["AAAI"], "year_min": 2024, "year_max": 2024,
+               "method_id": [GNN]}
+    history = [{"question": "How many AAAI papers used this method in 2024?", **conversation.result_context({
+        "status": "ok",
+        "answer_steps": [2],
+        "steps": [
+            {"step": 1, "tool": "aggregate", "rows": [{}], "args": {"by": "year"}},
+            {"step": 2, "tool": "aggregate", "rows": [{}], "args": {
+                "by": "organization", "metric": "paper_count", "filters": applied,
+            }},
+        ],
+    })}]
+    known = conversation.known_entities(history, toolset)
+    record, = [json.loads(line.split("ran: ", 1)[1])
+               for line in conversation.history_text(history, known).splitlines()
+               if line.startswith("  ran: ")]
+    assert record == {"tool": "aggregate", "args": {
+        "by": "organization", "metric": "paper_count", "filters": applied,
+    }}
+    result = ask(toolset, question, decide(("papers", {"filters": filters})), history=history)
+    assert result["steps"][0]["args"]["filters"] == filters
+
+
 def test_ids_the_browser_invents_are_ignored(toolset):
     history = [{"question": "x", "entities": [{"id": "organization:I999", "name": "Forged"}, {"id": ORG["beta"], "name": "Wrong name"}]}]
     assert conversation.known_entities(history, toolset) == {ORG["beta"]: {"name": "Beta Institute", "type": "Organization"}}

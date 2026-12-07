@@ -16,10 +16,11 @@ can be counted against ``TOKEN_LIMIT``.
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Iterator
 
+from scientific_network.rag.catalog import TOOLS, id_arguments, prepare_args
 from scientific_network.rag.llm import InvalidJSONError
-from scientific_network.rag.tools import normalize_filters
+from scientific_network.rag.tools import UnsupportedRequest, normalize_filters
 
 TOKEN_LIMIT = 50_000
 # A new question is accepted only while this much is left. It is a margin above the largest
@@ -32,7 +33,7 @@ HISTORY_MAX_SUBJECTS = 6
 HISTORY_MAX_CALLS = 4
 HISTORY_QUESTION_CHARS = 300
 HISTORY_NAME_CHARS = 80
-HISTORY_CALL_CHARS = 220
+HISTORY_CALL_CHARS = 320
 #: How many listed entities of a turn older than the latest one are shown.
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
@@ -64,11 +65,52 @@ def _one_line(text: Any, limit: int) -> str:
     return " ".join(str(text).split())[:limit]
 
 
-def _call_text(call: dict[str, Any]) -> str:
-    return _one_line(
-        f"{call.get('tool')} {json.dumps(call.get('args') or {}, ensure_ascii=False, separators=(',', ':'))}",
-        HISTORY_CALL_CHARS,
-    )
+def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Read the existing call records with the same shapes the tools accept."""
+    for call in (turn.get("calls") or [])[-HISTORY_MAX_CALLS:]:
+        tool = call.get("tool")
+        if tool not in TOOLS or tool == "find":
+            continue
+        raw = call.get("args") or {}
+        try:
+            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count")})
+        except UnsupportedRequest:
+            continue
+        # A trace can show a prefix of a large set. It cannot be reused as the full set.
+        for key in ("entity_ids", "node_id"):
+            if type(raw.get(f"{key}_count")) is int:
+                args[f"{key}_count"] = raw[f"{key}_count"]
+                args.pop(key, None)
+        yield tool, args
+
+
+def _call_text(tool: str, args: dict[str, Any], known: dict[str, dict[str, str]]) -> str:
+    """Keep the record valid JSON even when an argument would exceed the prompt budget."""
+    shown: dict[str, Any] = {}
+    ids = id_arguments(tool, args)
+
+    def render() -> str:
+        return json.dumps({"tool": tool, "args": shown}, ensure_ascii=False, separators=(",", ":"))
+
+    ordered = sorted(args, key=lambda key: key != "filters")
+    for key in ordered:
+        value = args[key]
+        if key == "filters":
+            filters = {}
+            shown[key] = filters
+            for name in sorted(value, key=lambda name: name not in _FILTER_KEYS):
+                if any(param == name and entity not in known for param, entity in ids):
+                    continue
+                filters[name] = value[name]
+                if len(render()) > HISTORY_CALL_CHARS:
+                    del filters[name]
+            if not filters:
+                del shown[key]
+        elif not any(param == key and entity not in known for param, entity in ids):
+            shown[key] = value
+            if len(render()) > HISTORY_CALL_CHARS:
+                del shown[key]
+    return render()
 
 
 def _restrictions(filters: dict[str, Any]) -> str:
@@ -80,6 +122,8 @@ def known_entities(history: list[dict[str, Any]], toolset: Any) -> dict[str, dic
     ids: list[str] = []
     for turn in reversed(history or []):
         ids += [str(e.get("id")) for e in [*(turn.get("subjects") or []), *(turn.get("entities") or [])] if e.get("id")]
+        for tool, args in _history_calls(turn):
+            ids.extend(entity for _, entity in id_arguments(tool, args))
     ids = [i for i in dict.fromkeys(ids) if i.split(":", 1)[0] in _ENTITY_KINDS]
     if not ids:
         return {}
@@ -93,9 +137,9 @@ def history_text(history: list[dict[str, Any]], known: dict[str, dict[str, str]]
     for number, turn in enumerate(turns, 1):
         latest = number == len(turns)
         lines.append(f"Turn {number}{' (latest)' if latest else ''}: {_one_line(turn.get('question', ''), HISTORY_QUESTION_CHARS)}")
-        calls = list(turn.get("calls") or [])[-HISTORY_MAX_CALLS:]
-        for call in calls if latest else calls[-1:]:
-            lines.append(f"  ran: {_call_text(call)}")
+        calls = list(_history_calls(turn))
+        for tool, args in calls if latest else calls[-1:]:
+            lines.append(f"  ran: {_call_text(tool, args, known)}")
 
         def named(entity: dict[str, Any]) -> str | None:
             found = known.get(str(entity.get("id")))
@@ -104,7 +148,7 @@ def history_text(history: list[dict[str, Any]], known: dict[str, dict[str, str]]
         subjects = [t for t in (named(e) for e in (turn.get("subjects") or [])[:HISTORY_MAX_SUBJECTS]) if t]
         if subjects and latest:
             lines.append(f"  about: {'; '.join(subjects)}")
-        restrictions = _restrictions(turn.get("filters") or {})
+        restrictions = _restrictions(turn.get("filters") or {}) if not calls else ""
         if restrictions:
             lines.append(f"  restricted to: {restrictions}")
         listed = [e for e in (turn.get("entities") or [])[:HISTORY_MAX_RESULTS]]

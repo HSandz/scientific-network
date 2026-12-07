@@ -683,7 +683,10 @@ def stream_ask(
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     while True:
         rounds += 1
-        parts = [f"Conversation so far:\n{earlier}"] if earlier else []
+        parts = [
+            f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
+            "in your calls, changing or dropping only what the new message changes."
+        ] if earlier else []
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
         parts.append(f"Message: {question}")
