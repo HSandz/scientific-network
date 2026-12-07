@@ -284,3 +284,40 @@ Restore exited 0 with two slots at 8,192 tokens each. The browser tier was
 unrun because no frontend code changed. The scorer and suites stayed
 unchanged. Next is independent review, with dropped follow-up restrictions
 and `net-1` scope selection open for a separate iteration.
+
+### 2026-12-07T19:29:12+07:00 — R4 checkpoint (completed)
+
+R4 isolates follow-up constraints on accepted B. B×3 passed 7/14 conversation
+turns per repeat. In `conv-A-2` the rewrite named AAAI but the call omitted
+it. Subsequent turns received that unrestricted call, and the renderer skipped
+the clarification on A-4. In B-3 the 220-character call excerpt cut off the
+subject filter after collaborator IDs. C-2 and C-3 resolved the paper and
+researchers through ranked IDs. They both passed, and the author follow-up
+could change the subject. D-3 chose neighbours rather than a path.
+
+Reporting-only commit `7e9866e` clears the five implemented pending keys.
+Both dev replays exited 0 with identical assertion and summary files. The
+follow-up source was committed as `5faddee` before measurement. Local outputs are under `reports/runs/WORK-2026-12-06-003/r4/`.
+
+The gate run exited 0 at 40/67 structural and 9/14 conversation turns, up
+from 7/14. A-2, A-3 and A-5 kept the requested paper scope. A-4 still
+clarified instead of repeating the ranking with a larger limit. The first
+pytest (exit 1) and quick (exit 2) runs caught the reporting fixture that
+still marked sector as pending. Commit `8f5e8d5` tests pending reporting with
+a synthetic key and leaves the benchmark assertions intact.
+
+After that fixture update, pytest (906 passed, 1 skipped) and quick (5/5)
+exited 0. The three-repeat run records `8f5e8d5` as HEAD and uses the same
+runtime source hashes as `5faddee`. All live dev measurements used
+`--parallel 1` at 16,384 context tokens on local Qwen3.5-4B and read-only
+Neo4j `enriched-cb371912e308`.
+
+All three stability repeats exited 0 together and passed the gate at 40/67
+structural, 64/67 render and 9/14 conversations each. All 67 plans matched.
+Against B, the same four cases gained (`conv-A-2`, `conv-A-3`, `conv-A-5`,
+`conv-B-1`) and four lost (`conv-B-2`, `conv-C-3`, `net-2`, `vi-2`). Median/p95
+were 3.59/10.17 s and 3,305/13,267 tokens. All nine chat replies used no tool.
+Pre-tool refusals, lookup-only answers and cap errors were zero. The held-out
+suite and browser tier were unrun. Restoration exited 0 at `--parallel 2`,
+8,192 context tokens per slot. Next is independent review. R5 could isolate
+result handles for paging and for follow-ups over a full set.

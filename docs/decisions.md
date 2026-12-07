@@ -1734,3 +1734,10 @@ aggregate arguments from ordinary counts and constrains graph ID prefixes.
 The gate admitted the B retry at 38/67 against A′ at 40/67. The three repeats
 each scored 40/67 with identical plans. The [R3 checkpoint](work-log/2026-12-06-003-ask-improvement.md)
 records the dev-only measurements and open follow-up restrictions.
+
+R4 gives the follow-up planner a bounded JSON record built from the earlier
+answer's executed calls. Filters are serialized ahead of long anchor lists.
+A truncated anchor set is represented by its size. Carried graph IDs are
+verified, and the planner chooses which constraints carry forward. The
+existing turn and conversation caps still apply. R4 passed the dev gate
+and remains on `ask-w2b` for independent review.
