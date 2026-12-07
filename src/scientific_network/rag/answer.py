@@ -410,7 +410,6 @@ def write_answer(
     final_numbers: set[int],
     language: str = "en",
     standalone: str | None = None,
-    limitation: str = "",
 ) -> dict[str, Any]:
     """The model's answer if it passes the checks (one retry), else the retrieved rows."""
     trace = writer_trace(steps, final_numbers)
@@ -437,13 +436,8 @@ def write_answer(
         text = result.content.strip()
         errors = verify_answer(text, trace, asked, paper_ids) + check_results_used(text, steps, trace, asked)
         if not errors:
-            if limitation:
-                text += f"\n\n{limitation}"
             return {"answer": text, "source": "model", "errors": [], "attempts": attempt + 1}
-    rendered = render_results(steps, final_numbers, language)
-    if limitation:
-        rendered += f"\n\n{limitation}"
-    return {"answer": rendered, "source": "fallback", "errors": errors,
+    return {"answer": render_results(steps, final_numbers, language), "source": "fallback", "errors": errors,
             "attempts": 2}
 
 
