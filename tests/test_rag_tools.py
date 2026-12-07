@@ -211,3 +211,81 @@ def test_live_neo4j_tools_integration():
         assert not tr.empty
     finally:
         backend.close()
+
+
+def test_profiles_and_series_use_stable_entities_and_distinct_papers(tmp_path):
+    graph = _synthetic_graph()
+    # Repeated observations and a second author at the organization are still one paper.
+    first = graph["affiliation_observations"][0]
+    graph["affiliation_observations"] += [dict(first), {**first, "researcher_id": "researcher:2"}]
+    graph["edges"].append({**graph["edges"][0], "edge_id": "duplicate-authorship"})
+    analysis, rag = _make_artifacts(tmp_path)
+    tools = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=analysis, rag_dir=rag)
+    profile = tools.profile("organization:1")
+    assert profile.rows[0]["paper_count"] == 1
+    assert profile.details["profile"]["by_year"][2024] == 1
+    assert profile.details["profile"]["subjects"]["method"][0]["count"] == 1
+    people = tools.series(["researcher:1", "researcher:2"], years=[2021, 2024])
+    assert len(people.rows) == 8
+    assert {r["id"]: r["paper_count"] for r in people.rows if r["year"] == 2024} == {
+        "researcher:1": 1, "researcher:2": 0,
+    }
+    assert people.chart["series"] == "id"
+    sectors = tools.aggregate(by="sector_year", filters={"sector": ["academia"]})
+    assert {r["year"]: r["paper_count"] for r in sectors.rows} == {2021: 1, 2024: 1}
+
+
+def test_and_filter_requires_every_named_dataset(tmp_path):
+    graph = _synthetic_graph()
+    graph["nodes"].append({"id": "dataset:other", "label": "Dataset", "name": "Other", "properties": {}})
+    graph["edges"].extend([
+        {"edge_id": "second-dataset", "relation": "USES_DATASET", "source_id": "paper:1", "target_id": "dataset:other"},
+        {"edge_id": "other-paper", "relation": "USES_DATASET", "source_id": "paper:2", "target_id": "dataset:other"},
+    ])
+    tools = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=tmp_path, rag_dir=tmp_path)
+    assert tools.papers({"dataset_all": ["dataset:cora", "dataset:other"]}).ids == ["paper:1"]
+
+
+def test_trend_explicitly_selects_paper_counts_on_the_chart(tmp_path):
+    analysis, rag = _make_artifacts(tmp_path)
+    tools = RAGToolset(InMemoryGraphBackend(_synthetic_graph()), analysis_dir=analysis, rag_dir=rag)
+    trend = tools.trend("task:nc1", measure="paper_count")
+    assert trend.chart["measure"] == "paper_count"
+    assert trend.chart["points"] == "papers_by_year"
+    assert trend.rows[0]["papers_by_year"]["2024"] == 4
+
+
+def test_path_ignores_topic_hubs_and_returns_equal_length_alternatives(tmp_path):
+    graph = _synthetic_graph()
+    graph["edges"] += [
+        {"edge_id": "topic-shortcut", "relation": "HAS_TOPIC", "source_id": "paper:2", "target_id": "topic:nlp"},
+        {"edge_id": "org-shortcut", "relation": "AFFILIATED_WITH", "source_id": "researcher:1", "target_id": "organization:2"},
+        {"edge_id": "org-shortcut-two", "relation": "AFFILIATED_WITH", "source_id": "researcher:2", "target_id": "organization:1"},
+    ]
+    tools = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=tmp_path, rag_dir=tmp_path)
+    path = tools.path("researcher:1", "researcher:2")
+    assert len(path.rows) == 2
+    assert len(path.details["alternatives"]) == 1
+    assert len(path.details["alternatives"][0]["edges"]) == 2
+
+
+def test_collaborator_excludes_an_organizations_subunit(tmp_path):
+    graph = _synthetic_graph()
+    graph["edges"].append({
+        "edge_id": "subunit", "relation": "PART_OF", "source_id": "organization:2", "target_id": "organization:1",
+    })
+    tools = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=tmp_path, rag_dir=tmp_path)
+    result = tools.neighbors("organization:1", predicates=["COLLABORATED_WITH"])
+    assert result.empty
+    assert any("PART_OF" in caveat for caveat in result.caveats)
+
+
+def test_community_members_follow_pagerank(tmp_path):
+    import gzip
+
+    analysis, rag = _make_artifacts(tmp_path)
+    with gzip.open(analysis / "ranking" / "scores-N1.csv.gz", "wt") as scores:
+        scores.write("id,pagerank\nresearcher:1,0.1\nresearcher:2,0.9\n")
+    tools = RAGToolset(InMemoryGraphBackend(_synthetic_graph()), analysis_dir=analysis, rag_dir=rag)
+    result = tools.community("researcher:1", network="N1")
+    assert [(row["id"], row["rank"]) for row in result.rows] == [("researcher:2", 1), ("researcher:1", 2)]

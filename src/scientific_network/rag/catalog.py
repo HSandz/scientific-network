@@ -22,6 +22,9 @@ from scientific_network.rag.retrieval import local_search, map_community_finding
 from scientific_network.rag.tools import (
     ALLOWED_RELATIONS,
     GROUPINGS,
+    GROWTH_OPTION_KEYS,
+    ALL_SUBJECT_FILTERS,
+    SECTORS,
     TREND_CLASSES,
     TREND_SORTS,
     RAGToolset,
@@ -31,7 +34,8 @@ from scientific_network.rag.tools import (
 )
 
 ENTITY_TYPES = ("Method", "Task", "Dataset", "Organization", "Topic", "Researcher", "Venue", "Paper")
-_ID_RE = re.compile(r"^(?:paper|organization|researcher|topic|method|task|dataset|venue|research):\S+$")
+_ID_KINDS = "|".join([*(kind.lower() for kind in ENTITY_TYPES), "research"])
+_ID_RE = re.compile(rf"^(?:{_ID_KINDS}):\S+$")
 #: Excerpts returned by one text search, and how much of each is kept.
 _MAX_EXCERPTS = 10
 _EXCERPT_CHARS = 420
@@ -84,6 +88,8 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "year_min": _i(),
     "year_max": _i(),
     "query_text": _s(),
+    "sector": _list(_s(enum=list(SECTORS))),
+    **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
 
@@ -180,9 +186,9 @@ def filed_by_kind(args: dict[str, Any]) -> dict[str, Any]:
 
 def _filed_by_kind(filters: dict[str, Any]) -> dict[str, Any]:
     """Each filter ID under the key of its own kind: an ID says what it is, whatever key it came in."""
-    out = {k: v for k, v in filters.items() if not (_FILTER_PROPERTIES[k].get("id"))}
+    out = {k: v for k, v in filters.items() if k.endswith("_all") or not _FILTER_PROPERTIES[k].get("id")}
     for key, values in filters.items():
-        if not _FILTER_PROPERTIES[key].get("id"):
+        if key.endswith("_all") or not _FILTER_PROPERTIES[key].get("id"):
             continue
         for value in values:
             own = f"{value.split(':', 1)[0]}_id"
@@ -276,13 +282,22 @@ def _papers(context: ToolContext, args: dict[str, Any]) -> ToolResult:
 
 def _aggregate(context: ToolContext, args: dict[str, Any], *, found_set: bool = False) -> ToolResult:
     filters = dict(args.get("filters") or {})
-    for key in ("after_year", "only_increased", "min_post_total_papers", "min_post_subject_papers"):
+    for key in GROWTH_OPTION_KEYS:
         if key in args:
             filters[key] = args[key]
     return context.toolset.aggregate(
         args.get("entity_ids"), by=args["by"], metric=args.get("metric", "paper_count"), filters=filters,
         limit=args.get("limit", 10), found_set=found_set,
     )
+
+
+def _profile(context: ToolContext, args: dict[str, Any]) -> ToolResult:
+    return context.toolset.profile(args["entity_id"])
+
+
+def _series(context: ToolContext, args: dict[str, Any]) -> ToolResult:
+    return context.toolset.series(args["entity_ids"], args.get("measure", "paper_count"),
+                                  args.get("years"), args.get("filters"))
 
 
 def _rank(context: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -295,7 +310,7 @@ def _rank(context: ToolContext, args: dict[str, Any]) -> ToolResult:
 def _trend(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     return context.toolset.trend(
         args["subject_or_kind"], period=args.get("period"), trend_class=args.get("trend_class"),
-        limit=args.get("limit", 10), sort_by=args.get("sort_by"),
+        limit=args.get("limit", 10), sort_by=args.get("sort_by"), measure=args.get("measure"),
     )
 
 
@@ -395,10 +410,10 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "most/top, comparisons and breakdowns. metric: paper_count (publications), citations (received from "
         "papers in this corpus), share (fraction), share_growth or count_growth (change between up to after_year "
         "and after it, for by=organization with a subject filter; the split year goes in after_year, never in "
-        "year filters; only_increased keeps rises only). entity_ids "
+        "year filters; only_increased keeps rises only). Use year filters for ordinary date restrictions. entity_ids "
         "of the same kind as 'by' are exactly the groups to report: to compare entities, set by to their kind. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
-        "are counted together. limit: how many top groups.",
+        "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
         {"by": _s(enum=list(GROUPINGS)),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
@@ -409,7 +424,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ToolSpec(
         "papers",
         "List papers matching all filters, with the total count. Its ids are every match. sort: citations or recent.",
-        {"filters": _FILTERS, "sort": _s(enum=["citations", "recent"]), "limit": _i()}, (), _papers,
+        {"sort": _s(enum=["citations", "recent"]), "limit": _i(), "filters": _FILTERS}, (), _papers,
     ),
     ToolSpec(
         "neighbors",
@@ -433,16 +448,29 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "trend",
         "Yearly paper counts and shares, both venues together. subject_or_kind is a subject ID, or Method, Task, "
         "Topic or Dataset to list that kind. period [first, last] limits the years. trend_class: rising, "
-        f"declining, emerging. sort_by: {', '.join(TREND_SORTS)}.",
+        f"declining, emerging. sort_by: {', '.join(TREND_SORTS)}. measure chooses share or paper_count for the chart.",
         {"subject_or_kind": _s(), "period": _list(_i()), "trend_class": _s(enum=list(TREND_CLASSES)),
-         "sort_by": _s(enum=list(TREND_SORTS)), "limit": _i()},
+         "sort_by": _s(enum=list(TREND_SORTS)), "limit": _i(), "measure": _s(enum=["paper_count", "share"])},
         ("subject_or_kind",), _trend,
+    ),
+    ToolSpec(
+        "profile",
+        "Overview of one named entity: papers per year, topics, partners, cited papers and community.",
+        {"entity_id": _s(id=True)}, ("entity_id",), _profile,
+    ),
+    ToolSpec(
+        "series",
+        "One row per entity per year. Share divides by all matching papers in that year. years is [first, last].",
+        {"entity_ids": _list(_s(), id=True), "measure": _s(enum=["paper_count", "share"]),
+         "years": _list(_i(), minItems=2, maxItems=2), "filters": _FILTERS},
+        ("entity_ids",), _series,
     ),
     ToolSpec(
         "rank",
         "Network measures, not publication counts. network: N1 researcher co-authorship, N2 organization "
         "collaboration, N3 paper citations, N4 all kinds together. measure: pagerank, betweenness, eigenvector, "
-        "degree, strength. With scope (a subject ID) measure lift or rca ranks who specializes in it.",
+        "degree, strength. For whole-network centrality omit scope. With scope (a subject ID) "
+        "measure lift or rca ranks who specializes in it.",
         {"network": _s(enum=["N1", "N2", "N3", "N4"]), "measure": _s(), "scope": _s(id=True),
          "entity_type": _s(enum=["Researcher", "Organization", "Paper", "Mixed"]), "limit": _i()},
         (), _rank,
@@ -472,6 +500,52 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
 )}
 
 
+def tool_call_schema() -> dict[str, Any]:
+    """Compile the same tool vocabulary the executor validates into a llama.cpp grammar."""
+    def closed(spec: dict[str, Any]) -> dict[str, Any]:
+        out = {key: value for key, value in spec.items() if key != "id"}
+        if spec.get("id") and out["type"] == "string":
+            # With an open-ended prefix the decoder can keep generating prose without reaching the colon.
+            out["pattern"] = (
+                r"^(\$step[0-9]+(\.(ids|first_id|paper_ids))?(\[[0-9]+\])?|"
+                rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
+            )
+        if "items" in out:
+            item = {**out["items"], **({"id": True} if spec.get("id") else {})}
+            out["items"] = closed(item)
+        if "anyOf" in out:
+            out["anyOf"] = [closed(branch) for branch in out["anyOf"]]
+        if "properties" in out:
+            out["properties"] = {name: closed(value) for name, value in out["properties"].items()}
+            out["additionalProperties"] = False
+        return out
+
+    def arguments(tool: ToolSpec) -> dict[str, Any]:
+        schema = {"type": "object", "properties": tool.params, "required": list(tool.required)}
+        if tool.name != "aggregate":
+            return schema
+
+        growth = {"share_growth", "count_growth"}
+        ordinary = {name: spec for name, spec in tool.params.items() if name not in GROWTH_OPTION_KEYS}
+        ordinary["metric"] = _s(enum=[metric for metric in tool.params["metric"]["enum"] if metric not in growth])
+        return {"anyOf": [
+            {**schema, "properties": ordinary},
+            {
+                **schema,
+                "properties": {**tool.params, "metric": _s(enum=sorted(growth))},
+                "required": [*tool.required, "metric", "after_year"],
+            },
+        ]}
+
+    return {"anyOf": [
+        closed({
+            "type": "object",
+            "properties": {"tool": {"type": "string", "const": tool.name}, "args": arguments(tool)},
+            "required": ["tool", "args"],
+        }) for tool in TOOLS.values()
+    ]}
+
+
 def _type_text(spec: dict[str, Any]) -> str:
     if spec["type"] == "array":
         return f"[{_type_text(spec['items'])}]"
@@ -498,6 +572,7 @@ def catalog_text() -> str:
     )
     lines.append(
         f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
+        "Each *_all filter requires every listed ID. query_text filters by literal title text; use graph IDs for subjects. "
         "Give only the filters the question needs; without venue both venues are included."
     )
     return "\n".join(lines)

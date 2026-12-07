@@ -642,3 +642,22 @@ def test_single_word_links_distinguish_names_from_ordinary_words():
     assert index.search("How much care is available?") == []
     assert index.search("Is there rain today?") == []
     assert index.search("Which projects use Rain?")[0]["candidates"][0]["id"] == "dataset:rain"
+
+
+def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision_fields():
+    import re
+    from scientific_network.rag.agent import decision_schema
+
+    schema = decision_schema(False)
+    assert set(schema["required"]) == {"language", "question", "action", "calls", "then", "message", "answer_steps"}
+    branches = {branch["properties"]["tool"]["const"]: branch["properties"]["args"]
+                for branch in schema["properties"]["calls"]["items"]["anyOf"]}
+    assert branches["series"]["additionalProperties"] is False
+    assert branches["profile"]["required"] == ["entity_id"]
+    ordinary, growth = branches["aggregate"]["anyOf"]
+    assert "after_year" not in ordinary["properties"]
+    assert "after_year" in growth["required"]
+    assert set(growth["properties"]["metric"]["enum"]) == {"share_growth", "count_growth"}
+    pattern = branches["series"]["properties"]["entity_ids"]["items"]["pattern"]
+    assert re.fullmatch(pattern, "organization:synthetic") and re.fullmatch(pattern, "$step1.ids[0]")
+    assert not re.fullmatch(pattern, "ordinarywords:synthetic")

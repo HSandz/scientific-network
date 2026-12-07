@@ -42,6 +42,7 @@ from scientific_network.rag.catalog import (
     looks_like_id,
     prepare_args,
     rewrite_ids,
+    tool_call_schema,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
@@ -83,11 +84,7 @@ DECISION_SCHEMA: dict[str, Any] = {
         "calls": {
             "type": "array",
             "maxItems": MAX_CALLS_PER_ROUND,
-            "items": {
-                "type": "object",
-                "required": ["tool", "args"],
-                "properties": {"tool": {"type": "string", "enum": list(TOOLS)}, "args": {"type": "object"}},
-            },
+            "items": tool_call_schema(),
         },
         "then": {"type": "string", "enum": ["answer", "continue"]},
         "answer_steps": {"type": "array", "maxItems": MAX_CALLS, "items": {"type": "integer", "minimum": 1}},

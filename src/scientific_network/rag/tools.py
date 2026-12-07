@@ -47,6 +47,7 @@ ALLOWED_RELATIONS: frozenset[str] = frozenset({
     "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "APPLIED_TO", "EVALUATED_ON",
     "PART_OF", "MEMBER_OF", "RELATED_TO",
 })
+
 SYMMETRIC_NEIGHBOR_RELATIONS = frozenset({"COAUTHORED_WITH", "COLLABORATED_WITH"})
 
 COOCCURRENCE_PAIRS: dict[tuple[str, str], tuple[str, str, str]] = {
@@ -131,11 +132,13 @@ CONTEXT_SIZE = 5
 MAX_COMPARED = 5
 
 #: Filters that select papers. Anything else is rejected, never silently ignored.
+SECTORS = ("academia", "industry", "government", "nonprofit")
+ALL_SUBJECT_FILTERS = ("topic_all", "method_all", "task_all", "dataset_all")
 PAPER_FILTER_KEYS: frozenset[str] = frozenset({
     "topic_id", "method_id", "task_id", "dataset_id", "researcher_id", "organization_id",
-    "venue", "year_min", "year_max", "query_text",
+    "venue", "year_min", "year_max", "query_text", "sector", *ALL_SUBJECT_FILTERS,
 })
-SUBJECT_FILTER_KEYS: tuple[str, ...] = ("topic_id", "method_id", "task_id", "dataset_id", "query_text")
+SUBJECT_FILTER_KEYS: tuple[str, ...] = ("topic_id", "method_id", "task_id", "dataset_id", "query_text", *ALL_SUBJECT_FILTERS)
 GROWTH_OPTION_KEYS: tuple[str, ...] = (
     "after_year", "only_increased", "min_post_total_papers", "min_post_subject_papers",
 )
@@ -153,11 +156,13 @@ _KIND_LABEL = {
     "method": "Method", "task": "Task", "dataset": "Dataset", "venue": "Venue",
 }
 GROUPINGS: tuple[str, ...] = (
-    "year", "venue", "organization", "researcher", "topic", "method", "task", "dataset", "organization_year",
+    "year", "venue", "organization", "researcher", "topic", "method", "task", "dataset",
+    "organization_year", "sector", "sector_year",
 )
 _PLURAL = {
     "organization": "organizations", "researcher": "researchers", "topic": "topics", "method": "methods",
     "task": "tasks", "dataset": "datasets", "venue": "venues", "year": "years",
+    "sector": "sectors",
 }
 
 _AGGREGATE_METRICS = {
@@ -305,12 +310,19 @@ def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
             f"Unsupported filter(s) {', '.join(unknown)}. Supported: {', '.join(sorted(PAPER_FILTER_KEYS))}."
         )
     for key, value in raw.items():
-        if key.endswith("_id"):
+        if key.endswith(("_id", "_all")):
             values = _as_list(value)
             bad = [v for v in values if ":" not in v]
             if bad:
                 raise UnsupportedRequest(f"{key} needs graph IDs; {bad[0]!r} was not matched to an entity.")
-            out[key] = values
+            if key.endswith("_all") and any(not v.startswith(f"{key.removesuffix('_all')}:") for v in values):
+                raise UnsupportedRequest(f"{key} requires IDs of its declared entity kind.")
+            out[key] = list(dict.fromkeys(values))
+        elif key == "sector":
+            sectors = [v.strip().lower() for v in _as_list(value)]
+            if not sectors or any(sector not in SECTORS for sector in sectors):
+                raise UnsupportedRequest(f"sector must be among {', '.join(SECTORS)}.")
+            out[key] = list(dict.fromkeys(sectors))
         elif key == "venue":
             venues = [venue_id(v) for v in _as_list(value)]
             if len(set(venues)) == 1:
@@ -331,6 +343,10 @@ def describe_scope(filters: dict[str, Any], names: dict[str, str] | None = None)
             shown = [(names or {}).get(v, v) for v in value]
             label = shown[0] if len(shown) == 1 else f"any of {len(shown)} {_PLURAL.get(kind, kind + 's')}"
             parts.append(f"{kind} {label}")
+        elif key == "sector":
+            parts.append(" or ".join(value) + " affiliation")
+        elif key.endswith("_all"):
+            parts.append("all of " + ", ".join((names or {}).get(entity, entity) for entity in value))
         elif key == "venue":
             parts.append(value.removeprefix("venue:").upper())
         elif key == "query_text":
@@ -389,8 +405,10 @@ class GraphBackend(Protocol):
     affiliations: AffiliationIndex | None
 
     def find_nodes(self, entity_type: str | None, text: str, limit: int = 10) -> list[dict[str, Any]]: ...
-    def get_nodes_by_ids(self, node_ids: list[str]) -> list[dict[str, Any]]: ...
     def mention_nodes(self) -> list[dict[str, Any]]: ...
+    def sector_paper_groups(self, paper_ids: set[str] | None = None) -> dict[str, list[str]]: ...
+    def organization_subunits(self, parents: list[str]) -> set[tuple[str, str]]: ...
+    def get_nodes_by_ids(self, node_ids: list[str]) -> list[dict[str, Any]]: ...
     def researcher_context(self, researcher_ids: list[str]) -> dict[str, dict[str, Any]]: ...
     def neighbors(
         self,
@@ -420,6 +438,8 @@ class GraphBackend(Protocol):
         *,
         max_len: int = 4,
         predicates: list[str] | None = None,
+        max_paths: int = 1,
+        avoid_hubs: bool = False,
     ) -> dict[str, Any]: ...
     def matching_paper_ids(self, filters: dict[str, Any]) -> list[str]: ...
     def linked_paper_ids(self, kind: str, entity_ids: list[str]) -> set[str]: ...
@@ -444,6 +464,21 @@ class _AttributionMixin:
     def organization_paper_ids(self, organization_ids: list[str]) -> set[str]:
         index = self.attribution()
         return set().union(*(index.papers_of(o) for o in organization_ids)) if organization_ids else set()
+
+    def sector_paper_groups(self, paper_ids: set[str] | None = None) -> dict[str, list[str]]:
+        index = self.attribution()
+        if not hasattr(self, "_sectors"):
+            self._sectors = {
+                row["id"]: row["sector"] for row in self.mention_nodes()
+                if row.get("sector") in SECTORS
+            }
+        groups: dict[str, set[str]] = defaultdict(set)
+        for organization, papers in index.group_by_organization(paper_ids).items():
+            sector = self._sectors.get(organization)
+            if sector is not None:
+                groups[sector].update(papers)
+        return {sector: sorted(papers) for sector, papers in groups.items()}
+
 
 
 def _parse_surfaces(raw: Any) -> list[str]:
@@ -605,6 +640,13 @@ class Neo4jToolBackend(_AttributionMixin):
             row["surfaces"] = _parse_surfaces(row.get("surfaces"))
         return rows
 
+    def organization_subunits(self, parents: list[str]) -> set[tuple[str, str]]:
+        return {(row["parent"], row["child"]) for row in self.run_read(
+            "MATCH (child:Organization)-[:PART_OF]->(parent:Organization) "
+            "WHERE parent.id IN $ids RETURN DISTINCT parent.id AS parent, child.id AS child LIMIT 10000",
+            {"ids": parents},
+        )}
+
     def organization_names(self) -> list[tuple[str, str]]:
         if self._organization_names is None:
             self._organization_names = [
@@ -749,22 +791,30 @@ class Neo4jToolBackend(_AttributionMixin):
         *,
         max_len: int = 4,
         predicates: list[str] | None = None,
+        max_paths: int = 1,
+        avoid_hubs: bool = False,
     ) -> dict[str, Any]:
         preds = _validate_predicates(predicates)
         hops = max(1, min(int(max_len), 4))
         rel_pat = ("|" .join(preds)) if preds else "|".join(sorted(ALLOWED_RELATIONS))
+        cap = max(1, min(int(max_paths), 3))
+        if source_id == target_id:
+            nodes = self.get_nodes_by_ids([source_id])
+            return {"found": bool(nodes), "nodes": nodes, "edges": []}
+        hub_filter = "WHERE none(n IN nodes(p)[1..-1] WHERE n:Topic OR n:Venue) " if avoid_hubs else ""
         cypher = (
             f"MATCH (a {{id: $src}}), (b {{id: $dst}}), "
-            f"p = shortestPath((a)-[r:{rel_pat}*1..{hops}]-(b)) "
+            f"p = allShortestPaths((a)-[r:{rel_pat}*1..{hops}]-(b)) "
+            + hub_filter +
+            "WITH p ORDER BY [e IN relationships(p) | e.edge_id] LIMIT $limit "
             "RETURN [n IN nodes(p) | {id: n.id, label: labels(n)[0], name: n.name, year: n.year}] AS nodes, "
             "       [e IN relationships(p) | {edge_id: e.edge_id, relation: type(e), source: startNode(e).id, target: endNode(e).id, "
             "                                    support_count: coalesce(e.support_count, e.support_paper_count), evidence_ids: e.evidence_ids}] AS edges "
-            "LIMIT 1"
         )
-        rows = self.run_read(cypher, {"src": source_id, "dst": target_id})
+        rows = self.run_read(cypher, {"src": source_id, "dst": target_id, "limit": cap})
         if not rows:
             return {"found": False, "nodes": [], "edges": []}
-        return {"found": True, "nodes": rows[0]["nodes"], "edges": rows[0]["edges"]}
+        return {"found": True, **rows[0], "alternatives": rows[1:]}
 
     def matching_paper_ids(self, filters: dict[str, Any]) -> list[str]:
         """Every paper matching the normalized filters. IDs only, so the whole population is cheap."""
@@ -779,6 +829,18 @@ class Neo4jToolBackend(_AttributionMixin):
                     f"EXISTS {{ MATCH (p)-[:{relation}]->(x:{label}) WHERE x.id IN ${key} }}"
                 )
                 params[key] = filters[key]
+        for key in ALL_SUBJECT_FILTERS:
+            if key in filters:
+                kind = key.removesuffix("_all")
+                where_parts.append(
+                    f"ALL(id IN ${key} WHERE EXISTS {{ MATCH (p)-[:{_SUBJECT_REL[kind]}]->(n:{_KIND_LABEL[kind]}) "
+                    "WHERE n.id = id })"
+                )
+                params[key] = filters[key]
+        if "sector" in filters:
+            groups = self.sector_paper_groups()
+            where_parts.append("p.id IN $sector_papers")
+            params["sector_papers"] = sorted({p for sector in filters["sector"] for p in groups.get(sector, [])})
         if "researcher_id" in filters:
             where_parts.append("EXISTS { MATCH (a:Researcher)-[:AUTHORED]->(p) WHERE a.id IN $researcher_id }")
             params["researcher_id"] = filters["researcher_id"]
@@ -891,6 +953,8 @@ class Neo4jToolBackend(_AttributionMixin):
 class InMemoryGraphBackend(_AttributionMixin):
     """Neo4j-free in-memory graph backend over a graph.json dictionary for fast offline tests."""
 
+    PATH_STATE_CAP = 20_000
+
     def __init__(self, graph: dict[str, Any], affiliations: AffiliationIndex | None = None) -> None:
         if affiliations is None and graph.get("affiliation_observations") is not None:
             affiliations = AffiliationIndex.from_graph(graph)
@@ -959,6 +1023,12 @@ class InMemoryGraphBackend(_AttributionMixin):
              "sector": (node.get("properties") or {}).get("sector")}
             for node in self.nodes.values() if node["label"] in ALLOWED_LABELS - {"Paper"}
         ]
+
+    def organization_subunits(self, parents: list[str]) -> set[tuple[str, str]]:
+        return {
+            (parent, edge["source_id"]) for parent in parents for edge in self.in_edges.get(parent, [])
+            if edge["relation"] == "PART_OF" and edge["source_id"].startswith("organization:")
+        }
 
     def organization_names(self) -> list[tuple[str, str]]:
         return [(nid, n["name"]) for nid, n in self.nodes.items() if n["label"] == "Organization"]
@@ -1107,6 +1177,8 @@ class InMemoryGraphBackend(_AttributionMixin):
         *,
         max_len: int = 4,
         predicates: list[str] | None = None,
+        max_paths: int = 1,
+        avoid_hubs: bool = False,
     ) -> dict[str, Any]:
         if source_id not in self.nodes or target_id not in self.nodes:
             return {"found": False, "nodes": [], "edges": []}
@@ -1115,32 +1187,40 @@ class InMemoryGraphBackend(_AttributionMixin):
         if source_id == target_id:
             n = self.nodes[source_id]
             return {"found": True, "nodes": [{"id": n["id"], "label": n["label"], "name": n["name"]}], "edges": []}
-        q = deque([(source_id, [])])
-        seen = {source_id}
-        while q:
-            cur, path_edges = q.popleft()
-            if len(path_edges) >= hops:
+        cap = max(1, min(int(max_paths), 3))
+        queue = deque([([source_id], [])])
+        found = []
+        # ponytail: local fixtures use a bounded breadth-first search. The live backend
+        # delegates to Neo4j; large in-memory graphs would need a bidirectional search.
+        visited = 0
+        while queue and len(found) < cap and visited < self.PATH_STATE_CAP:
+            nids, path_edges = queue.popleft()
+            visited += 1
+            if path_edges and found and len(path_edges) > len(found[0]["edges"]):
+                break
+            current = nids[-1]
+            if current == target_id:
+                found.append({
+                    "nodes": [{"id": self.nodes[n]["id"], "label": self.nodes[n]["label"], "name": self.nodes[n]["name"],
+                               "year": (self.nodes[n].get("properties") or {}).get("year")} for n in nids],
+                    "edges": [{"edge_id": edge["edge_id"], "relation": edge["relation"], "source": edge["source_id"],
+                               "target": edge["target_id"], "support_count": _edge_support(edge.get("properties") or {}),
+                               "evidence_ids": edge.get("evidence_ids") or []} for edge in path_edges],
+                })
                 continue
-            for e in self.out_edges.get(cur, []) + self.in_edges.get(cur, []):
-                if e["relation"] not in preds:
+            if len(path_edges) >= hops or found:
+                continue
+            for edge in self.out_edges.get(current, []) + self.in_edges.get(current, []):
+                if len(queue) >= self.PATH_STATE_CAP:
+                    break
+                if edge["relation"] not in preds:
                     continue
-                nxt = e["target_id"] if e["source_id"] == cur else e["source_id"]
-                new_edges = path_edges + [e]
-                if nxt == target_id:
-                    nids = [source_id]
-                    for pe in new_edges:
-                        nids.append(pe["target_id"] if pe["source_id"] == nids[-1] else pe["source_id"])
-                    return {
-                        "found": True,
-                        "nodes": [{"id": self.nodes[i]["id"], "label": self.nodes[i]["label"], "name": self.nodes[i]["name"],
-                                   "year": (self.nodes[i].get("properties") or {}).get("year")} for i in nids],
-                        "edges": [{"edge_id": pe["edge_id"], "relation": pe["relation"], "source": pe["source_id"],
-                                   "target": pe["target_id"], "support_count": _edge_support(pe.get("properties") or {}),
-                                   "evidence_ids": pe.get("evidence_ids") or []} for pe in new_edges],
-                    }
-                if nxt not in seen:
-                    seen.add(nxt)
-                    q.append((nxt, new_edges))
+                target = edge["target_id"] if edge["source_id"] == current else edge["source_id"]
+                if target in nids or (avoid_hubs and target != target_id and self.nodes[target]["label"] in ("Topic", "Venue")):
+                    continue
+                queue.append(([*nids, target], [*path_edges, edge]))
+        if found:
+            return {"found": True, **found[0], "alternatives": found[1:]}
         return {"found": False, "nodes": [], "edges": []}
 
     def matching_paper_ids(self, filters: dict[str, Any]) -> list[str]:
@@ -1151,6 +1231,13 @@ class InMemoryGraphBackend(_AttributionMixin):
         ):
             if key in filters:
                 res &= {e["source_id"] for x in filters[key] for e in self.in_edges.get(x, []) if e["relation"] == relation}
+        for key in ALL_SUBJECT_FILTERS:
+            if key in filters:
+                for entity in filters[key]:
+                    res &= self.linked_paper_ids(key.removesuffix("_all"), [entity])
+        if "sector" in filters:
+            groups = self.sector_paper_groups()
+            res &= {p for sector in filters["sector"] for p in groups.get(sector, [])}
         if "researcher_id" in filters:
             res &= self.linked_paper_ids("researcher", filters["researcher_id"])
         if "organization_id" in filters:
@@ -1228,9 +1315,9 @@ class InMemoryGraphBackend(_AttributionMixin):
 
 
 class RAGToolset:
-    """Unified closed 9-tool interface over GraphBackend + precomputed analysis/RAG artifacts."""
+    """Read-only graph and analysis tools over GraphBackend and precomputed artifacts."""
 
-    TOOL_NAMES = ("find", "neighbors", "path", "papers", "aggregate", "rank", "community", "community_report", "trend")
+    TOOL_NAMES = ("find", "neighbors", "path", "papers", "aggregate", "rank", "community", "community_report", "trend", "profile", "series")
 
     def __init__(
         self,
@@ -1449,7 +1536,7 @@ class RAGToolset:
         for kind, ids in (anchors or {}).items():
             if kind != "paper":
                 shown.setdefault(f"{kind}_id" if kind != "venue" else "venue", ids if kind != "venue" else ids[0])
-        wanted = [i for k, v in shown.items() if k.endswith("_id") and len(v) <= 3 for i in v]
+        wanted = [i for k, v in shown.items() if k.endswith(("_id", "_all")) and len(v) <= 3 for i in v]
         return describe_scope(shown, self._names(wanted) if wanted else {})
 
     def _attribution_caveats(self) -> list[str]:
@@ -1501,6 +1588,14 @@ class RAGToolset:
         basis = None
         if paper_filters:
             raw_rows, basis = self._filter_neighbor_rows(raw_rows, paper_filters, caveats)
+        collaborators = [r for r in raw_rows if r["relation"] == "COLLABORATED_WITH"]
+        if collaborators:
+            subunits = self.backend.organization_subunits(list(dict.fromkeys(r["center_id"] for r in collaborators)))
+            excluded = [r for r in collaborators if (r["center_id"], r["neighbor_id"]) in subunits]
+            if excluded:
+                raw_rows = [r for r in raw_rows if r not in excluded]
+                names = ", ".join(dict.fromkeys(r["neighbor_name"] for r in excluded[:5]))
+                caveats.append(f"Excluded PART_OF sub-units from collaborator results: {names}.")
 
         rows: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
@@ -1685,9 +1780,15 @@ class RAGToolset:
         used = predicates
         endpoints = (str(source_id), str(target_id))
         # Every paper shares one of two venues, so a path through a venue says nothing.
-        if not used and not any(e.startswith("venue:") for e in endpoints):
-            used = sorted(ALLOWED_RELATIONS - {"PUBLISHED_IN", "MEMBER_OF"})
-        res = self.backend.shortest_path(source_id, target_id, max_len=max_len, predicates=used)
+        if not used:
+            excluded = {"MEMBER_OF"}
+            if not any(e.startswith("venue:") for e in endpoints):
+                excluded.add("PUBLISHED_IN")
+            if not any(e.startswith("topic:") for e in endpoints):
+                excluded.update(("HAS_TOPIC", "SUBTOPIC_OF", "RESEARCHES_TOPIC", "CONTRIBUTES_TO_TOPIC"))
+            used = sorted(ALLOWED_RELATIONS - excluded)
+        res = self.backend.shortest_path(source_id, target_id, max_len=max_len, predicates=used,
+                                         max_paths=3, avoid_hubs=not predicates)
         if not res["found"]:
             return ToolResult(
                 tool="path",
@@ -1721,6 +1822,7 @@ class RAGToolset:
             paper_ids=paper_ids,
             subgraph_nodes=nodes,
             subgraph_edges=[edge_dict(e) for e in res["edges"]],
+            details={"alternatives": res.get("alternatives", [])},
             source_kind="graph",
             empty=False,
             note=f"Found a shortest path of {len(res['edges'])} hop(s); other paths of the same length may exist.",
@@ -1737,7 +1839,7 @@ class RAGToolset:
         ids = self.backend.matching_paper_ids(flt)
         rows = self.backend.paper_rows(ids, sort=sort, limit=lim)
         scope = self._scope_text(flt) or "the whole corpus"
-        uses_organizations = "organization_id" in flt
+        uses_organizations = "organization_id" in flt or "sector" in flt
         nodes, edges = paper_list_graph(self.backend, rows, flt)
         total = len(ids)
         order = "newest first" if sort == "recent" else "most cited inside the corpus first"
@@ -1772,6 +1874,114 @@ class RAGToolset:
             caveats=self._attribution_caveats() if uses_organizations else [],
         )
 
+    def series(
+        self, entity_ids: list[str], measure: str = "paper_count",
+        years: list[int] | None = None, filters: dict[str, Any] | None = None,
+    ) -> ToolResult:
+        ids = list(dict.fromkeys(entity_ids))
+        if not 1 <= len(ids) <= 8 or measure not in ("paper_count", "share"):
+            raise UnsupportedRequest("Series needs 1 to 8 entities and a measure of paper_count or share.")
+        nodes = self.backend.get_nodes_by_ids(ids)
+        if len(nodes) != len(ids) or any(n["label"] in ("Paper", "Venue") for n in nodes):
+            raise UnsupportedRequest("Series needs organizations, researchers, topics, methods, tasks or datasets.")
+        period = self._period_years(years)
+        flt = normalize_filters(filters)
+        flt["year_min"] = max(period[0], flt.get("year_min", period[0]))
+        flt["year_max"] = min(period[-1], flt.get("year_max", period[-1]))
+        base = self.backend.matching_paper_ids(flt)
+        by_year = {int(year): set(papers) for year, papers in self.backend.paper_groups(base, "year").items()}
+        rows = []
+        for node in nodes:
+            entity = node["id"]
+            linked = self.backend.linked_paper_ids(entity.split(":", 1)[0], [entity])
+            for year in period:
+                if not flt["year_min"] <= year <= flt["year_max"]:
+                    continue
+                population = by_year.get(year, set())
+                papers = sorted(population & linked)
+                row = {"id": entity, "name": node["name"], "type": node["label"], "year": year,
+                       "paper_count": len(papers), "paper_ids": papers[:5]}
+                if measure == "share":
+                    row.update(share=round(len(papers) / len(population), 6) if population else None,
+                               denominator=len(population))
+                rows.append(row)
+        note = "Shares use all papers matching the filters in each year." if measure == "share" else "Distinct papers per entity per year."
+        columns = [column("name", "Entity"), column("year", "Year", "int"), metric_column("paper_count")]
+        if measure == "share":
+            columns += [metric_column("share"), column("denominator", "Year denominator", "int")]
+        attributed = any(n["label"] == "Organization" for n in nodes) or bool(flt.get("organization_id") or flt.get("sector"))
+        return ToolResult(
+            tool="series", args={"entity_ids": ids, "measure": measure, "years": years, "filters": flt},
+            title="Papers by year" if measure == "paper_count" else "Share of matching papers by year",
+            columns=columns, rows=rows, ids=ids, total_count=len(rows), population_papers=len(base),
+            chart={"type": "lines", "x": "year", "value": measure, "series": "id",
+                   "label": METRIC_LABELS[measure], "format": _METRIC_FORMATS[measure]} if rows else {},
+            paper_ids=list(dict.fromkeys(p for row in rows for p in row["paper_ids"]))[:100],
+            result_kind="series", metric=measure, metric_label=METRIC_LABELS[measure], note=note,
+            basis=ATTRIBUTION_BASIS if attributed else None,
+            caveats=self._attribution_caveats() if attributed else [], empty=not rows,
+        )
+
+    def profile(self, entity_id: str) -> ToolResult:
+        nodes = self.backend.get_nodes_by_ids([entity_id])
+        if not nodes:
+            raise UnsupportedRequest("Profile needs an entity in the graph.")
+        node = nodes[0]
+        kind = entity_id.split(":", 1)[0]
+        if kind == "paper" or kind == "venue":
+            raise UnsupportedRequest("Profile supports researchers, organizations and research subjects.")
+        papers = sorted(self.backend.linked_paper_ids(kind, [entity_id]))
+        by_year = self.backend.paper_groups(papers, "year")
+        top_papers = self.backend.paper_rows(papers, sort="citations", limit=5)
+        subjects = {}
+        for group in ("topic", "method", "task"):
+            groups = self.backend.paper_groups(papers, group)
+            top = sorted(groups, key=lambda entity: (-len(groups[entity]), entity))[:5]
+            names = self._names(top)
+            subjects[group] = [{"id": entity, "name": names.get(entity, entity), "count": len(groups[entity])} for entity in top]
+
+        rel = {"organization": "COLLABORATED_WITH", "researcher": "COAUTHORED_WITH"}.get(kind)
+        partners = self.neighbors(entity_id, predicates=[rel], limit=5) if rel else None
+        community = self.community(entity_id)
+        description = None
+        if kind == "organization":
+            if not hasattr(self, "_wiki_descriptions"):
+                artifact = self._load_json(self.rag_dir / "entity-descriptions.json") or {}
+                self._wiki_descriptions = {d["id"]: d for d in artifact.get("descriptions", []) if d.get("source_kind") == "wikipedia"}
+            description = self._wiki_descriptions.get(entity_id)
+        details = {
+            "by_year": {year: len(by_year.get(year, [])) for year in range(CORPUS_YEARS[0], CORPUS_YEARS[1] + 1)},
+            "subjects": subjects,
+            "partners": [{"id": p["id"], "name": p["name"], "count": p.get("support_count")} for p in partners.rows] if partners else [],
+            "papers": top_papers,
+            "community": {"title": community.title, "population": community.total_count} if not community.empty else None,
+            "wikipedia": {
+                "text": str(description["description"]).split(". ", 1)[0].rstrip(".") + ".",
+                "url": description.get("wikipedia_url"), "attribution": description.get("attribution"),
+            } if description else None,
+        }
+        row = {
+            "id": entity_id, "name": node["name"], "type": node["label"], "paper_count": len(papers),
+            "papers_by_year": details["by_year"],
+            "sector": node.get("sector"), "country": node.get("country_code"),
+            "community": details["community"]["title"] if details["community"] else None,
+            "paper_ids": [paper["id"] for paper in top_papers],
+        }
+        columns = [column("name", "Entity"), column("type", "Kind"), metric_column("paper_count"),
+                   column("papers_by_year", "Papers by year"), column("community", "Community")]
+        if kind == "organization":
+            columns += [column("sector", "Sector"), column("country", "Country code")]
+        return ToolResult(
+            tool="profile", args={"entity_id": entity_id}, title=node["name"], columns=columns, rows=[row],
+            ids=[entity_id], paper_ids=row["paper_ids"], total_count=1, population_papers=len(papers),
+            result_kind="profile", metric="paper_count", metric_label="Papers", details={"profile": details},
+            subgraph_nodes=partners.subgraph_nodes if partners else [node_dict(entity_id, node["label"], node["name"], role="anchor")],
+            subgraph_edges=partners.subgraph_edges if partners else [],
+            basis=ATTRIBUTION_BASIS if kind == "organization" else None,
+            caveats=self._attribution_caveats() if kind == "organization" else [],
+            note="Publication profile for 2021–2025 using evidence from the collection.",
+        )
+
     # 5. aggregate(entity_set, by, metric)
     def aggregate(
         self,
@@ -1796,10 +2006,10 @@ class RAGToolset:
         if by not in GROUPINGS:
             raise UnsupportedRequest(f"Unsupported grouping {by!r}. Supported: {', '.join(GROUPINGS)}.")
         growth = metric_key in ("share_growth", "count_growth")
-        yearly = by == "organization_year" and not growth
-        grouping = "organization" if by == "organization_year" else by
+        yearly = by in ("organization_year", "sector_year") and not growth
+        grouping = by.removesuffix("_year") if by.endswith("_year") else by
         if yearly and metric_key != "paper_count":
-            raise UnsupportedRequest("Organization by year counts papers; use share_growth for a change in share.")
+            raise UnsupportedRequest(f"{grouping.capitalize()} by year counts papers.")
         if not growth and "after_year" in options:
             raw["year_min"] = int(options["after_year"]) + 1
         flt = normalize_filters(raw)
@@ -1844,7 +2054,7 @@ class RAGToolset:
         caveats: list[str] = []
         scope_organizations = flt.get("organization_id") or anchors.get("organization")
         scope_researchers = flt.get("researcher_id") or anchors.get("researcher")
-        uses_organizations = grouping == "organization" or bool(scope_organizations)
+        uses_organizations = grouping in ("organization", "sector") or bool(scope_organizations) or "sector" in flt
         if uses_organizations:
             basis = ATTRIBUTION_BASIS
             caveats += self._attribution_caveats()
@@ -1862,6 +2072,9 @@ class RAGToolset:
 
         def group_papers(papers: set[str]) -> dict[Any, list[str]]:
             """One attribution rule, used for a count and for the total it is a share of."""
+            if grouping == "sector":
+                sectors = self.backend.sector_paper_groups(papers)
+                return {sector: sectors.get(sector, []) for sector in flt.get("sector", SECTORS)}
             if grouping == "organization":
                 found = self.backend.attribution().group_by_organization(papers)
                 if scope_researchers and exact:
@@ -1887,8 +2100,8 @@ class RAGToolset:
             # Otherwise this is a comparison, and a named entity with nothing to count is shown as zero.
 
         if yearly:
-            return self._aggregate_yearly(args, base, groups, bool(wanted_groups), lim, scope, basis, caveats)
-
+            return self._aggregate_yearly(args, base, groups, bool(wanted_groups), lim, scope, basis, caveats,
+                                          group_kind=grouping)
         needs_citations = metric_key == "citations"
         citations = self.backend.citation_counts(sorted(base)) if needs_citations and base else {}
 
@@ -1950,9 +2163,11 @@ class RAGToolset:
         for r in listed:
             key = r["id"]
             r["name"] = str(key) if grouping == "year" else names.get(key, str(key))
-            r["type"] = "Year" if grouping == "year" else _KIND_LABEL[grouping]
+            r["type"] = "Year" if grouping == "year" else grouping.capitalize()
             if grouping == "year":
                 r["year"] = int(key)
+            elif grouping == "sector":
+                r["sector"] = str(key)
             r["id"] = str(key)
         if grouping == "year":
             year_sum = sum(r["paper_count"] for r in shown)
@@ -1982,7 +2197,7 @@ class RAGToolset:
 
         nodes: list[dict[str, Any]] = []
         edges: list[dict[str, Any]] = []
-        if shown and nonzero and grouping not in ("year", "venue"):
+        if shown and nonzero and grouping not in ("year", "venue", "sector"):
             context = [i for k, v in flt.items() if k.endswith("_id") for i in v[:2]]
             context += [i for k, v in anchors.items() if k not in ("paper", "venue") for i in v[:2]]
             nodes, edges = ranked_graph(
@@ -2041,13 +2256,15 @@ class RAGToolset:
         scope: str,
         basis: str | None,
         caveats: list[str],
+        *, group_kind: str = "organization",
     ) -> ToolResult:
-        """Papers per organization per year, for the named organizations or the largest ones."""
+        """Papers per group per year, for named groups or the largest ones."""
         ordered = sorted(groups.items(), key=lambda kv: (-len(kv[1]), str(kv[0])))
         shown = ordered if named and len(ordered) <= MAX_COMPARED else ordered[: min(limit, MAX_COMPARED)]
         years = self.backend.paper_groups(sorted(base), "year")
         year_of = {pid: int(year) for year, pids in years.items() for pid in pids}
-        names = self._names([str(k) for k, _ in shown])
+        names = self._names([str(k) for k, _ in shown]) if group_kind == "organization" else {}
+        label = group_kind.capitalize()
         rows: list[dict[str, Any]] = []
         for key, pids in shown:
             by_year: dict[int, list[str]] = defaultdict(list)
@@ -2057,7 +2274,8 @@ class RAGToolset:
             for year in sorted(years, key=int):
                 found = sorted(by_year.get(int(year), []))
                 rows.append({
-                    "id": key, "name": names.get(key, str(key)), "type": "Organization", "year": int(year),
+                    "id": key, "name": names.get(key, str(key)), "type": label, "year": int(year),
+                    **({"sector": key} if group_kind == "sector" else {}),
                     "paper_count": len(found), "total_papers": len(pids), "paper_ids": found[:5],
                 })
         totals = [
@@ -2070,15 +2288,15 @@ class RAGToolset:
         nodes, edges = ranked_graph(
             self.backend, totals, anchor_ids=context, metric_label=METRIC_LABELS["paper_count"],
             papers_by_id=dict(shown),
-        ) if base else ([], [])
-        note = f"Counted papers per year for {len(shown)} organization(s) ({scope})."
+        ) if base and group_kind == "organization" else ([], [])
+        note = f"Counted papers per year for {len(shown)} {_PLURAL[group_kind]} ({scope})."
         if len(ordered) > len(shown):
-            note += f" {len(ordered)} organizations match; the largest {len(shown)} are shown."
+            note += f" {len(ordered)} {_PLURAL[group_kind]} match. The largest {len(shown)} are shown."
         return ToolResult(
             tool="aggregate",
             args=args,
-            title=f"Papers per year by organization: {scope}",
-            columns=[column("name", "Organization"), column("year", "Year"), metric_column("paper_count"),
+            title=f"Papers per year by {group_kind}: {scope}",
+            columns=[column("name", label), column("year", "Year"), metric_column("paper_count"),
                      column("total_papers", "All years", "int")],
             chart={"type": "lines", "x": "year", "value": "paper_count", "series": "name",
                    "label": METRIC_LABELS["paper_count"], "format": "int"} if base else {},
@@ -2632,8 +2850,17 @@ class RAGToolset:
                 ki = (cm.get("key_individuals") or {}).get(target_comm, {})
                 members_rows = [r["id"] for r in self._load_csv(self.analysis_dir / "communities" / f"membership-{net}.csv.gz") if r["level0"] == target_comm]
                 if members_rows:
-                    sample = self.backend.get_nodes_by_ids(members_rows[:25])
-                    members = [{"id": n["id"], "name": n["name"], "type": n["label"]} for n in sample]
+                    pagerank = {row["id"]: float(row["pagerank"]) for row in self._scores(net) if row.get("pagerank")}
+                    members_rows.sort(key=lambda nid: (-pagerank.get(nid, 0), nid))
+                    positions = {nid: index for index, nid in enumerate(members_rows, 1)}
+                    display = members_rows[:25]
+                    if cid_q in positions and cid_q not in display:
+                        display[-1] = cid_q
+                    sample = self.backend.get_nodes_by_ids(display)
+                    report = self.community_report(f"{net}:{target_comm}")
+                    report_title = report.rows[0].get("title", report.title) if report.rows else None
+                    members = [{"id": n["id"], "name": n["name"], "type": n["label"], "rank": positions[n["id"]],
+                                "pagerank": pagerank.get(n["id"]), "community_report": report_title} for n in sample]
                     nodes, edges = subject_graph(
                         self.backend, members, value_key=None, metric_label=None, papers_by_id={},
                     )
@@ -2641,20 +2868,21 @@ class RAGToolset:
                         tool="community",
                         args={"node_or_community_id": cid_q, "network": net},
                         title=f"{net} community {target_comm}",
-                        columns=[column("name", "Member"), column("type", "Type")],
+                        columns=[column("name", "Member"), column("rank", "Community rank", "int"),
+                                 column("type", "Type"), metric_column("pagerank"), column("community_report", "Report")],
                         rows=members,
-                        ids=members_rows[:50],
+                        ids=members_rows,
                         subgraph_nodes=nodes,
                         subgraph_edges=[edge_dict(e) for e in self.backend.induced_edges(
                             [n["id"] for n in nodes], ["COAUTHORED_WITH", "COLLABORATED_WITH"])],
                         source_kind="precomputed_analysis_v2",
                         empty=False,
-                        note=f"{net} Leiden community {target_comm} ({len(members_rows)} members; the rows are a sample).",
+                        note=f"{net} Leiden community {target_comm} ({len(members_rows)} members, ordered by network PageRank).",
                         result_kind="community",
                         total_count=len(members_rows),
                         details={
                             "community_id": f"{net}:{target_comm}", "network": net, "size": len(members_rows),
-                            "labels": labels, "key_individuals": ki,
+                            "labels": labels, "key_individuals": ki, "report_title": report_title,
                         },
                     )
 
@@ -2719,6 +2947,7 @@ class RAGToolset:
         trend_class: str | None = None,
         limit: int = 25,
         sort_by: str | None = None,
+        measure: str | None = None,
     ) -> ToolResult:
         """Yearly paper counts and shares of subjects, over the whole corpus or a period of it.
 
@@ -2727,6 +2956,8 @@ class RAGToolset:
         declining mean the sign of that period's own slope.
         """
         lim = max(1, min(int(limit), 100))
+        if measure not in (None, "share", "paper_count"):
+            raise UnsupportedRequest("Trend charts support share or paper_count.")
         if sort_by and sort_by not in TREND_SORTS:
             raise UnsupportedRequest(f"Trends can be ordered by {', '.join(TREND_SORTS)}, not {sort_by!r}.")
         if trend_class and trend_class not in TREND_CLASSES:
@@ -2758,6 +2989,8 @@ class RAGToolset:
             return self._trends_cache[kind]
 
         args = {"subject_or_kind": subject_or_kind, "period": None if whole else [years[0], years[-1]]}
+        if measure is not None:
+            args["measure"] = measure
         matched_kind = next((k for k in kinds if k.lower() in (q_low, q_low.rstrip("s"))), None)
         if matched_kind is not None:
             order = sort_by or (
@@ -2830,7 +3063,8 @@ class RAGToolset:
         nodes, edges = subject_graph(
             self.backend, rows, value_key=order, metric_label=METRIC_LABELS[order], papers_by_id=papers_by_id,
         ) if rows else ([], [])
-        columns = [column("name", "Subject"), column("type", "Kind"), column("total_papers", "Papers", "int")]
+        columns = [column("name", "Subject"), column("type", "Kind"), column("total_papers", "Papers", "int"),
+                   column("papers_by_year", "Papers by year")]
         if len(years) > 1:
             columns += [
                 column("first_share", f"Share {years[0]}", "share"), column("last_share", f"Share {years[-1]}", "share"),
@@ -2841,12 +3075,16 @@ class RAGToolset:
             columns.append(column("last_share", f"Share {years[0]}", "share"))
         if any(r.get("class") for r in rows):
             columns.append(column("class", "Trend over 2021-2025"))
+        measure = args.get("measure")
         chart: dict[str, Any] = {}
         if rows:
-            chart = (
-                {"type": "lines", "points": "share_by_year", "format": "share", "label": "Share of papers"}
-                if len(years) > 1 else bars("total_papers", "Papers")
-            )
+            if len(years) == 1:
+                chart = bars("total_papers", "Papers")
+            elif measure is None:
+                chart = {"type": "lines", "points": "share_by_year", "format": "share", "label": "Share of papers"}
+            else:
+                chart = {"type": "lines", "points": "papers_by_year" if measure == "paper_count" else "share_by_year",
+                         "measure": measure, "format": _METRIC_FORMATS[measure], "label": METRIC_LABELS[measure]}
         return ToolResult(
             tool="trend",
             args=args,
