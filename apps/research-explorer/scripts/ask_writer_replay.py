@@ -181,7 +181,10 @@ def main(argv: list[str] | None = None) -> int:
         "source_sha256": source_sha,
         "run_filter": args.run,
         "case_filter": sorted(case_ids) if case_ids else None,
-        "writer_prompt_version": answer_mod.ANSWER_PROMPT_VERSION,
+        "writer_prompt_versions": sorted({
+            version for row in replayed
+            if (version := (row.get("final") or {}).get("agent", {}).get("writer_prompt_version"))
+        }),
         "model": args.model_name,
         "model_url": args.model,
         "turns": len(replayed),

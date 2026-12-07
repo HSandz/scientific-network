@@ -65,23 +65,11 @@ def paired_stats(a, b):
     }
 
 
-def unblind(key, a, b):
-    by_system = {s: {} for s in SYSTEMS}
-    for opaque, record in key.items():
-        by_system[record["system"]][record["case"]] = {"a": a[opaque], "b": b[opaque]}
-    counts = {}
-    for system, cases in by_system.items():
-        counts[system] = paired_stats(*([v[grader]["verdict"] for v in cases.values()] for grader in ("a", "b")))
+def paired_changes(baseline, candidate, system):
     complete = VERDICTS[0]
-    decisions = {}
-    for grader in ("a", "b"):
-        minimum = counts["r9"][grader][complete] - 1
-        score = counts["h1-retry"][grader][complete]
-        decisions[grader] = {"minimum": minimum, "score": score, "accepted": score >= minimum}
-
     changes = {}
-    for case, before in sorted(by_system["r9"].items()):
-        after = by_system["h1-retry"][case]
+    for case, before in sorted(baseline.items()):
+        after = candidate[case]
         previous = [before[g]["verdict"] for g in ("a", "b")]
         current = [after[g]["verdict"] for g in ("a", "b")]
         if previous == current:
@@ -95,13 +83,36 @@ def unblind(key, a, b):
             agreement = "other agreed transition"
         else:
             agreement = None
-        changes[case] = {"agreement": agreement, "r9": before, "h1-retry": after}
-    return {
+        changes[case] = {"agreement": agreement, "r9": before, system: after}
+    return changes
+
+
+def unblind(key, a, b):
+    by_system = {record["system"]: {} for record in key.values()}
+    for opaque, record in key.items():
+        by_system[record["system"]][record["case"]] = {"a": a[opaque], "b": b[opaque]}
+    counts = {
+        system: paired_stats(*([v[grader]["verdict"] for v in cases.values()] for grader in ("a", "b")))
+        for system, cases in by_system.items()
+    }
+    target = "h2" if "h2" in counts else "h1-retry"
+    complete = VERDICTS[0]
+    decisions = {}
+    for grader in ("a", "b"):
+        minimum = counts["r9"][grader][complete] - 1
+        score = counts[target][grader][complete]
+        decisions[grader] = {"minimum": minimum, "score": score, "accepted": score >= minimum}
+
+    changes = paired_changes(by_system["r9"], by_system[target], target)
+    report = {
         "assessment": "AI-assessed", "systems": counts,
         "pooled": paired_stats(*([results[i]["verdict"] for i in key] for results in (a, b))),
         "decision": decisions, "accepted": all(d["accepted"] for d in decisions.values()),
         "changes": changes,
     }
+    if target == "h2":
+        report["h1_changes"] = paired_changes(by_system["r9"], by_system["h1-retry"], "h1-retry")
+    return report
 
 
 def write_json(path, data):
@@ -114,8 +125,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("build")
-    for system in SYSTEMS:
+    for system in ("r9", "h1-retry"):
         build.add_argument(f"--{system}", type=Path, required=True)
+    third_system = build.add_mutually_exclusive_group(required=True)
+    third_system.add_argument("--g1", type=Path)
+    third_system.add_argument("--h2", type=Path)
     build.add_argument("--out", type=Path, required=True)
     build.add_argument("--seed", type=int, required=True)
     build.add_argument("--chunk-size", type=int, default=27)
@@ -129,7 +143,7 @@ def main(argv=None):
         if args.chunk_size < 1:
             parser.error("chunk size must be positive")
         bundles = {}
-        for system in SYSTEMS:
+        for system in (("r9", "h1-retry", "h2") if args.h2 else SYSTEMS):
             with getattr(args, system.replace("-", "_")).open(encoding="utf-8") as stream:
                 bundles[system] = build_prose_eval_items([json.loads(line) for line in stream if line.strip()])
             if len(bundles[system]) != 53:
@@ -147,7 +161,7 @@ def main(argv=None):
         key = json.loads(args.key.read_text())
         report = unblind(key, read_verdicts(args.a, key), read_verdicts(args.b, key))
         write_json(args.out, report)
-        print(json.dumps({k: v for k, v in report.items() if k != "changes"}, indent=2))
+        print(json.dumps({k: v for k, v in report.items() if k not in {"changes", "h1_changes"}}, indent=2))
 
 
 if __name__ == "__main__":

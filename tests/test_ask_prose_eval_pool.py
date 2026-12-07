@@ -54,3 +54,14 @@ def test_unblind_requires_both_evaluators_and_keeps_agreed_changes(pool_script):
     assert report["systems"]["h1-retry"]["kappa"] == pytest.approx(0.4)
     assert report["changes"]["0"]["agreement"] == "loss"
     assert report["changes"]["1"]["agreement"] is None
+
+
+def test_h2_pool_reports_both_comparisons(pool_script):
+    systems = ("r9", "h1-retry", "h2")
+    key = {name: {"system": name, "case": "case"} for name in systems}
+    verdicts = {name: {"verdict": "correct_and_complete", "reason": "Grounded."} for name in systems}
+    verdicts["h1-retry"] = {"verdict": "partial", "reason": "Incomplete."}
+    report = pool_script.unblind(key, verdicts, verdicts)
+    assert report["decision"]["a"]["score"] == 1
+    assert report["changes"] == {}
+    assert report["h1_changes"]["case"]["agreement"] == "loss"
