@@ -93,12 +93,15 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved:
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
-    actions = [a for a in properties["action"]["enum"] if a != "answer"]
+    unavailable = set() if retrieved else {"answer"}
+    if reconsidering:
+        unavailable.add("clarify")
+    actions = [a for a in properties["action"]["enum"] if a not in unavailable]
     return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
@@ -667,12 +670,17 @@ def stream_ask(
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
+    reconsidered = retried_name = False
+    feedback = ""
     rounds = 0
     declared_steps = None
 
+    def can_continue() -> bool:
+        return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
+
     def retry_after_lookup() -> bool:
         nonlocal nudged
-        if nudged or rounds >= MAX_ROUNDS or run.calls_made >= MAX_CALLS or clock() - started > TIME_BUDGET_S:
+        if nudged or not can_continue():
             return False
         nudged = True
         run.problems.append(
@@ -683,6 +691,7 @@ def stream_ask(
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     while True:
         rounds += 1
+        retrying = bool(feedback)
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
             "in your calls, changing or dropping only what the new message changes."
@@ -699,10 +708,14 @@ def stream_ask(
             parts.append(
                 f"You have {MAX_CALLS - run.calls_made} more calls in {MAX_ROUNDS - rounds + 1} more replies."
             )
+        if feedback:
+            parts.append(feedback)
+            feedback = ""
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps)), schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
+                schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
             if run.substantive() or run.lookup_only():
@@ -726,6 +739,9 @@ def stream_ask(
             action = "call_tools"
 
         if action == "call_tools" and calls:
+            assumption = " ".join(str(decided.get("message") or "").split())[:300] if retrying else ""
+            if unsupported_numbers(assumption, numbers_in(f"{question}\n{earlier}")):
+                assumption = ""
             yield {"event": "stage", "data": {"stage": "retrieving", "mode": mode}}
             problems_before = len(run.problems)
             ran: list[dict[str, Any]] = []
@@ -740,6 +756,8 @@ def stream_ask(
                     break
                 if step is None:
                     continue
+                if assumption and step["status"] == "ok" and step["tool"] != "find":
+                    step["note"] = f"{message(language, 'assumption')} {assumption} {step['note']}".strip()
                 ran.append(step)
                 nodes, edges = run.graph(conversation.select_answer_steps(run.steps))
                 yield {"event": "plan", "data": {"mode": mode, "plan": _plan(run.steps), "linked": run.linked()}}
@@ -751,6 +769,14 @@ def stream_ask(
                 yield {"event": "done", "data": result}
                 return
             last_round_failed = len(run.problems) > problems_before or any(s["status"] != "ok" for s in ran)
+            if (language != "en" and not retried_name and not run.substantive()
+                    and any(s["tool"] == "find" and s["status"] == "empty" for s in ran) and can_continue()):
+                retried_name = True
+                feedback = (
+                    "The name lookup found nothing. Try one lookup using the likely canonical English name, "
+                    "then run the query using its result. Ask for clarification only if no reasonable match remains."
+                )
+                continue
             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
                 declared_steps = decided.get("answer_steps")
@@ -759,7 +785,7 @@ def stream_ask(
                 if retry_after_lookup():
                     continue
                 break
-            if run.calls_made >= MAX_CALLS or rounds >= MAX_ROUNDS or clock() - started > TIME_BUDGET_S:
+            if not can_continue():
                 exhausted = True
                 break
             continue
@@ -773,6 +799,15 @@ def stream_ask(
                 return
             if run.lookup_only():
                 break
+            if not run.steps and not reconsidered and can_continue():
+                reconsidered = True
+                feedback = (
+                    "For any research request, run the most likely interpretation now and put any assumption in "
+                    "'message'. Look up an uncertain name. An entity named without details can get a profile, and an "
+                    "underspecified ranking can use publication count. Ask after trying if real ambiguity remains. "
+                    "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
+                )
+                continue
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")
             yield from _tokens(result["answer"])
