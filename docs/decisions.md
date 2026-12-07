@@ -1802,3 +1802,13 @@ it, with these AI-assessed changes based on the meaning of the questions.
   total over the full collection supports the answer even if it also
   lists example papers. Filtered populations and sample row counts cannot
   substitute for the collection total.
+
+**W2 accepted by the user on 7 December 2026.** R9 measured 47/67
+structural on each of three `dev-v1.1` repeats, against the 90% exit target.
+Row kind matched 150/177 (85%) against the 95% target. Open W2 cases are
+`conv-B-2`, `conv-D-3`, `rank-org-2`, `informal-1`, `edge-3`, `conv-A-4`
+(paging), `collab-3`, `cite-2` and `conv-C-1`. The `count-2` writer defect
+moves to W4. W7 retains result handles and pagination. The intent sketch
+and coverage round remain reverted after two failed gated attempts.
+Evidence is in the [R6 and R7 checkpoints](work-log/2026-12-06-003-ask-improvement.md#2026-12-07t2052480700--r7-checkpoint-completed)
+and under `reports/runs/WORK-2026-12-06-003/r6/` and `r7/`.

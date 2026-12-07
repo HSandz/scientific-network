@@ -521,3 +521,13 @@ check, `uv run pytest -q` (926 passed, 1 skipped) and `make test-quick`
 slot and read-only enriched Neo4j. Restoration exited 0 at `--parallel 2`
 with 8,192 context per slot. Next is independent review before the planned
 W2 acceptance and local merge. `main` remains at `2d99f52`.
+
+### 2026-12-07T22:43:04+07:00 — R10 W2 acceptance (completed)
+
+The user accepted W2 on 7 December 2026 with 47/67 structural on each
+`dev-v1.1` run against a 90% exit target, and 85% row-kind matches against
+95%. Fast-forwarded `main` from `2d99f52` to `b66523f` (exit 0).
+`ask-w2` and `ask-w2b` stayed at their previous tips. The user-accepted
+shortfall and the reverted coverage trials are recorded in D049.
+W4 starts from this checkpoint on `ask-w4`. The `count-2` writer defect
+moves with it. Result handles and "show more" remain open for W7.
