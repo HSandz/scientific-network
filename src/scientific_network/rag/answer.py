@@ -102,7 +102,7 @@ _DISPLAYED_SIZE_RE = re.compile(
 )
 _N_OF_M_CLAIM_RE = re.compile(
     r"\b(?:showing|shows?|show|displayed|display|listed|list|top|first|only)?\s*"
-    r"(\d[\d,]*)\s+(?:out\s+)?of\s+(\d[\d,]*)\b",
+    r"(\d[\d,]*)\s+(?:out\s+)?of\s+(?:the\s+)?(\d[\d,]*)\b",
     re.I,
 )
 #: How the collection and its venues are named; true of every answer.
@@ -599,7 +599,7 @@ def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
     """Use positional cells plus one column header, rather than field labels on each row."""
     steps = []
     for step in trace["steps"]:
-        cols = step.get("columns", [])
+        cols = [c for c in step.get("columns", []) if c["key"] != "rank"]
         labels = [c["label"] for c in cols]
         if any("cite" in row for row in step.get("rows", [])):
             labels.append("cite")
@@ -669,6 +669,17 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     errors = [f"number {n} is not in the selected rows or totals" for n in unsupported_numbers(text, allowed)]
     for mismatch in check_sentence_entity_numbers(text, entity_numbers_for_steps(steps), shared):
         errors.append(f"use the row's own values: {mismatch}")
+    citation_keys = {"citations", "in_citations", "in_corpus_citations"}
+    for start, end in _sentence_spans(text):
+        sentence = text[start:end]
+        refs = {int(n) for match in _STEP_REF_RE.finditer(sentence) for n in re.findall(r"\d+", match[0])}
+        values = {float(row[key]) for step in steps if not refs or step["step"] in refs
+                  for row in step.get("rows", []) for key in citation_keys
+                  if isinstance(row.get(key), (int, float)) and not isinstance(row[key], bool)}
+        if values:
+            errors.extend(f"{n} is not a citation count in the cited rows"
+                          for n in re.findall(r"\b([\d,.]+)\s+(?:in-corpus\s+)?citations?\b", sentence, re.I)
+                          if not _supported(n, values | question_values))
     errors.extend(f"do not copy field label {label}" for label in find_raw_field_labels(text))
     return errors
 
@@ -691,7 +702,8 @@ def write_answer(
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
     if listed:
-        system += "\nWrite one to three sentences interpreting the result. The code prints the lists, so do not re-list rows."
+        system += ("\nWrite one to three sentences interpreting the result. Leave individual values to the lists when "
+                   "comparing several measures. The code prints the lists, so do not re-list rows or name trace keys.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
@@ -770,9 +782,9 @@ def _step_metric_value(row: dict[str, Any], step: dict[str, Any], language: str 
                 if key in ("paper_count", "total_papers") and "papers" not in val:
                     return f"{val} {'bài báo' if language == 'vi' else 'paper' if row[key] == 1 else 'papers'}"
                 if key in ("citations", "in_citations", "in_corpus_citations"):
-                    return f"{val} citations"
+                    return f"{val} {'citation' if row[key] == 1 else 'citations'}"
                 if key == "support_count":
-                    return f"{val} {'bài báo chung' if language == 'vi' else 'shared papers'}"
+                    return f"{val} {'bài báo chung' if language == 'vi' else 'shared paper' if row[key] == 1 else 'shared papers'}"
                 if key == "community_report":
                     return re.sub(r"^Community report\s*:\s*", "", val, flags=re.I)
                 return val

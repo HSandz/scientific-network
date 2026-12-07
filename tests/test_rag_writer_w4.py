@@ -275,6 +275,9 @@ def test_hybrid_prose_checks_values_shared_claims_and_raw_labels():
     assert check_hybrid_prose("Alpha Institute published 66 papers.", [step], "")
     assert check_hybrid_prose("Alpha Institute and Beta Institute each published 2 papers.", [step], "")
     assert check_hybrid_prose("- Name: Alpha Institute", [step], "")
+    cited = {"step": 2, "rows": [{"name": "Alpha Institute", "paper_count": 10, "citations": 1}]}
+    assert check_hybrid_prose("Alpha Institute received 1 citation [step 2].", [step, cited], "") == []
+    assert check_hybrid_prose("Alpha Institute received 10 citations [step 2].", [step, cited], "")
 
 
 def test_fallback_mentions_could_not_write_summary_only_when_no_rows():
