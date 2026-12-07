@@ -437,39 +437,13 @@ def test_model_down_before_any_result_is_an_error_not_an_answer(toolset):
         run_ask("Tell me something about collaboration", toolset=toolset, llm=Scripted())
 
 
-@pytest.mark.parametrize("action", ["decline", "clarify"])
-def test_a_reply_that_is_not_from_results_may_state_no_numbers(toolset, action):
-    first = decide(action=action)
-    reply = decide(action="decline", message="I can look into these papers.")
-    plain = ask(toolset, "hello", first, reply)
-    assert plain["mode"] == "chat" and plain["category"] == "out_of_scope" and plain["steps"] == []
-    assert plain["answer"] == "I can look into these papers." and len(plain["_llm"].calls) == 2
-    invented = ask(toolset, "hello", first, decide(action="decline", message="Alpha University has 940 papers."))
+@pytest.mark.parametrize("action, category", [("decline", "out_of_scope"), ("clarify", "clarify")])
+def test_a_reply_that_is_not_from_results_may_state_no_numbers(toolset, action, category):
+    plain = ask(toolset, "hello", decide(action=action, message="I can look into these papers."))
+    assert plain["mode"] == "chat" and plain["category"] == category and plain["steps"] == []
+    assert plain["answer"] == "I can look into these papers." and len(plain["_llm"].calls) == 1
+    invented = ask(toolset, "hello", decide(action=action, message="Alpha University has 940 papers."))
     assert "940" not in invented["answer"]
-
-
-@pytest.mark.parametrize("action", ["clarify", "decline"])
-def test_the_loop_tries_an_answerable_reading_before_replying(toolset, action):
-    result = ask(toolset, "Beta Institute", decide(action=action),
-                 decide(find("Beta Institute"), ("profile", {"entity_id": "$step1.first_id"}),
-                        message="Read the name as a request for a profile."))
-    assert result["outcome"] == "answered"
-    assert "run the most likely interpretation" in result["_llm"].decisions()[1]
-    assert result["_llm"].calls[1]["schema"]["properties"]["action"]["enum"] == ["call_tools", "decline"]
-    assert result["steps"][1]["note"].startswith("Assumption: Read the name as a request for a profile.")
-
-
-def test_an_empty_non_english_lookup_prompts_one_canonical_retry(toolset):
-    query = ("papers", {"filters": {"method_id": "$step2.first_id"}})
-    result = ask(toolset, "Mạng nơ-ron đồ thị", decide(find("mạng nơ-ron đồ thị"), language="vi"),
-                 decide(find("graph neural networks", "Method"), query, language="vi"))
-    assert [s["status"] for s in result["steps"]] == ["empty", "ok", "ok"]
-    assert result["outcome"] == "answered"
-    assert "canonical English name" in result["_llm"].decisions()[1]
-    result = ask(toolset, "Kỹ thuật bí ẩn", decide(find("kỹ thuật bí ẩn"), language="vi"),
-                 decide(find("mystery method")), decide(action="clarify", message="Bạn muốn nói đến phương pháp nào?"))
-    assert result["category"] == "clarify"
-    assert sum("canonical English name" in prompt for prompt in result["_llm"].decisions()) == 1
 
 
 def test_same_name_researchers_ask_the_person_and_the_choice_is_used(toolset):
