@@ -70,6 +70,7 @@ _MAX_TRACE_CHARS = 9000
 
 MESSAGES: dict[str, dict[str, str]] = {
     "en": {
+        "assumption": "Assumption:",
         "ambiguous": "Several researchers match that name. Choose the one you mean.",
         "no_summary": "I could not write a summary that passed the checks against the graph, so here is what was retrieved.",
         "nothing": "Nothing was retrieved that answers this.",
@@ -79,6 +80,7 @@ MESSAGES: dict[str, dict[str, str]] = {
                  "Try asking about a method, topic, dataset, researcher or organization.",
     },
     "vi": {
+        "assumption": "Giả định:",
         "ambiguous": "Có nhiều nhà nghiên cứu trùng tên này. Hãy chọn đúng người bạn muốn hỏi.",
         "no_summary": "Tôi không viết được bản tóm tắt vượt qua bước kiểm tra với đồ thị, nên dưới đây là những gì đã truy xuất.",
         "nothing": "Không truy xuất được dữ liệu nào trả lời câu hỏi này.",
