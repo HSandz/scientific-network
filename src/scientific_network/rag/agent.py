@@ -745,14 +745,17 @@ def stream_ask(
             feedback = ""
         if sketch:
             parts.append(
-                "After calls, fill 'intent' from the request independently of the query you chose. "
-                "Use rows for the kind of answer, measure for what is counted or ranked, and per for grouping axes. "
-                "Use graph IDs or step references for named entities and record stated restrictions in filters."
+                "After calls, record the requested result in 'intent': rows, measure, group_by, "
+                "named entity IDs or step references, and filters. Use group_by='none' unless the user wants separate "
+                "values for each year, venue or sector. A date, venue or sector restricting the whole answer belongs "
+                "only in filters. Choose the sketch from the question even if the planned query has a different shape."
             )
         if correcting:
             parts.append(
-                "Coverage mismatch: " + " ".join(correction) +
-                " Revise the query or correct the sketch using the original request, and select the answering steps."
+                "Previous intent: " + json.dumps(intent, ensure_ascii=False, separators=(",", ":")) +
+                "\nCoverage mismatch: " + " ".join(correction) +
+                " Recheck the requested rows and grouping. If a sketch field was unwarranted, correct it. "
+                "Otherwise run a query that provides the missing fields. Select the results that answer the request."
             )
             correction = []
         try:

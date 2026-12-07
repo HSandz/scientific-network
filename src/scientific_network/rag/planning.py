@@ -27,7 +27,7 @@ INTENT_SCHEMA = {
         "rows": _enum("none", "total", "year", "sector", *(kind.lower() for kind in ENTITY_TYPES),
                       "excerpt", "finding", "community", "report", "path"),
         "measure": _enum("none", *(key for key in METRIC_LABELS if key not in _METRIC_ALIASES)),
-        "per": _array(_enum(*DIMENSIONS), len(DIMENSIONS)),
+        "group_by": _enum("none", *DIMENSIONS, "year_venue", "year_sector", "venue_sector", "year_venue_sector"),
         "entities": _array({"type": "string", "pattern": ID_ARGUMENT_PATTERN}, 6),
         "filters": {"type": "object", "additionalProperties": False, "properties": {
             "venue": _array(_enum("AAAI", "IJCAI"), 2),
@@ -35,7 +35,7 @@ INTENT_SCHEMA = {
             "sector": _array(_enum(*SECTORS), len(SECTORS)),
         }},
     },
-    "required": ["rows", "measure", "per"],
+    "required": ["rows", "measure", "group_by"],
     "additionalProperties": False,
 }
 
@@ -50,6 +50,9 @@ def _row_kinds(step: dict[str, Any]) -> set[str]:
                  for row in step["rows"]} - {""}
     if step.get("population_papers") is not None and step.get("metric") == "paper_count":
         kinds.add("total")
+    if (step.get("result_kind") in {"trend", "series"} and
+            len({row.get("id") for row in step["rows"]}) == 1 and "year" in _dimensions(step)):
+        kinds.add("year")
     return kinds
 
 
@@ -57,7 +60,9 @@ def _dimensions(step: dict[str, Any]) -> set[str]:
     group = step["args"].get("by", "").split("_")
     chart = step.get("chart") or {}
     axes = set(group) | {chart.get("x")}
-    if chart.get("points") in {"papers_by_year", "share_by_year"}:
+    if chart.get("points") in {"papers_by_year", "share_by_year"} or any(
+        row.get("papers_by_year") or row.get("share_by_year") for row in step["rows"]
+    ):
         axes.add("year")
     return axes.intersection(DIMENSIONS)
 
@@ -86,7 +91,7 @@ def coverage(intent: dict, selected: list[dict], steps: list[dict], entities: se
         issues.append(f"Requested {rows} rows; selected results show {', '.join(sorted(kinds)) or 'no row kind'}.")
     if measure not in (None, "none") and measure not in measures:
         issues.append(f"Requested {measure}; selected results measure {', '.join(sorted(measures)) or 'nothing measurable'}.")
-    for axis in sorted(set(intent.get("per") or []) - axes):
+    for axis in sorted(set(intent.get("group_by", "none").split("_")).intersection(DIMENSIONS) - axes):
         issues.append(f"Selected results do not group by {axis}.")
     # Text retrieval grounds against excerpts, which do not carry subject IDs.
     if entities and rows not in {"excerpt", "finding", "report"}:
