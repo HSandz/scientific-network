@@ -1741,3 +1741,9 @@ A truncated anchor set is represented by its size. Carried graph IDs are
 verified, and the planner chooses which constraints carry forward. The
 existing turn and conversation caps still apply. R4 passed the dev gate
 and remains on `ask-w2b` for independent review.
+
+R5 C tried one reconsideration before a zero-step clarification or decline,
+plus one canonical-English retry after an empty non-English lookup. The
+second candidate rejected a valid continuation before trying a query. C
+was reverted under the pre-tool refusal gate. R4 remains the accepted
+runtime, and the intent and coverage trial awaits review.

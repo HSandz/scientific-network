@@ -321,3 +321,37 @@ Pre-tool refusals, lookup-only answers and cap errors were zero. The held-out
 suite and browser tier were unrun. Restoration exited 0 at `--parallel 2`,
 8,192 context tokens per slot. Next is independent review. R5 could isolate
 result handles for paging and for follow-ups over a full set.
+
+### 2026-12-07T19:55:28+07:00 — R5 checkpoint (stopped at C)
+
+R5 starts from accepted R4. Step C gives a zero-step clarification or decline
+one reconsideration and prompts a canonical-English lookup after an empty
+non-English lookup. It uses the existing limits and leaves same-name
+selection to the caller. The dev gate run has started from `a97ac40`.
+Reports and command receipts go in `reports/runs/WORK-2026-12-06-003/r5/`.
+
+The first C run exited 0 at 41/67 structural, 46/59 row-kind matches, and
+three answerable clarifications versus R4’s four. `vi-2` retried the lookup
+as `diffusion model` and answered. `entity-3`, `informal-1` and `conv-A-4`
+still clarified with no query, so one bounded retry removes that action from
+the reconsideration reply before any tool step. A read-only Neo4j grouping
+verified that `count-3`'s selected trend reports the same 2021–2025 counts
+as a year aggregation: 61, 46, 44, 69 and 76. The scorer stays unchanged.
+
+The retry `64a371d` exited 0 at 42/67 structural, 64/67 render and 48/59
+row-kind matches. It gained `entity-3` and `vi-2` against R4 with no
+structural losses. Answerable refusals and clarifications fell to one, but
+`conv-A-4` declined before calling a tool despite having a previous
+ranking with 93 results and a limit of 10. The gate exited 1. Both C
+commits were reverted by `0aa856c`, and D was unrun. Candidate median/p95
+were 3.80/11.92 s and 3,518/13,267 tokens. Both dev runs used one
+16,384-token slot. The original two 8,192-token slots were restored
+(exit 0). The held-out suite and browser tier were unrun.
+
+Candidate pytest passed (909 passed, 1 skipped) and quick passed (5/5),
+both exit 0. After rollback, pytest (906 passed, 1 skipped) and quick (5/5)
+also exited 0. Next is independent review of the failed gate and the proposed
+isolated intent and coverage trial on R4. For a separate scorer review,
+`count-3` is the only confirmed equivalent among these failures. The R4
+`count-2` payload shows the converse gap: the tool supplied 1,578 in
+population metadata, but the prose declined to state it and structural scoring passed.
