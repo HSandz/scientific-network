@@ -355,3 +355,43 @@ isolated intent and coverage trial on R4. For a separate scorer review,
 `count-3` is the only confirmed equivalent among these failures. The R4
 `count-2` payload shows the converse gap: the tool supplied 1,578 in
 population metadata, but the prose declined to state it and structural scoring passed.
+
+### 2026-12-07T20:10:00+07:00 — R6 checkpoint (completed)
+
+Reviewer decision: `conv-A-4` remains the known W1 pagination failure, and C
+is accepted. Re-applied its measured runtime in `51d9b5e`. The gate now
+counts answerable zero-step failures across clarify, decline, unsupported
+and out-of-scope outcomes. That count cannot rise, and a case with tool
+steps in the accepted baseline cannot lose all its tool steps. The other
+gates remain in effect. The scorer equivalence is measured separately on
+stored payloads. The `count-2` writer defect remains open for W4.
+
+Scorer commit `b74b1d9` recognizes the full selected yearly count series.
+Old and new replays put C at 42→43/67 and each B and R4 repeat at 40→41/67.
+The three blind aggregate results are unchanged under `holdout-v1.1`.
+The requested comparisons are under `r6/rescored/`. C plus the scorer
+passed pytest (914/1 skipped) and quick (5/5). D’s committed single run
+started from `32a5e56` with one model slot and read-only enriched Neo4j.
+
+D failed twice. The first run scored 19/67 and used 5,609 median tokens.
+The bounded retry at `825739a` scored 35/67 with 48/59 row-kind matches,
+5,747 median tokens, 34 corrective rounds, and a conversation-cap error
+on `conv-A-5`. D was reverted in `5ffb8cd`. E starts from accepted C.
+
+The same scorer equivalence was tightened in `7711ae2` to require the
+requested subject, so a broad trend leaderboard limited to one row cannot
+qualify. Replaying the archives again produced byte-identical summaries
+against the first equivalence implementation. E's committed one-slot run
+started from `c81a489`.
+
+E's first run scored 41/67. It passed pagination by expanding 10 to 20 but
+failed full-set continuation because the ranking calls kept inventing a
+Topic ID. The bounded retry `6ad6f20` scored 42/67. Both target follow-ups
+failed, and `conv-A-5` newly lost all tool steps. E was reverted in
+`35d8792`. Both E dev runs exited 0, and both E gate checks exited 1. Both
+D runs and gates exited 1. No D or E candidate qualified for three repeats.
+The original model was restored (exit 0) to `--parallel 2`, 8,192 context
+per slot, after dev runs at one 16,384-context slot. Next is independent
+review of the retained C runtime and isolated follow-up design.
+The retained tree passed pytest (916 passed, 1 skipped) and quick (5/5),
+both exit 0. The browser tier was unrun because no frontend code changed.

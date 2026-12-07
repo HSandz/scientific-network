@@ -1747,3 +1747,18 @@ plus one canonical-English retry after an empty non-English lookup. The
 second candidate rejected a valid continuation before trying a query. C
 was reverted under the pre-tool refusal gate. R4 remains the accepted
 runtime, and the intent and coverage trial awaits review.
+
+R6 recognizes a selected single-subject trend plotted as paper counts as
+Year rows when it contains one nonnegative integer count per requested
+calendar year. The count series and independent Neo4j year aggregation
+agreed for the dev example. Share plots, incomplete periods, multiple
+subjects and unselected steps do not qualify. The scorer commits are
+`b74b1d9` and `7711ae2`. The selected subject must match the expected subject. Old and new scorers replayed the same stored inputs and renderer,
+with aggregate-only output for `holdout-v1.1`. The three held-out structural
+counts stayed at 11/40, 11/40 and 4/40, respectively. No live held-out run.
+
+The R6 reviewer accepted C and carried `conv-A-4` forward as a known
+pagination failure. The execution gate now uses the combined count of
+answerable zero-step failures and forbids any case with previous tool
+steps from losing all of them. D and E failed their bounded trials and
+were reverted, leaving C as the accepted runtime.
