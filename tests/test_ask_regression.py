@@ -66,6 +66,27 @@ def test_full_collection_period_is_equivalent_to_omitting_bounds(checks):
     assert not checks.has_filters({"args": {"filters": {"year_min": first + 1}}}, full)
 
 
+@pytest.mark.parametrize("variant", ["full", "partial", "share", "several", "not_selected"])
+def test_year_rows_can_be_a_selected_single_subject_count_series(checks, variant):
+    first, last = checks.CORPUS_YEARS
+    subject = "method:fixture"
+    series = {str(year): 2 for year in range(first, last + 1)}
+    if variant == "partial":
+        series.pop(str(last))
+    rows = [{"id": subject, "type": "Method", "papers_by_year": series}]
+    if variant == "several":
+        rows.append({**rows[0], "id": "method:another"})
+    chart = {"points": "papers_by_year", "measure": "share" if variant == "share" else "paper_count"}
+    step = {"step": 1, "tool": "trend", "result_kind": "trend", "metric": "total_papers",
+            "args": {"subject_or_kind": subject}, "rows": rows, "view": {"chart": chart}}
+    case = {"id": "fixture", "expect": {"outcome_in": ["answered"], "row_kind": "Year", "dims": ["year"],
+                                        "measure": "paper_count", "entities": [subject]}}
+    final = {"outcome": "answered", "steps": [step], "answer_steps": [] if variant == "not_selected" else [1]}
+    render = {"edgeCount": 0, "intraColumn": 0, "visual": [CLEAR_LAYOUT, CLEAR_LAYOUT]}
+    outcome = checks.score(case, {"run": 1, "final": final, "render": render})
+    assert outcome["structural_pass"] == (variant == "full")
+
+
 def test_legacy_edge_count_cannot_fail_the_visual_check(checks):
     case = {"id": "fixture", "expect": {"outcome_in": ["answered"]}}
     render = {"edgeCount": 1, "intraColumn": 1, "visual": [CLEAR_LAYOUT, CLEAR_LAYOUT]}

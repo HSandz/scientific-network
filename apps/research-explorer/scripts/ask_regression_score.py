@@ -141,6 +141,23 @@ def chart_measure(step):
     return measure_key(view.get("measure") or chart.get("value") or chart.get("points") or chart.get("from"))
 
 
+def yearly_count_series(step, expect):
+    """A selected trend can present the same year/count pairs as a table."""
+    rows = step.get("rows") or []
+    chart = (step.get("view") or {}).get("chart") or step.get("chart") or {}
+    if (step.get("result_kind") != "trend" or len(rows) != 1
+            or chart.get("points") != "papers_by_year" or chart_measure(step) != "paper_count"):
+        return False
+    series = rows[0].get("papers_by_year")
+    filters = expect.get("filters") or {}
+    first = filters.get("year_min", CORPUS_YEARS[0])
+    last = filters.get("year_max", CORPUS_YEARS[1])
+    if type(first) is not int or type(last) is not int or not CORPUS_YEARS[0] <= first <= last <= CORPUS_YEARS[1]:
+        return False
+    return (isinstance(series, dict) and {str(year) for year in series} == {str(year) for year in range(first, last + 1)}
+            and all(type(count) is int and count >= 0 for count in series.values()))
+
+
 def dependency_steps(steps, roots):
     by_number = {step["step"]: step for step in steps}
     pending = list(roots)
@@ -171,8 +188,13 @@ def expected_steps(case, final, render):
         assertions[name] = bool(candidates)
 
     if "row_kind" in expect:
-        assertions["row_kind"] = any(kind_matches(step, expect["row_kind"]) for step in selected)
-        candidates = [step for step in candidates if kind_matches(step, expect["row_kind"])]
+        def matching_kind(step):
+            return kind_matches(step, expect["row_kind"]) or (
+                "year" in values(expect["row_kind"]) and step["step"] in displayed and yearly_count_series(step, expect)
+            )
+
+        assertions["row_kind"] = any(matching_kind(step) for step in selected)
+        candidates = [step for step in candidates if matching_kind(step)]
     if "result_kind" in expect:
         constrain("result_kind", lambda step: step.get("result_kind") in values(expect["result_kind"]))
     if "dims" in expect:
