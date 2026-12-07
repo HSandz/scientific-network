@@ -1897,3 +1897,29 @@ search and offline measurements. W5.3 can test linked-entity retrieval
 before top-up, W5.5 still needs scoped community synthesis, and the
 W5.6 reranker remains optional. See
 [R14 receipts](../reports/runs/WORK-2026-12-06-003/r14/).
+
+On 8 December 2026, R15 registered [retrieval protocol v2](final-exam/rag-retrieval-evaluation.md#r15-protocol-v2)
+in `462f4ee` before measurement. R14 retained its original record.
+Recall@10 on the large R14 reference sets had a low ceiling, and
+its four global or aggregate questions required broader synthesis.
+The 40-question R15 frame measures local text retrieval with graph
+proxies and pooled, blinded AI-assessed chunk judgments.
+
+Graph-guided v2 cleared the offline adoption rule with proxy P@10
+51.25% versus 27.50% for v1, and judged nDCG@10 0.900 versus 0.669.
+The paired difference was +0.231 (95% bootstrap CI [+0.134, +0.330]).
+The two evaluators agreed on 97.9% of 1,221 pooled items (κ=0.961).
+Ask's linker returned the template subject first in 35/36 cases. The
+scoped pass requires the resolved subject links before a corpus
+top-up, with shared MMR and a two-chunk limit per paper across passes.
+
+The first guided live candidate passed both mechanical gates, but the
+AI-assessed prose comparison missed the v1-minus-two rule for evaluator
+A. Complete answers were 22/19 for v1 and 16/17 for v2 (A/B). The
+bounded evidence-packing retry passed both mechanical gates with 47/67
+structural and 65/67 render. Its 40 answers and frozen paired pool are
+complete. The specified Codex workspace ran out of credits before any
+retry verdicts were returned. `bb4a19c` restored v1 for Ask while keeping
+the guided retriever and offline evaluation. Retry scoring and live
+stability remain open. See
+[R15 receipts](../reports/runs/WORK-2026-12-06-003/r15/).

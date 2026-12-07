@@ -777,7 +777,7 @@ restoration all exited 0. Two slots were verified with 8,192 context
 each. No UI edits, live held-out runs, paid runs or deployment. Reviewer
 disposition precedes W5.3 graph-guided local search.
 
-### 2026-12-08 — R15 graph-guided retrieval (in progress)
+### 2026-12-08 — R15 graph-guided retrieval (retry grading blocked)
 
 Protocol v2 and the 40-question development frame were frozen in
 `462f4ee` at 03:46:03 +07:00, before retrieval started at 03:48:33
@@ -811,3 +811,24 @@ The bounded retry packs the first-ranked window per distinct paper,
 as in the offline metric, and preserves query-relevant sentences
 within the same excerpt budget. It changes the evidence supplied to
 Ask without changing the scoped ranking, writer or checks.
+
+The bounded retry at `e9ae248` passed both mechanical gates (0/0)
+with 47/67 structural and 65/67 render. It gained `entity-2` and
+still lost `text-2` against R13. Three fallbacks stayed below 5%.
+The 40-question retry records new guided answers and reuses the
+frozen v1 answers in a fresh blinded batch.
+
+Retry recording and blind pooling completed. All six specified Codex
+grader processes failed on both attempts (exit 1, workspace out of
+credits). No retry verdicts were returned. The two recordings and
+sealed pool are hashed in `r15/retry-prose.sha256`. Reverted the live
+switch in `bb4a19c` and kept W5.3's offline implementation and receipts.
+The conditional live ×3 did not run. Resume by grading the saved pool
+with the specified model in fresh contexts, then apply the fixed gate.
+
+On the restored branch, `uv run pytest -q` (986 passed, 1 skipped)
+and `make test-quick` (5/5) both exited 0. The v1 checksums and v2
+manifest verification passed. Model restoration exited 0 and verified
+two slots with 8,192 context each. `main` stayed at `3557ee9`. No live
+held-out, QA test, paid OpenRouter or deployment run. W5.5 remains the
+proposed R16 scope.

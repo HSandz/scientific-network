@@ -40,6 +40,8 @@ def record(args):
         service, repo = setup_in_process("http://127.0.0.1:8081")
         stack.callback(repo.close)
         stack.callback(service.close)
+        if args.config and getattr(service, "_chunk_index", None) is None:
+            raise ValueError("this checkout does not provide the requested guided Ask runtime")
         inventory = repo.verify_inventory()
         if inventory.get("graph_mode") != "enriched" or not inventory.get("database_verified"):
             raise ValueError("the text-prose run requires the verified enriched graph")
