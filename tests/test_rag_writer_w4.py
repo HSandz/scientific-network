@@ -6,7 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 from scientific_network.rag.answer import (
+    check_absence_claims,
     check_hybrid_prose,
+    check_paper_scope,
     check_results_used,
     check_table_size_claims,
     compact_trace,
@@ -292,3 +294,54 @@ def test_fallback_mentions_could_not_write_summary_only_when_no_rows():
     }
     text = render_results([empty_step], {1}, "en")
     assert "could not write a summary" in text.lower()
+
+
+def test_absence_is_bound_to_the_executed_zero_scope_and_step():
+    zero = {"step": 1, "tool": "papers", "status": "empty", "population_papers": 0, "rows": [],
+            "args": {"filters": {"dataset_all": ["dataset:a", "dataset:b"]}},
+            "note": "No papers match all of Dataset A, Dataset B."}
+    any_match = {
+        **zero, "step": 2, "status": "ok", "population_papers": 4,
+        "args": {"filters": {"dataset_id": ["dataset:a", "dataset:b"]}},
+        "note": "4 papers match dataset any of 2 datasets.", "rows": [{"name": "One paper"}],
+    }
+    claim = "No papers match all of Dataset A, Dataset B [step 1]."
+    assert check_absence_claims(claim, [zero, any_match]) == []
+    assert check_absence_claims(claim, [any_match])
+    assert check_absence_claims(claim.replace("Dataset B", "Dataset C"), [zero])
+    assert check_absence_claims("None of the papers use both [step 2].", [any_match])
+    assert check_absence_claims("The search cannot establish whether any papers use both.", [any_match]) == []
+    assert check_paper_scope("The results list papers using both datasets.", [any_match])
+    assert check_paper_scope("The search cannot establish whether any papers use both.", [any_match]) == []
+    assert check_paper_scope("The results list papers using both datasets.", [zero]) == []
+
+
+def test_hybrid_expands_ties_up_to_cap_then_counts_remaining_rows():
+    step = {"step": 1, "metric": "paper_count", "columns": [metric_column("paper_count")],
+            "rows": [{"name": f"Org {i}", "paper_count": 10 - min(i, 4)} for i in range(13)]}
+    lines = render_step_items(step, "en")
+    assert len(lines) == 11
+    assert lines[9] == "- Org 9 — 6 papers [step 1]"
+    assert lines[10] == "And 3 more returned entries tied at 6 papers [step 1]."
+    assert len(render_step_items({**step, "rows": step["rows"][:7]}, "en")) == 7
+
+
+def test_hybrid_appends_scope_and_deduplicates_tool_caveats():
+    caveat = "Counts are lower bounds."
+    scope = "Citation counts include only citing papers in the AAAI and IJCAI collection (2021–2025)."
+    first = {"step": 1, "tool": "aggregate", "metric": "citations", "caveats": [caveat],
+             "columns": [column("name", "Organization"), metric_column("citations")],
+             "rows": [{"name": "West Institute", "citations": 4}]}
+    reply = f"West Institute received 4 citations [step 1]. {scope} {caveat}"
+    llm = SimpleNamespace(complete=lambda **kwargs: SimpleNamespace(content=reply))
+    written = write_answer("How many citations?", [first, {**first, "step": 2}], llm, final_numbers={1, 2})
+    assert written["source"] == "model"
+    assert written["answer"].count(scope) == written["answer"].count(caveat) == 1
+
+
+def test_growth_column_meanings_distinguish_subject_counts_from_denominators():
+    assert "matching subject papers out of all" in column("post_papers", "After")["meaning"]
+    assert "without the subject filter" in column("post_total_papers", "After")["meaning"]
+    assert "divided by all" in column("post_share", "After")["meaning"]
+    assert "through the split year" in column("pre_share", "Before")["meaning"]
+    assert "percentage points" in metric_column("share_delta")["meaning"]

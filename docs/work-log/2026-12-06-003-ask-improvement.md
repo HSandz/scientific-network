@@ -660,3 +660,27 @@ The conditional live ×3 was skipped. No paid or live held-out run. Local
 model settings were verified at two slots with 8,192 context each.
 Focused pool tests passed (4), `uv run pytest -q` passed (969, 1 skipped),
 and `make test-quick` passed (5/5), all exit 0. `main` stays at `a4a3375`.
+
+### 2026-12-08 — R13 W4 close-out (in progress)
+
+Restored H1-retry in `1a90af9`. H2 limits the writer's view of generated
+lists, carries ties at the cut, appends source scope and caveats, and
+requires zero-result evidence for absence claims. It documents the actual
+growth numerators and denominators. Development uses R9 stored steps.
+
+The blind pool will use seed 1301 and the R12b rubric, with six chunks per
+evaluator. H2 requires both R9-minus-one scores and mechanical eligibility.
+If that fails, the highest-mean mechanically eligible candidate meeting
+both R9-minus-three scores closes W4 with a shortfall. An equal shortfall
+mean keeps H1-retry. If neither qualifies, restore R9's writer and keep
+the tooling. Receipts are under `reports/runs/WORK-2026-12-06-003/r13/`.
+
+Read all ten writer replays (exit 0). H2 expanded the publication,
+citation and co-author ties, preserved yearly counts, kept path totals
+scoped and removed the growth denominator claim. The joint-dataset
+question reached the fallback after two rejected answers. Its generated
+limit describes the query's either-dataset scope. Community synthesis
+still confused counts from different reports. No replay turn triggered
+raw labels, misattribution, false table claims or list coverage; there
+was one fallback. Focused tests passed (39). The committed H2 live run
+starts on one model slot with 16,384 context.
