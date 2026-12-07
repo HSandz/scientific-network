@@ -166,11 +166,13 @@ def reciprocal_ranks(*rankings: list[int], k: int = 60) -> dict[int, float]:
 
 
 def diverse_indices(relevance: np.ndarray, similarities: np.ndarray, papers: list[str], limit: int, *,
-                    weight: float, paper_cap: int) -> list[int]:
-    selected: list[int] = []
-    counts: Counter = Counter()
+                    weight: float, paper_cap: int, keep: int = 0) -> list[int]:
+    selected = list(range(keep))
+    counts = Counter(papers[:keep])
     available = np.ones(len(papers), dtype=bool)
-    redundancy = np.zeros(len(papers))
+    available[:keep] = False
+    available &= np.asarray([counts[paper] < paper_cap for paper in papers], dtype=bool)
+    redundancy = np.maximum(0, similarities[:keep].max(axis=0)) if keep else np.zeros(len(papers))
     # Initial selection follows relevance. Subsequent selections penalize maximum cosine overlap.
     while len(selected) < limit and available.any():
         score = np.where(available, weight * relevance - (1 - weight) * redundancy, -np.inf)
@@ -216,7 +218,8 @@ class ChunkIndex:
         self.config = cfg["retrieval"]
 
     def search(self, query: str, vector: np.ndarray, top_k: int = 10, *, hybrid: bool = True,
-               paper_ids=None, entity_ids=None, year_min=None, year_max=None, venue_id=None) -> list[dict]:
+               paper_ids=None, entity_ids=None, year_min=None, year_max=None, venue_id=None,
+               required_subjects: tuple[str, ...] = (), _prefix: tuple[dict, ...] = ()) -> list[dict]:
         if top_k <= 0:
             return []
         q = np.asarray(vector, dtype=np.float32)
@@ -224,6 +227,18 @@ class ChunkIndex:
             raise ValueError("invalid query embedding")
         q = q / np.linalg.norm(q)
         where, args = _conditions(paper_ids, entity_ids, year_min, year_max, venue_id)
+        if required_subjects:
+            where += (" AND NOT EXISTS (SELECT value FROM json_each(?) EXCEPT "
+                      "SELECT value FROM json_each(p.entity_ids))")
+            args.append(json.dumps(required_subjects))
+        prefix_ids = [row["_rowid"] for row in _prefix]
+        prefix_papers = [row["metadata"]["paper_id"] for row in _prefix]
+        if prefix_ids:
+            saturated = [pid for pid, count in Counter(prefix_papers).items()
+                         if count >= self.config["chunks_per_paper"]]
+            where += (" AND c.id NOT IN (SELECT value FROM json_each(?))"
+                      " AND p.id NOT IN (SELECT value FROM json_each(?))")
+            args.extend((json.dumps(prefix_ids), json.dumps(saturated)))
         joined = "FROM chunks c JOIN papers p ON p.id=c.paper_id"
         candidate_count = max(top_k, self.config["candidate_count"])
         with closing(sqlite3.connect(self.db_uri, uri=True)) as db:
@@ -231,7 +246,7 @@ class ChunkIndex:
                 f"SELECT c.id {joined} WHERE 1=1{where} ORDER BY c.id", args)), dtype=np.int64)
                         if where else np.arange(len(self.vectors)))
             if not eligible.size:
-                return []
+                return list(_prefix)
             scores = np.empty(eligible.size, dtype=np.float32)
             for start in range(0, eligible.size, 4096):
                 ids = eligible[start:start + 4096]
@@ -262,15 +277,28 @@ class ChunkIndex:
         span = np.ptp(rel)
         if span:
             rel = (rel - rel.min()) / span
-        vecs = self.vectors[np.asarray(ids) - 1].astype(np.float32)
+        vecs = self.vectors[np.asarray([*prefix_ids, *ids]) - 1].astype(np.float32)
         vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
-        indices = diverse_indices(rel, vecs @ vecs.T, [rows[i][2] for i in ids], top_k,
-                                  weight=self.config["mmr_lambda"], paper_cap=self.config["chunks_per_paper"])
-        result = []
-        for i in indices:
+        keep = len(_prefix)
+        indices = diverse_indices(
+            np.concatenate((np.zeros(keep), rel)), vecs @ vecs.T, [*prefix_papers, *(rows[i][2] for i in ids)], top_k,
+            weight=self.config["mmr_lambda"], paper_cap=self.config["chunks_per_paper"], keep=keep,
+        )
+        result = list(_prefix)
+        for index in indices[keep:]:
+            i = index - keep
             pos, text, paper, year, venue, entities = rows[ids[i]]
             result.append({"kind": "abstract_chunk", "id": f"{paper}#w{pos}", "text": text,
-                           "score": float(relevance[ids[i]]),
+                           "_rowid": ids[i], "score": float(relevance[ids[i]]),
                            "metadata": {"paper_id": paper, "year": year, "venue_id": venue,
                                         "entity_ids": json.loads(entities)}})
         return result
+
+    def guided_search(self, query: str, vector: np.ndarray, top_k: int = 10, *,
+                      subjects: tuple[str, ...] = (), **filters) -> list[dict]:
+        if not subjects:
+            return self.search(query, vector, top_k, **filters)
+        scoped = self.search(query, vector, top_k, required_subjects=subjects, **filters)
+        if len(scoped) == top_k:
+            return scoped
+        return self.search(query, vector, top_k, _prefix=tuple(scoped), **filters)

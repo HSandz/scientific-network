@@ -20,6 +20,15 @@ _STOPWORDS = frozenset({
     "organizations", "researchers", "topics", "datasets", "tasks",
 })
 _ACRONYM_LABELS = {"Organization", "Method", "Task", "Dataset"}
+SUBJECT_LABELS = frozenset({"Method", "Task", "Dataset", "Topic"})
+
+
+def linked_subject_ids(hits: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Keep the top subject candidate for each span, in linker order."""
+    return tuple(dict.fromkeys(
+        candidate["id"] for hit in hits
+        if (candidate := next((row for row in hit["candidates"] if row["label"] in SUBJECT_LABELS), None))
+    ))
 
 
 def _tokens(text: str) -> tuple[str, ...]:

@@ -62,3 +62,10 @@ def test_tiny_index_fuses_fts_and_applies_the_same_filters_to_both_rankings(tmp_
         assert index.search("rare", vector, hybrid=hybrid, paper_ids=[]) == []
     ids = [r["metadata"]["paper_id"] for r in index.search("rare", vector)]
     assert ids.count("a") == 2
+    guided = index.guided_search("rare", vector, 5, subjects=("method:a", "method:b"))
+    assert guided[0]["metadata"]["paper_id"] == "c"
+    assert len({r["id"] for r in guided}) == len(guided) == 4
+    assert sum(r["metadata"]["paper_id"] == "a" for r in guided) == 2
+    enough = index.guided_search("rare", vector, 1, subjects=("method:b",))
+    assert enough[0]["metadata"]["paper_id"] in {"b", "c"}
+    assert not index.guided_search("rare", vector, subjects=("method:a",), venue_id="venue:missing")
