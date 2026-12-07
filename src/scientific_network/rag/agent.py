@@ -27,7 +27,6 @@ from typing import Any, Callable, Iterator
 
 from scientific_network.rag import conversation
 from scientific_network.rag.answer import (
-    ANSWER_PROMPT_VERSION,
     label_answer_evidence,
     message,
     numbers_in,
@@ -193,8 +192,6 @@ class _Run:
         self.shown: dict[int, set[str]] = {}
         #: What the user and the conversation have said, for restrictions that must have been stated.
         self.said = ""
-        #: Assumptions stated by the planner when interpreting an underspecified question.
-        self.assumptions: list[str] = []
 
     def mention_context(self, question: str) -> str:
         records = []
@@ -775,8 +772,6 @@ def stream_ask(
             assumption = " ".join(str(decided.get("message") or "").split())[:300] if retrying else ""
             if unsupported_numbers(assumption, numbers_in(f"{question}\n{earlier}")):
                 assumption = ""
-            if assumption and assumption not in run.assumptions:
-                run.assumptions.append(assumption)
             yield {"event": "stage", "data": {"stage": "retrieving", "mode": mode}}
             problems_before = len(run.problems)
             ran: list[dict[str, Any]] = []
@@ -893,7 +888,7 @@ def stream_ask(
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
     written = write_answer(
         question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, assumptions=run.assumptions,
+        standalone=standalone,
     )
     labels = label_answer_evidence(written["answer"], answering)
     nodes, edges = run.graph(answering)
@@ -917,13 +912,7 @@ def stream_ask(
         citations=labels["citations"], result_papers=labels["result_papers"],
         moved_inline_paper_ids=labels["moved_inline_paper_ids"],
         ai_generated_label="AI-generated from graph data" if written["source"] == "model" else "Written from graph query results",
-        agent={
-            "rounds": rounds,
-            "tool_calls": run.calls_made,
-            "writer_attempts": written["attempts"],
-            "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
-        },
-        **({"assumptions": list(run.assumptions)} if run.assumptions else {}),
+        agent={"rounds": rounds, "tool_calls": run.calls_made},
     )
     if invalid_answer_steps:
         final["invalid_answer_steps"] = invalid_answer_steps
