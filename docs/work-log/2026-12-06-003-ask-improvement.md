@@ -695,3 +695,11 @@ asserting that nothing was found. The bounded retry checks the lead
 itself, keeps digits from column definitions out of prompt headers and
 provides the exact scoped statement permitted for a zero result.
 Focused acceptance tests passed (114).
+
+H2 retry `3e94d07` passed the live and writer gates (0/0) at 47/67
+structural, 65/67 render, 3,278 median tokens, zero false claims,
+misattributions, list-coverage failures and raw labels, and one fallback.
+The lead named 57/268 generated rows (21.3%), down from H1-retry's
+139/218 (63.8%). Median lead prose fell from 40 to 25 words on turns
+with generated items. Pytest passed (986 passed, 1 skipped) and the
+quick tier passed (5/5). The fresh blind pool is running.
