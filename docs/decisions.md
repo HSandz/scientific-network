@@ -1812,3 +1812,14 @@ moves to W4. W7 retains result handles and pagination. The intent sketch
 and coverage round remain reverted after two failed gated attempts.
 Evidence is in the [R6 and R7 checkpoints](work-log/2026-12-06-003-ask-improvement.md#2026-12-07t2052480700--r7-checkpoint-completed)
 and under `reports/runs/WORK-2026-12-06-003/r6/` and `r7/`.
+
+On 7–8 December 2026, R10 on `ask-w4` committed the regression gate, writer-metrics and
+writer-replay scripts (`a28aeba`, `7bb45ab`, `765ad19`). Both W4 writer implementations
+(Step F1 `fdedfcf`/`11ee8ba` and Step F2 `ab0556f`/`4d139ae` for `ask-answer-v2`) failed the
+writer gate after their bounded retry (`f2` missed `<5%` fallback at `4/67 = 5.97%` with `0`
+misattributed values and `0` false rest/N-of-M claims; `f2-retry` regressed to `17/67`
+fallbacks and hit the 50K cap on `conv-A-5`) and were reverted (`b7d64c7`, `7f14ec1`), keeping
+the runtime identical to `main` (`a4a3375`). Blinded AI-assessed prose evaluation (two
+independent evaluators, 96.23% agreement) rated `r9/final` at 40/53 and 39/53 correct and
+complete, versus 30/53 and 28/53 on the reverted `r10/f2` candidate (`count-2` gained; 12 lost
+mostly from single-item rankings). See [R10 checkpoint](work-log/2026-12-06-003-ask-improvement.md#2026-12-08t0004460700--r10-checkpoint-w4-tooling-kept-f1--f2-reverted-after-bounded-retries-partial).

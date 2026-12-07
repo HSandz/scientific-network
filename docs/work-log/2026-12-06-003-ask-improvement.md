@@ -531,3 +531,41 @@ The user accepted W2 on 7 December 2026 with 47/67 structural on each
 shortfall and the reverted coverage trials are recorded in D049.
 W4 starts from this checkpoint on `ask-w4`. The `count-2` writer defect
 moves with it. Result handles and "show more" remain open for W7.
+
+### 2026-12-08T00:04:46+07:00 — R10 checkpoint: W4 tooling kept; F1 & F2 reverted after bounded retries (partial)
+
+Implemented and committed the reusable regression tooling on `ask-w4`:
+`apps/research-explorer/scripts/ask_regression_gate.py` (`a28aeba`, passed `r9/final-rescore-v1.1`
+vs `r7/final` at 47/67 ×3), `ask_writer_metrics.py` (`a28aeba`, refined in `7bb45ab` and
+`765ad19` to normalize parenthetical org suffixes and restrict row-mismatch checks to list lines),
+and `ask_writer_replay.py` (`a28aeba`). Baseline `r9/final` (201 turns, 3 runs) had 0
+misattributed values under the step-totals-aware definition (11 per run under strict row-only),
+6 fallbacks (2.99%, `cmp-3` and `conv-B-2`), 36 false `"table has the rest"` claims (12/run), and
+0 non-answer-step numbers.
+
+Both W4 runtime steps exhausted their one bounded retry and were reverted per the gate rule,
+keeping `main` untouched at `a4a3375`:
+- **Step F1 (`fdedfcf`, retry `11ee8ba`, reverted `b7d64c7`):** General gate passed at 47/67
+  structural, 65/67 render, 3,762 / 3,805 median tokens, 0 false claims, and `count-2` fixed
+  (1,578 papers). Fallbacks dropped from 5 (7.46%) to 0 (0.0%) in `f1-retry`, but `--writer-gate`
+  failed on `sector-1` (and `text-2` in retry) because `writer_trace` passed `rows_shown=10`
+  (prompt cap) instead of actual table sizes (25 and 17).
+- **Step F2 (`ab0556f`, retry `4d139ae`, reverted `7f14ec1`):** `ab0556f` passed all 7 general
+  checks (47/67 structural, 65/67 render, 4,298 median tokens +20.32%), achieved 0 misattributed
+  values, 0 false `"rest"`/`"N of M"` claims, 0 non-answer-step numbers, and fixed `count-2`
+  (1,578), missing `< 5%` fallback by 1 turn (`4/67 = 5.97%`: `conv-D-3`, `global-2`, `net-3`,
+  `path-1`). The bounded retry `4d139ae` trimmed prompt/column labels and regressed to 17/67
+  fallbacks (25.37%), 5,043 median tokens, and a `conversation_full` cap error on `conv-A-5`
+  (46/67 structural).
+
+Restored `sn-llm` to `--parallel 2` (8,192 context per slot; `r10/model-restored.json`). On the
+clean reverted `ask-w4` tree (`7f14ec1`), `uv run pytest -q` (948 passed, 1 skipped),
+`make test-quick` (5/5 steps), and `make test-browser` (81 backend, 10 rag-tools, 97 Playwright)
+all exited 0. Two independent `research` contexts (`Prose Evaluator 1`, `Prose Evaluator 2`)
+graded the 53 single-question cases (AI-assessed, blinded, 96.23% pairwise agreement): `r9/final`
+run 1 scored **40/53** and **39/53** correct and complete (`κ=0.9089`); the reverted `r10/f2`
+candidate scored **30/53** and **28/53** (`κ=0.9368`, gaining `count-2` but losing 7 rankings/lists
+to single-row `items` plus `cmp-3`, `trend-2`, `text-3`, `vi-2`, `global-2`). Captured and
+inspected 16 screenshots (`rank-org-1`, `cmp-1`, 1440×900 & 390×844, light & dark, `r9/final` vs
+reverted `r10/f2` under `r10/screens/`). Next: reviewer decision on a targeted W4 F2′ pass before
+W5 `rag-v2`.
