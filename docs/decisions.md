@@ -1873,3 +1873,27 @@ W5 should distinguish evidence drawn from individual communities,
 retrieve thematic evidence for overview questions, and preserve the
 method, task and claim roles carried by the source evidence. See
 [R13 receipts](../reports/runs/WORK-2026-12-06-003/r13/).
+
+On 8 December 2026, R14 built `rag-v2` with 81,005 abstract windows
+covering all 13,608 papers with abstracts in the text source. The cached
+MiniLM revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` is pinned.
+The CPU build took 721.6 s. The vector and FTS files total 132.3 MiB;
+the prospective v1-plus-v2 artifact payload is 183.2 MiB.
+`rag-v1` passed a byte-for-byte checksum comparison.
+
+The [registered retrieval protocol](final-exam/rag-retrieval-evaluation.md)
+covered four global-family QA development questions, including one trend
+question, and four Ask text cases. The fifteen QA global test questions
+remain outside this measurement. Macro Recall@10 was 3.12% with v1,
+3.24% with v2 vector, 2.46% with first-pass hybrid and 2.88% with the
+phrase-aware retry. The retry improved hybrid retrieval and reduced its
+median latency from 130.3 to 83.8 ms. Its recall still fell below v1 on
+the registered frame, so the hybrid switch cannot pass the R14 gate.
+Both live candidates passed the general and writer gates at 47/67
+structural. In each blind batch, both evaluators scored one fewer text
+answer as correct and complete on hybrid than on the R13 baseline.
+Restored the v1 Ask path in `7e6243d` and kept the v2 index build, hybrid
+search and offline measurements. W5.3 can test linked-entity retrieval
+before top-up, W5.5 still needs scoped community synthesis, and the
+W5.6 reranker remains optional. See
+[R14 receipts](../reports/runs/WORK-2026-12-06-003/r14/).

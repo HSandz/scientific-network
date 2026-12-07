@@ -730,7 +730,7 @@ Model restore exited 0 and verified two slots with 8,192 context each.
 No paid or live held-out runs. `main` remains at `a4a3375`. Reviewer
 merge precedes W5 `rag-v2`.
 
-### 2026-12-08 — R14 rag-v2 retrieval (in progress)
+### 2026-12-08 — R14 rag-v2 retrieval completed
 
 Started `ask-w5` from reviewed `main` at `3557ee9`. Registered the
 development relevance protocol in `5994650` before retrieval measurement.
@@ -755,3 +755,24 @@ compounds as phrases and suppresses common standalone terms using the
 FTS document frequencies. This addresses lexical matches for isolated
 words in multiword technical terms. The frozen frame and embeddings
 are the same for both measurements.
+
+The retry at `caaa7cd` reached 2.88% macro Recall@10 and 83.8 ms median
+retrieval latency. V1 recall stayed at 3.12%. The retry live run passed
+the general and writer gates (0/0) at 47/67 structural and 64/67 render,
+with two fallbacks, zero misattributions, raw labels and false claims.
+`entity-2` selected the paper list after searching text, and the
+non-answer view failed the render check.
+
+The two fresh AI-assessed pools scored R13 versus first hybrid at
+2/3 versus 1/2 complete answers (A/B, out of four), and R13 versus the
+retry at 3/2 versus 2/1. Agreement was 6/8 (κ=0.529) in both pools.
+The retry lost `entity-2` for both evaluators after emphasizing citation
+counts and omitting supported applications. Both pool builds, both evaluator
+pairs and unblinding exited 0.
+
+Restored `rag-v1` for Ask in `7e6243d`; the v2 index and offline tools
+remain. The conditional live ×3 was skipped. Final pytest (986 passed,
+1 skipped), quick tier (5/5), checksums, index verification and model
+restoration all exited 0. Two slots were verified with 8,192 context
+each. No UI edits, live held-out runs, paid runs or deployment. Reviewer
+disposition precedes W5.3 graph-guided local search.
