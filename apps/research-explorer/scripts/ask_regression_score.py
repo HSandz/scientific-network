@@ -27,12 +27,7 @@ MEASURE_ALIASES = {
 ROW_KIND_VOCABULARY = {label.casefold() for label in ALLOWED_LABELS} | set(ROW_KINDS.values()) | {
     "community", "sector", "total", "year",
 }
-PENDING_VOCABULARY = {
-    "filters": {"sector", "dataset_all"},  # W3.2 and W3.3
-    "dims": {"sector"},
-    "row_kind": {"sector"},
-    "result_kind": {"profile"},  # W3.4
-}
+PENDING_VOCABULARY: dict[str, set[str]] = {}
 CHECKED_VOCABULARIES = {
     "filters": set(_FILTER_PROPERTIES) | PAPER_FILTER_KEYS,
     "dims": set(DIMENSION_FIELDS),
@@ -51,7 +46,7 @@ def scorability(cases):
             keys = set(expectation) if field == "filters" and expectation else values(expectation)
             for key in keys:
                 name = f"{field}.{key}"
-                if key in PENDING_VOCABULARY[field]:
+                if key in PENDING_VOCABULARY.get(field, ()):
                     pending[name] += 1
                 elif key not in vocabulary:
                     unknown[name] += 1
