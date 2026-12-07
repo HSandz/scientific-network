@@ -3,7 +3,7 @@ from collections import Counter, defaultdict
 from math import ceil
 from statistics import median
 
-from scientific_network.rag.catalog import _FILTER_PROPERTIES
+from scientific_network.rag.catalog import _FILTER_PROPERTIES, TOOLS, id_arguments
 from scientific_network.rag.tools import ALLOWED_LABELS, CORPUS_YEARS, PAPER_FILTER_KEYS
 
 OUTCOME_ALIASES = {
@@ -141,6 +141,35 @@ def chart_measure(step):
     return measure_key(view.get("measure") or chart.get("value") or chart.get("points") or chart.get("from"))
 
 
+def requested_years(expect):
+    filters = expect.get("filters") or {}
+    first = filters.get("year_min", CORPUS_YEARS[0])
+    last = filters.get("year_max", CORPUS_YEARS[1])
+    if type(first) is int and type(last) is int and CORPUS_YEARS[0] <= first <= last <= CORPUS_YEARS[1]:
+        return {str(year) for year in range(first, last + 1)}
+    return set()
+
+
+def covers_years(step, expect):
+    requested = requested_years(expect)
+    chart = (step.get("view") or {}).get("chart") or step.get("chart") or {}
+    grouping = chart.get("series")
+    points = chart.get("points")
+    wanted = values(expect.get("entities_per_series"))
+    series = defaultdict(set)
+    for row in step.get("rows") or []:
+        entity = str(row.get("entity_id") or row.get("id") or "").casefold()
+        if type(row.get("year")) is int:
+            group = entity if wanted else row.get(grouping) if grouping else ""
+            series[group].add(str(row["year"]))
+        else:
+            yearly = row.get(points) if points else row.get("papers_by_year") or row.get("share_by_year")
+            if isinstance(yearly, dict):
+                series[entity].update(str(year) for year, value in yearly.items() if value is not None)
+    groups = wanted or series.keys()
+    return bool(requested and groups) and all(requested <= series.get(group, set()) for group in groups)
+
+
 def yearly_count_series(step, expect):
     """A selected trend can present the same year/count pairs as a table."""
     rows = step.get("rows") or []
@@ -152,16 +181,35 @@ def yearly_count_series(step, expect):
     if not subject or subject != (step.get("args") or {}).get("subject_or_kind") or values(expect.get("entities")) != values(subject):
         return False
     series = rows[0].get("papers_by_year")
-    filters = expect.get("filters") or {}
-    first = filters.get("year_min", CORPUS_YEARS[0])
-    last = filters.get("year_max", CORPUS_YEARS[1])
-    if type(first) is not int or type(last) is not int or not CORPUS_YEARS[0] <= first <= last <= CORPUS_YEARS[1]:
-        return False
-    return (isinstance(series, dict) and {str(year) for year in series} == {str(year) for year in range(first, last + 1)}
+    requested = requested_years(expect)
+    return (requested and isinstance(series, dict) and {str(year) for year in series} == requested
             and all(type(count) is int and count >= 0 for count in series.values()))
 
 
-def dependency_steps(steps, roots):
+def consumes_entity_set(step, source):
+    """A trace link may mark an already-known anchor rather than a consumed set."""
+    number = source["step"]
+    if any(item["step"] == number and item["count"] > 0 for item in step.get("input_sets", [])):
+        return True
+    args = step.get("args") or {}
+    ids_by_key = defaultdict(set)
+    if step["tool"] in TOOLS:
+        for key, value in id_arguments(step["tool"], args):
+            if isinstance(value, str):
+                ids_by_key[key].add(value.casefold())
+    references = {f"$step{number}", f"$step{number}.ids", f"$step{number}.paper_ids"}
+    if any(ids & references for ids in ids_by_key.values()):
+        return True
+    rows = source.get("rows") or []
+    if source.get("row_count", len(rows)) > len(rows):
+        return False
+    returned = {str(row.get("entity_id") or row["id"]).casefold()
+                for row in rows if row.get("entity_id") or row.get("id")}
+    return bool(returned) and any(returned <= ids for key, ids in ids_by_key.items()
+                                  if key == "entity_ids" or key in _FILTER_PROPERTIES)
+
+
+def dependency_steps(steps, roots, *, require_consumption=False):
     by_number = {step["step"]: step for step in steps}
     pending = list(roots)
     found = {}
@@ -171,8 +219,37 @@ def dependency_steps(steps, roots):
             continue
         step = by_number[number]
         found[number] = step
-        pending.extend(step.get("depends_on") or [])
+        pending.extend(source for source in step.get("depends_on") or []
+                       if source in by_number and (not require_consumption or consumes_entity_set(step, by_number[source])))
     return list(found.values())
+
+
+def collection_population(step):
+    args = step.get("args") or {}
+    filters = {**(args.get("filters") or {}), **(step.get("filters") or {})}
+    whole_period = dict(zip(("year_min", "year_max"), CORPUS_YEARS))
+    return (step["tool"] in {"aggregate", "papers"} and type(step.get("population_papers")) is int
+            and step["population_papers"] >= 0 and not args.get("entity_ids")
+            and set(filters) <= {"venue", *whole_period} and has_filters(step, whole_period)
+            and values(filters.get("venue")) in (set(), {"aaai", "ijcai"}))
+
+
+def other_papers_by_prior_authors(step, previous):
+    if step["tool"] != "papers":
+        return False
+    declared = previous.get("answer_steps")
+    author_steps = [s for s in previous.get("steps") or []
+                    if s["tool"] == "neighbors" and s.get("status", "ok") == "ok"
+                    and (declared is None or s["step"] in declared)
+                    and "authored" in values((s.get("args") or {}).get("predicates"))]
+    paper_ids = {value for s in author_steps for value in values(s["args"].get("node_id")) if value.startswith("paper:")}
+    author_ids = {value for s in author_steps for r in s.get("rows") or []
+                  for value in values(r.get("id")) if value.startswith("researcher:")}
+    authors_in_query = values(((step.get("args") or {}).get("filters") or {}).get("researcher_id"))
+    return len(paper_ids) == 1 and bool(author_ids) and authors_in_query == author_ids and any(
+        paper.startswith("paper:") and paper not in paper_ids
+        for row in step.get("rows") or [] for paper in values(row.get("id"))
+    )
 
 
 def expected_steps(case, final, render):
@@ -192,6 +269,8 @@ def expected_steps(case, final, render):
 
     if "row_kind" in expect:
         def matching_kind(step):
+            if expect.get("collection_total"):
+                return collection_population(step)
             return kind_matches(step, expect["row_kind"]) or (
                 "year" in values(expect["row_kind"]) and step["step"] in displayed and yearly_count_series(step, expect)
             )
@@ -201,7 +280,9 @@ def expected_steps(case, final, render):
     if "result_kind" in expect:
         constrain("result_kind", lambda step: step.get("result_kind") in values(expect["result_kind"]))
     if "dims" in expect:
-        constrain("dims", lambda step: has_dimensions(step, expect["dims"]))
+        constrain("dims", lambda step: has_dimensions(step, expect["dims"]) and (
+            "year" not in values(expect["dims"]) or step["step"] in displayed and covers_years(step, expect)
+        ))
     if "filters" in expect:
         if not candidates and "empty" in expect.get("outcome_in", []):
             candidates = [step for step in final.get("steps", []) if step["tool"] != "find" and step.get("status") == "empty"]
@@ -213,7 +294,7 @@ def expected_steps(case, final, render):
             for key, value in expect["tool_args"].items()
         ))
     if "measure" in expect:
-        constrain("measure", lambda step: expect["measure"] in {
+        constrain("measure", lambda step: (expect.get("collection_total") and collection_population(step)) or expect["measure"] in {
             measure_key(step.get("metric")), chart_measure(step)
         })
     if "entities_per_series" in expect:
@@ -227,9 +308,9 @@ def expected_steps(case, final, render):
                   bool((step.get("details") or {}).get("result_handle_total", 0) > 10))
     if expect.get("min_hops"):
         constrain("hops", lambda step: sum(s["tool"] != "find" for s in
-                  dependency_steps(steps, [step["step"]])) >= expect["min_hops"])
+                  dependency_steps(steps, [step["step"]], require_consumption=True)) >= expect["min_hops"])
     if "entities" in expect:
-        used = dependency_steps(steps, [s["step"] for s in candidates])
+        used = dependency_steps(steps, [s["step"] for s in candidates], require_consumption=True)
         ids = values([s.get("args") for s in used]) | values([s.get("rows") for s in used])
         assertions["entities"] = values(expect["entities"]) <= ids
     if candidates and (expect.get("row_kind") or expect.get("result_kind")):
@@ -244,6 +325,13 @@ def score(case, record, previous=None):
     result = outcome(final, record.get("terminal"))
     current, candidates = expected_steps(case, final, render)
     assertions = {"outcome": result in expect["outcome_in"], **current}
+    if expect.get("prior_authors"):
+        selected = final.get("answer_steps")
+        if selected is None:
+            selected = render.get("answerSteps", [])
+        assertions["prior_authors"] = any(
+            step["step"] in selected and other_papers_by_prior_authors(step, previous or {}) for step in candidates
+        )
     answerable = expect.get("not_declined", False)
     declined = (final.get("category") in {"out_of_scope", "clarify"} or result in {"clarify", "decline"})
     if answerable:

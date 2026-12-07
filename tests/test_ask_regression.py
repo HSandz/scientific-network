@@ -66,6 +66,71 @@ def test_full_collection_period_is_equivalent_to_omitting_bounds(checks):
     assert not checks.has_filters({"args": {"filters": {"year_min": first + 1}}}, full)
 
 
+def test_year_dimensions_require_the_selected_period_for_each_entity(checks):
+    def years(entity, first, last):
+        return [{"id": entity, "year": year, "type": "Organization"} for year in range(first, last + 1)]
+
+    case = {"expect": {"dims": ["year"], "entities_per_series": ["organization:a", "organization:b"]}}
+    first = {"step": 1, "tool": "series", "rows": years("organization:a", 2021, 2025) + years("organization:b", 2022, 2025)}
+    full = {**first, "step": 2, "rows": first["rows"] + years("organization:b", 2021, 2021)}
+    final = {"steps": [first, full], "answer_steps": [1]}
+    assert not checks.expected_steps(case, final, {})[0]["dims"]
+    assert checks.expected_steps(case, {**final, "answer_steps": [2]}, {})[0]["dims"]
+    case["expect"]["filters"] = {"year_min": 2022, "year_max": 2025}
+    assert checks.expected_steps(case, final, {})[0]["dims"]
+
+
+def test_hops_require_consumption_of_the_upstream_result(checks):
+    source = {"step": 1, "tool": "neighbors", "args": {"node_id": ["organization:anchor"], "limit": 2},
+              "rows": [{"id": "organization:one"}, {"id": "organization:two"}], "row_count": 2, "total_count": 8}
+    step = {"step": 2, "tool": "aggregate", "depends_on": [1]}
+    case = {"expect": {"min_hops": 2}}
+    for args, expected in (
+        ({"entity_ids": ["organization:anchor"]}, False),
+        ({"entity_ids": ["$step1.ids[0]"]}, False),
+        ({"entity_ids": ["$step1.ids"]}, True),
+        ({"entity_ids": ["organization:one", "organization:two"]}, True),
+        ({"filters": {"organization_id": ["organization:one", "organization:two"]}}, True),
+    ):
+        final = {"steps": [source, {**step, "args": args}], "answer_steps": [2]}
+        assert checks.expected_steps(case, final, {})[0]["hops"] == expected
+    assert not checks.consumes_entity_set({**step, "args": {"entity_ids": ["organization:one", "organization:two"]}},
+                                         {**source, "row_count": 3})
+
+
+def test_dev_population_total_can_come_from_a_list_without_treating_filtered_totals_as_global(checks):
+    case = {"expect": {"collection_total": True, "measure": "paper_count", "row_kind": "Total"}}
+    step = {"step": 1, "tool": "papers", "result_kind": "paper_list", "metric": "in_citations",
+            "population_papers": 80, "args": {"limit": 1}, "rows": [{"id": "paper:one"}]}
+    final = {"steps": [step], "answer_steps": [1]}
+    assert all(checks.expected_steps(case, final, {})[0].values())
+    step["args"]["filters"] = {"venue": ["AAAI"]}
+    assert not any(checks.expected_steps(case, final, {})[0].values())
+
+
+def test_other_papers_follow_up_requires_verified_prior_authors(checks):
+    previous = {"answer_steps": [1], "steps": [{"step": 1, "tool": "neighbors", "args": {
+        "predicates": ["AUTHORED"], "node_id": ["paper:first"]},
+        "rows": [{"id": "researcher:a"}, {"id": "researcher:b"}]}]}
+    papers = {"tool": "papers", "rows": [{"id": "paper:second"}], "args": {"filters": {
+        "researcher_id": ["researcher:a", "researcher:b"]}}}
+    assert checks.other_papers_by_prior_authors(papers, previous)
+    assert not checks.other_papers_by_prior_authors({**papers, "args": {"filters": {"method_id": ["method:a"]}}}, previous)
+    assert not checks.other_papers_by_prior_authors({**papers, "rows": [{"id": "paper:first"}]}, previous)
+    assert not checks.other_papers_by_prior_authors(papers, {**previous, "answer_steps": []})
+
+
+def test_dev_version_changes_only_approved_expectations(checks):
+    from ask_regression import SETS, jsonl
+
+    original = jsonl(SETS / "dev-v1.jsonl")
+    revised = jsonl(SETS / "dev-v1.1.jsonl")
+    assert len(original) == len(revised) == 67
+    assert [{k: v for k, v in case.items() if k != "expect"} for case in original] == [
+        {k: v for k, v in case.items() if k != "expect"} for case in revised]
+    assert {a["id"] for a, b in zip(original, revised) if a != b} == {"count-1", "entity-2", "sector-1", "conv-C-3"}
+
+
 @pytest.mark.parametrize("variant", ["full", "partial", "share", "several", "not_selected", "limited_kind", "corpus_total"])
 def test_year_rows_can_be_a_selected_single_subject_count_series(checks, variant):
     first, last = checks.CORPUS_YEARS

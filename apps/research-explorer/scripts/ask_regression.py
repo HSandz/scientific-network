@@ -230,7 +230,7 @@ def recorded_prefix(payload_path, cases):
 def main(argv=None):
     parser, args = parse_args(argv)
     remote = args.provider == "openrouter"
-    version = args.suite_version or ("1.1" if args.suite == "holdout" else "1")
+    version = args.suite_version or ("1" if remote else "1.1")
     cases_path = SETS / f"{args.suite}-v{version}.jsonl"
     if not cases_path.is_file():
         parser.error("suite version is unavailable")
