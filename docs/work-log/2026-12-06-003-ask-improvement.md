@@ -474,3 +474,50 @@ passed before and after the run. Local llama.cpp stayed at `--parallel 2`
 with 8,192 context per slot. No live held-out run or production change.
 Next is independent review of query coverage, verified follow-up references
 and writer behaviour on correct results.
+
+### 2026-12-07T22:11:11+07:00 — R9 checkpoint (completed)
+
+Meter commit `b238825` checks selected period coverage and actual dependency
+consumption. It derives `dev-v1.1`, keeping `dev-v1` frozen. C×3 replays at
+42/67 each on both versions. The 9B replay moves 44→42/67 under the two
+rules and 42→44/67 on the versioned suite. The three requested blind
+replays report aggregates only. No paid or live holdout run.
+
+C and 9B both ranked the named group's output rather than shared-paper
+support on the collaborator questions. Their aggregate traces identify
+only the anchor, and the dependency on a prior neighbor result may come
+from an ID appearing in the trace rather than from consuming the set.
+The R9 candidate `1cb71cf` clarifies the collaborator, set and filter
+contracts and records verified whole-set inputs before trace truncation.
+One-slot dev and gate receipts are under `reports/runs/WORK-2026-12-06-003/r9/`.
+
+Scorer follow-up `530a860` distinguishes a display cap from a cap on the
+underlying entity set. The full replay table is under `r9/replay/` and
+includes old and new structural and render counts. The Neo4j check showed
+10 of 219 Tsinghua partners, then passed all 219 to the ranking with the
+anchor excluded. The same anchor used alone produced its own 485 papers.
+The committed single dev run passed the gate at 47/67 on both suite
+versions. `multi-1` consumed 219 IDs. `conv-B-2` ranked the displayed
+prefix, so the whole-set follow-up is still open. The stability run
+started from `530a860` with the same runtime as `1cb71cf`. All three
+repeats passed the gate at 47/67 on both suite versions with 67/67
+identical plans. Render was 195/201 and conversation structural 30/42.
+Median/p95 latency was 4.28/14.05 s and tokens were 3,572/11,562.
+All expected chat cases were tool-free. The only answerable zero-step
+turn was `conv-A-4` in each repeat. Lookup-only answers, conversation-cap
+errors and newly lost tool steps were zero.
+
+Eight structural gains and three losses repeated. `conv-B-3` passed on
+yearly counts for two organizations from `conv-B-2`'s limited ranking.
+The `conv-B-2` whole-set handoff, `conv-D-3` paths, both university filters
+and `edge-3` dataset intersection remain open. `collab-3` switched to the
+narrow Method, `cite-2` ranked organizations by citations, and `conv-C-1`
+added a title restriction and omitted the explicit citation sort. The
+case-level receipts capture the other remaining structural failures.
+
+The live single and triple runs, both-suite replays, gates, Neo4j set
+check, `uv run pytest -q` (926 passed, 1 skipped) and `make test-quick`
+(5/5) exited 0. Browser tests were unrun. Live dev used one 16,384-context
+slot and read-only enriched Neo4j. Restoration exited 0 at `--parallel 2`
+with 8,192 context per slot. Next is independent review before the planned
+W2 acceptance and local merge. `main` remains at `2d99f52`.

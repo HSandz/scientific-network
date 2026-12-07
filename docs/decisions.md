@@ -1772,3 +1772,33 @@ chose replay for scope edits, which lost venue and year filters. Both
 trials were reverted. C remains the accepted runtime.
 
 On 7 December 2026, R8 ran the accepted C runtime on OpenRouter `qwen/qwen3.5-9b` for one 67-turn dev diagnostic at US$0.038936633. This is production-model evidence outside the course limit under D043.
+
+On 7 December 2026, R9 changed two Ask regression rules. A year dimension
+needs selected rows or a selected series covering the requested years for
+each requested group, defaulting to 2021–2025. Yearly-count equivalence uses
+the same requested bounds. A dependency counts toward structural assertions
+when the call consumes the earlier set through a full `$step` reference or
+by passing the set as entity or filter IDs. When old traces lack the IDs
+needed to prove a dependency, the scorer leaves it uncredited. The visual
+check still uses the trace links to identify contextual edges.
+
+`dev-v1` remains frozen. The committed derivation creates `dev-v1.1` from
+it, with these AI-assessed changes based on the meaning of the questions.
+
+- `conv-C-3` is stricter. “They” refers to the authors of the first paper
+  discussed in the preceding turns. A selected paper query must filter on
+  that author set and return at least one different paper. A subject search
+  alone cannot resolve who wrote the other papers.
+- `sector-1` is looser. The question asks for yearly paper counts comparing
+  industry and academia. A result showing the two complete series supports
+  that comparison even if it also shows other sectors. A result missing
+  either of the two requested series cannot answer it.
+- `entity-2` is looser. The question asks what contrastive learning is
+  used for. Direct task evidence and relevant excerpts can both support a
+  description of its uses. The selected evidence still has to cover the
+  named contrastive-learning entity.
+- `count-1` is looser about presentation. The question asks for the number
+  of papers in the collection. A selected query reporting the population
+  total over the full collection supports the answer even if it also
+  lists example papers. Filtered populations and sample row counts cannot
+  substitute for the collection total.
