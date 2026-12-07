@@ -1,0 +1,40 @@
+{"group": "ask", "id": "entity-2", "question": "What is contrastive learning used for in these papers?", "subjects": [["method:3b092cae8d3d0380"]]}
+{"group": "ask", "id": "text-1", "question": "Why do papers combine contrastive learning with graph neural networks?", "subjects": [["method:3b092cae8d3d0380"], ["method:Q107750691"]]}
+{"group": "ask", "id": "text-2", "question": "What do papers say about hallucination in language models?", "subjects": [["task:86e15a3ee5911d7d"]]}
+{"group": "ask", "id": "text-3", "question": "What approaches are used for few-shot learning?", "subjects": [["method:Q110797734", "task:Q110797734"]]}
+{"band": "low", "group": "templated", "id": "retrieval-01", "kind": "Method", "linked_abstracts": 3, "question": "What is policy iteration used for?", "subjects": [["method:4eeebe5f6e62487b"]]}
+{"band": "low", "group": "templated", "id": "retrieval-02", "kind": "Method", "linked_abstracts": 3, "question": "What is data augmentation strategy used for?", "subjects": [["method:958e37edc426fc35"]]}
+{"band": "low", "group": "templated", "id": "retrieval-03", "kind": "Method", "linked_abstracts": 3, "question": "What is Symbolic Search used for?", "subjects": [["method:39bf0a3ce8bd6859"]]}
+{"band": "low", "group": "templated", "id": "retrieval-04", "kind": "Method", "linked_abstracts": 3, "question": "What do papers say about graph filter?", "subjects": [["method:1aed69d80c5d5765"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-05", "kind": "Method", "linked_abstracts": 4, "question": "What do papers say about Multi-Objective Reinforcement Learning?", "subjects": [["method:697fa9ba2f3dfb6e"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-06", "kind": "Method", "linked_abstracts": 4, "question": "What is weakly supervised learning used for?", "subjects": [["method:b0a4a2afe8f4e3e6"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-07", "kind": "Method", "linked_abstracts": 4, "question": "What do papers say about encoder-decoder network?", "subjects": [["method:abb3371c395a417a"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-08", "kind": "Method", "linked_abstracts": 5, "question": "What do papers say about transformer-based architecture?", "subjects": [["method:6d4580e4ad8cd949"]]}
+{"band": "high", "group": "templated", "id": "retrieval-09", "kind": "Method", "linked_abstracts": 17, "question": "What is contrastive loss used for?", "subjects": [["method:b2508ee0d517d074"]]}
+{"band": "high", "group": "templated", "id": "retrieval-10", "kind": "Method", "linked_abstracts": 11, "question": "What do papers say about singular value decomposition?", "subjects": [["method:8da382019bf366e5"]]}
+{"band": "high", "group": "templated", "id": "retrieval-11", "kind": "Method", "linked_abstracts": 8, "question": "What do papers say about BERT model?", "subjects": [["method:4aa35c71b922dcbc"]]}
+{"band": "high", "group": "templated", "id": "retrieval-12", "kind": "Method", "linked_abstracts": 7, "question": "What do papers say about policy network?", "subjects": [["method:0a107592468d1c8e"]]}
+{"band": "low", "group": "templated", "id": "retrieval-13", "kind": "Task", "linked_abstracts": 3, "question": "Which approaches address Online Matching Problem?", "subjects": [["task:fe62c7fea98c5762"]]}
+{"band": "low", "group": "templated", "id": "retrieval-14", "kind": "Task", "linked_abstracts": 3, "question": "What do papers say about Texture Generation?", "subjects": [["task:0dd800ac784b42c1"]]}
+{"band": "low", "group": "templated", "id": "retrieval-15", "kind": "Task", "linked_abstracts": 3, "question": "What do papers say about Open Vocabulary Semantic Segmentation?", "subjects": [["task:6a991ffab26f4624"]]}
+{"band": "low", "group": "templated", "id": "retrieval-16", "kind": "Task", "linked_abstracts": 3, "question": "What do papers say about Sign Language Translation?", "subjects": [["task:b54a26e9e8003321"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-17", "kind": "Task", "linked_abstracts": 4, "question": "What do papers say about Distributed Learning?", "subjects": [["task:Q21013010"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-18", "kind": "Task", "linked_abstracts": 5, "question": "Which approaches address Denoising?", "subjects": [["task:2ae1335ad0a8fd34"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-19", "kind": "Task", "linked_abstracts": 4, "question": "What do papers say about Occupancy Prediction?", "subjects": [["task:3888820fffa7a0e2"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-20", "kind": "Task", "linked_abstracts": 4, "question": "Which approaches address Cooperative Multi-Agent Reinforcement Learning?", "subjects": [["task:2fbd98554073f285"]]}
+{"band": "high", "group": "templated", "id": "retrieval-21", "kind": "Task", "linked_abstracts": 15, "question": "What do papers say about Multivariate Time Series Forecasting?", "subjects": [["task:ab83be6acdf760eb"]]}
+{"band": "high", "group": "templated", "id": "retrieval-22", "kind": "Task", "linked_abstracts": 5, "question": "What do papers say about community detection?", "subjects": [["task:df19bf58a5e35e64"]]}
+{"band": "high", "group": "templated", "id": "retrieval-23", "kind": "Task", "linked_abstracts": 6, "question": "Which approaches address visual localization?", "subjects": [["task:224def72441694ae"]]}
+{"band": "high", "group": "templated", "id": "retrieval-24", "kind": "Task", "linked_abstracts": 24, "question": "What do papers say about Sequential Recommendation?", "subjects": [["task:dbe4691e5c878c5f"]]}
+{"band": "low", "group": "templated", "id": "retrieval-25", "kind": "Dataset", "linked_abstracts": 3, "question": "What do papers say about ESC50?", "subjects": [["dataset:905c42d94e0a2cf4"]]}
+{"band": "low", "group": "templated", "id": "retrieval-26", "kind": "Dataset", "linked_abstracts": 3, "question": "What do papers say about Atari?", "subjects": [["dataset:6297735345a989f9"]]}
+{"band": "low", "group": "templated", "id": "retrieval-27", "kind": "Dataset", "linked_abstracts": 3, "question": "What do papers say about CounterFact?", "subjects": [["dataset:9c828339778479d0"]]}
+{"band": "low", "group": "templated", "id": "retrieval-28", "kind": "Dataset", "linked_abstracts": 3, "question": "What do papers say about WebQSP?", "subjects": [["dataset:d56c48b9e51f1e76"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-29", "kind": "Dataset", "linked_abstracts": 4, "question": "What is WikiText-103 used for?", "subjects": [["dataset:2217e02619091c51"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-30", "kind": "Dataset", "linked_abstracts": 4, "question": "What is LSMDC used for?", "subjects": [["dataset:ff58ea2cca95741e"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-31", "kind": "Dataset", "linked_abstracts": 4, "question": "What is CVRPLib used for?", "subjects": [["dataset:177b5633f3ebeb85"]]}
+{"band": "mid", "group": "templated", "id": "retrieval-32", "kind": "Dataset", "linked_abstracts": 4, "question": "What do papers say about VOC?", "subjects": [["dataset:39288ee6b99aa0c8"]]}
+{"band": "high", "group": "templated", "id": "retrieval-33", "kind": "Dataset", "linked_abstracts": 7, "question": "What do papers say about MVTec AD?", "subjects": [["dataset:e914e29fce31429d"]]}
+{"band": "high", "group": "templated", "id": "retrieval-34", "kind": "Dataset", "linked_abstracts": 21, "question": "What do papers say about UCF101?", "subjects": [["dataset:1ba6dcd60fb6dc4d"]]}
+{"band": "high", "group": "templated", "id": "retrieval-35", "kind": "Dataset", "linked_abstracts": 13, "question": "What is ModelNet40 used for?", "subjects": [["dataset:6421d7e0f6841bde"]]}
+{"band": "high", "group": "templated", "id": "retrieval-36", "kind": "Dataset", "linked_abstracts": 16, "question": "What is Charades-STA used for?", "subjects": [["dataset:ed981ceebaab0fbd"]]}

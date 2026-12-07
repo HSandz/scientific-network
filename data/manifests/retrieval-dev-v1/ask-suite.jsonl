@@ -1,0 +1,40 @@
+{"expect": {}, "id": "entity-2", "question": "What is contrastive learning used for in these papers?"}
+{"expect": {}, "id": "text-1", "question": "Why do papers combine contrastive learning with graph neural networks?"}
+{"expect": {}, "id": "text-2", "question": "What do papers say about hallucination in language models?"}
+{"expect": {}, "id": "text-3", "question": "What approaches are used for few-shot learning?"}
+{"expect": {}, "id": "retrieval-01", "question": "What is policy iteration used for?"}
+{"expect": {}, "id": "retrieval-02", "question": "What is data augmentation strategy used for?"}
+{"expect": {}, "id": "retrieval-03", "question": "What is Symbolic Search used for?"}
+{"expect": {}, "id": "retrieval-04", "question": "What do papers say about graph filter?"}
+{"expect": {}, "id": "retrieval-05", "question": "What do papers say about Multi-Objective Reinforcement Learning?"}
+{"expect": {}, "id": "retrieval-06", "question": "What is weakly supervised learning used for?"}
+{"expect": {}, "id": "retrieval-07", "question": "What do papers say about encoder-decoder network?"}
+{"expect": {}, "id": "retrieval-08", "question": "What do papers say about transformer-based architecture?"}
+{"expect": {}, "id": "retrieval-09", "question": "What is contrastive loss used for?"}
+{"expect": {}, "id": "retrieval-10", "question": "What do papers say about singular value decomposition?"}
+{"expect": {}, "id": "retrieval-11", "question": "What do papers say about BERT model?"}
+{"expect": {}, "id": "retrieval-12", "question": "What do papers say about policy network?"}
+{"expect": {}, "id": "retrieval-13", "question": "Which approaches address Online Matching Problem?"}
+{"expect": {}, "id": "retrieval-14", "question": "What do papers say about Texture Generation?"}
+{"expect": {}, "id": "retrieval-15", "question": "What do papers say about Open Vocabulary Semantic Segmentation?"}
+{"expect": {}, "id": "retrieval-16", "question": "What do papers say about Sign Language Translation?"}
+{"expect": {}, "id": "retrieval-17", "question": "What do papers say about Distributed Learning?"}
+{"expect": {}, "id": "retrieval-18", "question": "Which approaches address Denoising?"}
+{"expect": {}, "id": "retrieval-19", "question": "What do papers say about Occupancy Prediction?"}
+{"expect": {}, "id": "retrieval-20", "question": "Which approaches address Cooperative Multi-Agent Reinforcement Learning?"}
+{"expect": {}, "id": "retrieval-21", "question": "What do papers say about Multivariate Time Series Forecasting?"}
+{"expect": {}, "id": "retrieval-22", "question": "What do papers say about community detection?"}
+{"expect": {}, "id": "retrieval-23", "question": "Which approaches address visual localization?"}
+{"expect": {}, "id": "retrieval-24", "question": "What do papers say about Sequential Recommendation?"}
+{"expect": {}, "id": "retrieval-25", "question": "What do papers say about ESC50?"}
+{"expect": {}, "id": "retrieval-26", "question": "What do papers say about Atari?"}
+{"expect": {}, "id": "retrieval-27", "question": "What do papers say about CounterFact?"}
+{"expect": {}, "id": "retrieval-28", "question": "What do papers say about WebQSP?"}
+{"expect": {}, "id": "retrieval-29", "question": "What is WikiText-103 used for?"}
+{"expect": {}, "id": "retrieval-30", "question": "What is LSMDC used for?"}
+{"expect": {}, "id": "retrieval-31", "question": "What is CVRPLib used for?"}
+{"expect": {}, "id": "retrieval-32", "question": "What do papers say about VOC?"}
+{"expect": {}, "id": "retrieval-33", "question": "What do papers say about MVTec AD?"}
+{"expect": {}, "id": "retrieval-34", "question": "What do papers say about UCF101?"}
+{"expect": {}, "id": "retrieval-35", "question": "What is ModelNet40 used for?"}
+{"expect": {}, "id": "retrieval-36", "question": "What is Charades-STA used for?"}

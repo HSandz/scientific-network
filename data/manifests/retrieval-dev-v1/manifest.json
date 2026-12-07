@@ -1,0 +1,13 @@
+{
+  "version": "retrieval-dev-v1",
+  "seed": 1501,
+  "graph_version": "enriched-cb371912e308",
+  "sources": {
+    "graph": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+    "texts": "ee175aeb3197f2d29c9d075026ad125557ec0d41ef7e95802ae97fc1f4542b33",
+    "ask": "007cfdf0c7af485a78959a05cbf536c1112b29cccc6ff6ea740cafdceb0f45cc"
+  },
+  "count": 40,
+  "questions.jsonl": "8ebe6dc4806646fe144d83d4254226dc3723daeed94ee261792a9f99d8e54228",
+  "ask-suite.jsonl": "3a42f1213c35e2d2e7fc218e5ad1b153ec6310ac7b5d59e075b0a947cbc7215a"
+}
