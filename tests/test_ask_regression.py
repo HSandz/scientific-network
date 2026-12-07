@@ -75,13 +75,17 @@ def test_legacy_edge_count_cannot_fail_the_visual_check(checks):
     assert not checks.score(case, record)["render_pass"]
 
 
-def test_scorability_reports_only_unsupported_and_planned_keys(checks):
-    cases = [{"expect": {"row_kind": ["Method", "missing"], "dims": ["year", "sector"],
-                         "filters": {"is_core": True, "year_min": 2022}}}]
+def test_scorability_reports_only_unsupported_and_planned_keys(checks, monkeypatch):
+    monkeypatch.setitem(checks.PENDING_VOCABULARY, "dims", {"planned"})
+    cases = [{"expect": {"row_kind": ["Method", "sector", "missing"], "dims": ["year", "sector", "planned"],
+                         "result_kind": "profile", "filters": {
+                             "is_core": True, "year_min": 2022, "sector": ["academic"],
+                             "dataset_all": ["dataset:example"],
+                         }}}]
     assert checks.scorability(cases) == {
         "cases": 1,
         "unsupported": {"filters.is_core": 1, "row_kind.missing": 1},
-        "pending": {"dims.sector": 1},
+        "pending": {"dims.planned": 1},
     }
 
 
