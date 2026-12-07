@@ -594,8 +594,23 @@ def test_replay_is_unavailable_for_incomplete_or_exhausted_rankings():
     args = {"by": "organization", "limit": 10, "page": {"shown": 10, "total": 93}}
     assert conversation.ranking_page([{"calls": [{"tool": "aggregate", "args": args}]}], 50) is not None
     for invalid in ({**args, "entity_ids_count": 51}, {**args, "page": {"shown": 10, "total": 10}},
-                    {**args, "page": {"shown": 50, "total": 93}}):
+                    {**args, "offset": 83}):
         assert conversation.ranking_page([{"calls": [{"tool": "aggregate", "args": invalid}]}], 50) is None
+
+
+def test_replay_after_the_row_cap_returns_the_next_ranked_rows(toolset, monkeypatch):
+    monkeypatch.setattr(agent, "TRACE_ROWS", 1)
+    filters = {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023}
+    prior = ask(toolset, "Rank AAAI organizations in 2023",
+                decide(("aggregate", {"by": "organization", "filters": filters, "limit": 1})))
+    history = [{"question": prior["question"], **conversation.result_context(prior)}]
+    result = ask(toolset, "Continue that ranking", decide(action="replay"), history=history)
+    step, = result["steps"]
+    assert step["args"] == {"by": "organization", "filters": filters, "limit": 1, "offset": 1}
+    assert step["rows"][0]["id"] != prior["steps"][0]["rows"][0]["id"]
+    assert step["total_count"] == 2
+    latest = {"question": result["question"], **conversation.result_context(result)}
+    assert conversation.ranking_page([latest], 1) is None
 
 
 @pytest.mark.parametrize(("question", "filters"), [

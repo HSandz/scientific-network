@@ -1991,6 +1991,7 @@ class RAGToolset:
         filters: dict[str, Any] | None = None,
         limit: int = 20,
         found_set: bool = False,
+        offset: int = 0,
     ) -> ToolResult:
         """``found_set`` marks ``entity_ids`` as everything a relationship search returned: a set
         to narrow, so a member with nothing to count is not a result. Otherwise naming a few
@@ -2008,6 +2009,8 @@ class RAGToolset:
         growth = metric_key in ("share_growth", "count_growth")
         yearly = by in ("organization_year", "sector_year") and not growth
         grouping = by.removesuffix("_year") if by.endswith("_year") else by
+        if type(offset) is not int or offset < 0 or (offset and (growth or yearly or grouping == "year")):
+            raise UnsupportedRequest("An offset must be a nonnegative integer on an ordinary ranking.")
         if yearly and metric_key != "paper_count":
             raise UnsupportedRequest(f"{grouping.capitalize()} by year counts papers.")
         if not growth and "after_year" in options:
@@ -2019,6 +2022,8 @@ class RAGToolset:
         lim = max(1, min(int(limit), 250))
         args = {"entity_ids": list(entity_ids or [])[:50], "by": by, "metric": metric_key,
                 "filters": {**flt, **options}, "limit": lim}
+        if offset:
+            args["offset"] = offset
         if entity_ids and len(entity_ids) > 50:
             args["entity_id_count"] = len(entity_ids)
 
@@ -2147,8 +2152,8 @@ class RAGToolset:
                     rank_here, previous = position, row[value_key]
                 row["rank"] = rank_here
         total_groups = len(rows)
-        shown = rows if grouping == "year" else rows[:lim]
-        context_rows = [] if grouping == "year" or wanted_groups else [
+        shown = rows if grouping == "year" else rows[offset:offset + lim]
+        context_rows = [] if grouping == "year" or wanted_groups or offset else [
             r for r in rows[len(shown):CONTEXT_SIZE] if r["paper_count"]
         ]
 
@@ -2179,7 +2184,9 @@ class RAGToolset:
         comparing = bool(wanted_groups) and not found_set and len(wanted_groups) <= MAX_COMPARED
         plural = _PLURAL[grouping]
         nonzero = any(r["paper_count"] for r in shown)
-        if not shown or not nonzero:
+        if offset and not shown:
+            note = f"The ranking has {total_groups} rows and there is no next page."
+        elif not shown or not nonzero:
             note = f"No papers match {scope}. {self._year_note(flt)}".strip()
         elif grouping == "year":
             note = f"Counted {len(base)} distinct papers by year, for {scope}."
@@ -2188,9 +2195,12 @@ class RAGToolset:
         else:
             noun = plural if total_groups != 1 else grouping
             note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(base)} distinct papers ({scope})."
-            if total_groups > len(shown):
+            end = offset + len(shown)
+            if offset:
+                note += f" The rows show positions {offset + 1} to {end}."
+            elif total_groups > end:
                 note += f" The rows show the top {len(shown)}."
-            if len(shown) < total_groups and rows[len(shown)][value_key] == shown[-1][value_key]:
+            if end < total_groups and rows[end][value_key] == shown[-1][value_key]:
                 note += " Entries tied with the last row are not shown."
         if share_of:
             note += f" Shares are of {share_of}."

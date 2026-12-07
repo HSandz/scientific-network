@@ -74,7 +74,8 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
             continue
         raw = call.get("args") or {}
         try:
-            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count", "page")})
+            args = prepare_args(tool, {k: v for k, v in raw.items()
+                                       if k not in ("entity_ids_count", "node_id_count", "page", "offset")})
         except UnsupportedRequest:
             continue
         # A trace can show a prefix of a large set. It cannot be reused as the full set.
@@ -85,7 +86,7 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
         yield tool, args
 
 
-def ranking_page(history: list[dict[str, Any]], max_rows: int) -> tuple[str, dict[str, Any], int, int] | None:
+def ranking_page(history: list[dict[str, Any]], max_rows: int) -> tuple[str, dict[str, Any], int, int, int] | None:
     """Return the complete query and bounds for the latest displayed ranking."""
     calls = (history[-1].get("calls") or [])[-1:] if history else []
     if not calls or calls[0].get("tool") not in _RANKING_TOOLS:
@@ -95,11 +96,14 @@ def ranking_page(history: list[dict[str, Any]], max_rows: int) -> tuple[str, dic
     if not isinstance(page, dict) or {"entity_ids_count", "node_id_count"} & raw.keys():
         return None
     shown, total = page.get("shown"), page.get("total")
-    if type(shown) is not int or type(total) is not int or not 0 < shown < min(total, max_rows):
+    offset = raw.get("offset", 0)
+    if any(type(n) is not int for n in (shown, total, offset)) or offset < 0 or not 0 < shown <= max_rows:
+        return None
+    if offset + shown >= total:
         return None
     for tool, args in _history_calls({"calls": calls}):
-        if args.get("limit", 0) < min(total, max_rows):
-            return tool, args, shown, min(total, max_rows)
+        if tool == "aggregate" or (not offset and max(shown, args.get("limit", 0)) < min(total, max_rows)):
+            return tool, args, shown, total, offset
     return None
 
 

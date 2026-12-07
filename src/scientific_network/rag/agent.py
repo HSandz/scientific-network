@@ -327,7 +327,8 @@ class _Run:
         return {**args, "filters": kept}, [f"The venue filter {dropped} was not applied: no message names it."]
 
     # ── running ─────────────────────────────────────────────────────────────
-    def call(self, tool: str, raw_args: dict[str, Any], *, replaying: bool = False) -> dict[str, Any] | None:
+    def call(self, tool: str, raw_args: dict[str, Any], *, replaying: bool = False,
+             replay_offset: int = 0) -> dict[str, Any] | None:
         """Run one call. Returns its step, or None when it could not be run as written."""
         self.calls_made += 1
         number = len(self.steps) + 1
@@ -340,6 +341,8 @@ class _Run:
                 return self._record(number, tool, raw_args, depends, "skipped",
                                     f"Not run, because step {missing.args[0]} returned nothing.")
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
+            if replay_offset:
+                args["offset"] = replay_offset
             if not replaying:
                 args, unstated = self._stated_venues(args)
                 repairs += unstated
@@ -674,7 +677,6 @@ def stream_ask(
     mentions = run.mention_context(question)
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
-    # ponytail: expand within the current evidence row cap; add offsets if the view needs later pages.
     page = conversation.ranking_page(history, TRACE_ROWS) if not forced else None
     nudged = exhausted = last_round_failed = False
     reconsidered = retried_name = False
@@ -720,11 +722,10 @@ def stream_ask(
             parts.append(feedback)
             feedback = ""
         if can_replay:
-            _, _, shown, maximum = page
+            _, _, _, total, _ = page
             parts.append(
-                f"The latest ranking can be expanded from {shown} to {maximum} shown results. "
-                "If the user wants to continue that same ranking, choose action='replay' with no calls. "
-                "You may set replay_limit. This keeps the original ranking and filters."
+                f"The previous ranking has more rows available ({total} total). Choose action='replay' with "
+                "no calls only to continue the same ranking. Replay keeps the original ranking and filters."
             )
         try:
             decided = llm.complete(
@@ -749,11 +750,17 @@ def stream_ask(
                 yield {"event": "understood", "data": {"question": standalone}}
         action, calls = decided["action"], list(decided["calls"])
         replaying = can_replay and action == "replay"
+        replay_offset = 0
         if replaying:
-            tool, args, shown, maximum = page
+            tool, args, shown, total, offset = page
             previous = max(shown, args.get("limit", 0))
             requested = decided.get("replay_limit")
-            limit = min(maximum, requested if type(requested) is int and requested > previous else 2 * previous)
+            if offset or previous >= TRACE_ROWS:
+                replay_offset = offset + shown
+                limit = min(TRACE_ROWS, total - replay_offset,
+                            requested if type(requested) is int and requested > 0 else shown)
+            else:
+                limit = min(TRACE_ROWS, total, requested if type(requested) is int and requested > previous else 2 * previous)
             calls = [{"tool": tool, "args": {**args, "limit": limit}}]
             action = "call_tools"
             decided = {**decided, "then": "answer", "answer_steps": []}
@@ -774,14 +781,15 @@ def stream_ask(
                 if run.calls_made >= MAX_CALLS:
                     break
                 try:
-                    step = run.call(call["tool"], call["args"], replaying=replaying)
+                    step = run.call(call["tool"], call["args"], replaying=replaying, replay_offset=replay_offset)
                 except _Ambiguous as found:
                     ambiguous = found
                     break
                 if step is None:
                     continue
                 if replaying and step["status"] == "ok":
-                    step["note"] = f"Re-ran the previous ranking with limit {limit}. {step['note']}"
+                    position = f" from position {replay_offset + 1}" if replay_offset else ""
+                    step["note"] = f"Re-ran the previous ranking with limit {limit}{position}. {step['note']}"
                 if assumption and step["status"] == "ok" and step["tool"] != "find":
                     step["note"] = f"{message(language, 'assumption')} {assumption} {step['note']}".strip()
                 ran.append(step)
