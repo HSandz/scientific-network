@@ -41,7 +41,7 @@ def make_pool(bundles, seed):
 
 
 def make_text_bundles(baseline, candidate):
-    records = {"r9": baseline, "rag-v2": candidate}
+    records = {"r13": baseline, "rag-v2": candidate}
     selected = set()
     for group in records.values():
         for row in group:
@@ -83,7 +83,7 @@ def paired_stats(a, b):
     }
 
 
-def paired_changes(baseline, candidate, system):
+def paired_changes(baseline, candidate, system, *, reference="r9"):
     complete = VERDICTS[0]
     changes = {}
     for case, before in sorted(baseline.items()):
@@ -101,7 +101,7 @@ def paired_changes(baseline, candidate, system):
             agreement = "other agreed transition"
         else:
             agreement = None
-        changes[case] = {"agreement": agreement, "r9": before, system: after}
+        changes[case] = {"agreement": agreement, reference: before, system: after}
     return changes
 
 
@@ -115,14 +115,15 @@ def unblind(key, a, b):
     }
     target = next(name for name in ("rag-v2", "h2", "h1-retry") if name in counts)
     tolerance = 0 if target == "rag-v2" else 1
+    reference = "r13" if target == "rag-v2" else "r9"
     complete = VERDICTS[0]
     decisions = {}
     for grader in ("a", "b"):
-        minimum = counts["r9"][grader][complete] - tolerance
+        minimum = counts[reference][grader][complete] - tolerance
         score = counts[target][grader][complete]
         decisions[grader] = {"minimum": minimum, "score": score, "accepted": score >= minimum}
 
-    changes = paired_changes(by_system["r9"], by_system[target], target)
+    changes = paired_changes(by_system[reference], by_system[target], target, reference=reference)
     report = {
         "assessment": "AI-assessed", "systems": counts,
         "pooled": paired_stats(*([results[i]["verdict"] for i in key] for results in (a, b))),
