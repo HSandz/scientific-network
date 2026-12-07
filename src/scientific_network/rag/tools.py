@@ -390,6 +390,7 @@ class GraphBackend(Protocol):
 
     def find_nodes(self, entity_type: str | None, text: str, limit: int = 10) -> list[dict[str, Any]]: ...
     def get_nodes_by_ids(self, node_ids: list[str]) -> list[dict[str, Any]]: ...
+    def mention_nodes(self) -> list[dict[str, Any]]: ...
     def researcher_context(self, researcher_ids: list[str]) -> dict[str, dict[str, Any]]: ...
     def neighbors(
         self,
@@ -592,6 +593,16 @@ class Neo4jToolBackend(_AttributionMixin):
         rows = self.run_read(cypher, {"q_low": q_low, "variants": variants, "limit": lim})
         for r in rows:
             r["surfaces"] = _parse_surfaces(r.get("surfaces"))
+        return rows
+
+    def mention_nodes(self) -> list[dict[str, Any]]:
+        rows = self.run_read(
+            "MATCH (n) WHERE any(label IN labels(n) WHERE label IN $labels) "
+            + self._FIND_RETURN + "ORDER BY id LIMIT 100000",
+            {"labels": sorted(ALLOWED_LABELS - {"Paper"})},
+        )
+        for row in rows:
+            row["surfaces"] = _parse_surfaces(row.get("surfaces"))
         return rows
 
     def organization_names(self) -> list[tuple[str, str]]:
@@ -938,6 +949,16 @@ class InMemoryGraphBackend(_AttributionMixin):
             }))
         scored.sort(key=lambda x: (x[0], x[1], x[2]))
         return [x[3] for x in scored[:limit]]
+
+    def mention_nodes(self) -> list[dict[str, Any]]:
+        return [
+            {"id": node["id"], "label": node["label"], "name": node["name"],
+             "key": (node.get("properties") or {}).get("key"),
+             "surfaces": _parse_surfaces((node.get("properties") or {}).get("surfaces")),
+             "paper_count": (node.get("properties") or {}).get("paper_count", 0),
+             "sector": (node.get("properties") or {}).get("sector")}
+            for node in self.nodes.values() if node["label"] in ALLOWED_LABELS - {"Paper"}
+        ]
 
     def organization_names(self) -> list[tuple[str, str]]:
         return [(nid, n["name"]) for nid, n in self.nodes.items() if n["label"] == "Organization"]
@@ -1318,6 +1339,26 @@ class RAGToolset:
                 r["paper_count"] = info.get("paper_count", r.get("paper_count", 0))
             elif not r.get("paper_count"):
                 r["paper_count"] = self.subject_paper_count(r["id"])
+
+    def find_mentions(self, text: str) -> list[dict[str, Any]]:
+        from scientific_network.rag.linking import MentionIndex
+
+        if not hasattr(self, "_mention_index"):
+            rows = self.backend.mention_nodes()
+            index = self.backend.affiliations
+            if index is not None:
+                for row in rows:
+                    if row["label"] == "Organization":
+                        row["paper_count"] = index.paper_count(row["id"])
+            self._mention_index = MentionIndex(rows)
+        hits = self._mention_index.search(text)
+        for hit in hits:
+            if hit["ambiguous"]:
+                context = self.backend.researcher_context([row["id"] for row in hit["candidates"]])
+                hit["candidates"] = [
+                    {**row, **context.get(row["id"], {}), "type": "Researcher"} for row in hit["candidates"]
+                ]
+        return hits
 
     def find(self, entity_type: str | None, text: str, limit: int = 10) -> ToolResult:
         _validate_label(entity_type)

@@ -620,3 +620,25 @@ def test_a_claim_that_nothing_was_found_is_rejected_when_rows_were(toolset):
     result = ask(toolset, "Which organization published most?", decide(RANK_ORGS), refusal, refusal)
     assert result["answer_source"] == "fallback"
     assert any("names none of their rows" in e for e in result["rejected_answer_errors"])
+
+
+def test_a_linked_name_can_supply_the_id_without_a_lookup_step(toolset):
+    result = ask(toolset, f"Which publications belong to {ORG_NAMES['alpha']}?",
+                 decide(("papers", {"filters": {"organization_id": [ORG["alpha"]]}})))
+    assert result["outcome"] == "answered"
+    assert [step["tool"] for step in result["steps"]] == ["papers"]
+    prompt = result["_llm"].decisions()[0]
+    matches = json.loads(prompt.splitlines()[1])[0]["matches"]
+    assert matches[0] == {"id": ORG["alpha"], "name": ORG_NAMES["alpha"], "type": "Organization"}
+
+
+def test_single_word_links_distinguish_names_from_ordinary_words():
+    from scientific_network.rag.linking import MentionIndex
+
+    index = MentionIndex([{
+        "id": "organization:care", "name": "Centre for Applied Reasoning and Evaluation", "label": "Organization",
+    }, {"id": "dataset:rain", "name": "Rain", "label": "Dataset"}])
+    assert index.search("Tell me about CARE")[0]["candidates"][0]["id"] == "organization:care"
+    assert index.search("How much care is available?") == []
+    assert index.search("Is there rain today?") == []
+    assert index.search("Which projects use Rain?")[0]["candidates"][0]["id"] == "dataset:rain"

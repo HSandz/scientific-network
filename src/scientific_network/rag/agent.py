@@ -194,6 +194,23 @@ class _Run:
         #: What the user and the conversation have said, for restrictions that must have been stated.
         self.said = ""
 
+    def mention_context(self, question: str) -> str:
+        records = []
+        for hit in self.context.toolset.find_mentions(question):
+            matches = []
+            for row in hit["candidates"][:3]:
+                entity_id = row["id"]
+                if row["label"] == "Venue":
+                    matches.append({"filters": {"venue": entity_id.split(":", 1)[-1].upper()}})
+                    continue
+                self.names[entity_id] = {"name": row["name"], "type": row["label"]}
+                self.allowed_ids.add(entity_id)
+                if hit["ambiguous"] and hit["text"].casefold() not in self.context.chosen:
+                    self.same_name[entity_id] = (hit["text"], hit["candidates"])
+                matches.append({"id": entity_id, "name": row["name"], "type": row["label"]})
+            records.append({"mention": hit["text"], "matches": matches})
+        return json.dumps(records, ensure_ascii=False, separators=(",", ":")) if records else ""
+
     # ── references and checks ───────────────────────────────────────────────
     def _referenced(self, value: Any) -> set[int]:
         if isinstance(value, str):
@@ -649,6 +666,7 @@ def stream_ask(
     earlier = conversation.history_text(history, run.known) if history else ""
     system = system_prompt()
     started = clock()
+    mentions = run.mention_context(question)
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
@@ -669,6 +687,8 @@ def stream_ask(
     while True:
         rounds += 1
         parts = [f"Conversation so far:\n{earlier}"] if earlier else []
+        if mentions:
+            parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
         parts.append(f"Message: {question}")
         for name, entity_id in context.chosen.items():
             parts.append(f"The user already chose: '{name}' means {entity_id}. Use that ID.")
