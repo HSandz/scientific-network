@@ -760,7 +760,10 @@ def stream_ask(
         retrying = bool(feedback)
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
-            "in your calls, changing or dropping only what the new message changes."
+            "in your calls, changing or dropping only what the new message changes. Resolve a single listed item "
+            "by its ID. If an earlier query did not return the set needed, retrieve that set now. When querying "
+            "a set retrieved in this turn, use the whole $stepN.ids in entity_ids and use the complete ID "
+            "for any filter, copying the kind prefix unchanged or referring to the name lookup with $stepN.ids[0]."
         ] if earlier else []
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
@@ -771,9 +774,9 @@ def stream_ask(
                 for number, (_, _, total) in run.replay_calls.items()
             )
             parts.append(
-                f"Earlier result handles: {handles}. Use a handle as entity_ids when the request uses the full "
-                "earlier set. To show more of the same list, call replay with its turn number and a larger limit. "
-                "Replay keeps the prior query and filters."
+                f"Earlier result handles: {handles}. Each handle re-runs only its own recorded query. "
+                "Use it as entity_ids when it returns the full set requested. To expand the same list, call "
+                "replay with its turn number and a larger limit; this preserves the prior query and filters."
             )
         for name, entity_id in context.chosen.items():
             parts.append(f"The user already chose: '{name}' means {entity_id}. Use that ID.")

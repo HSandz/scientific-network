@@ -95,9 +95,11 @@ def replayable_calls(history: list[dict[str, Any]]) -> dict[int, tuple[str, dict
         if not calls:
             continue
         raw = calls[0].get("args") or {}
+        total = raw.get("result_total")
+        if type(total) is int and total < 2:
+            continue
         for tool, args in _history_calls({"calls": calls}):
             if tool in _REPLAYABLE and not {"entity_ids_count", "node_id_count"}.intersection(args):
-                total = raw.get("result_total")
                 available[number] = (tool, args, total if type(total) is int and total >= 0 else None)
     return available
 

@@ -610,6 +610,11 @@ def test_unavailable_replay_does_not_run_broader_query(toolset):
     assert "That turn has no replayable result." in result["_llm"].decisions()[1]
 
 
+def test_single_result_does_not_offer_a_handle_for_expanding_a_set():
+    call = {"tool": "aggregate", "args": {"by": "organization", "result_total": 1}}
+    assert conversation.replayable_calls([{"calls": [call]}]) == {}
+
+
 @pytest.mark.parametrize(("question", "filters"), [
     ("Use 2023 figures?", {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023,
                           "method_id": [GNN]}),
