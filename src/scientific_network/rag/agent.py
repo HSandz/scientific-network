@@ -73,7 +73,6 @@ _INTERMEDIATE_ROLE = {"result": "connector", "comparison": "evidence"}
 _ROLE_FACTS = ("rank", "value", "metric", "metric_label")
 _FIXED_IDS = frozenset({"venue:aaai", "venue:ijcai"})
 _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?$")
-_TURN_RE = re.compile(r"^\$turn([0-9]+)\.ids$")
 
 DECISION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -94,19 +93,16 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False, replay: bool = False) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved and not reconsidering and not replay:
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    properties = {**properties, "action": {"type": "string", "enum": actions}}
-    if replay:
-        properties["calls"] = {**properties["calls"], "items": tool_call_schema(replay=True)}
-    return {**DECISION_SCHEMA, "properties": properties}
+    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -195,10 +191,6 @@ class _Run:
         self.calls_made = 0
         #: Step -> the IDs the model was shown of a result that holds more than those.
         self.shown: dict[int, set[str]] = {}
-        self.replay_calls = conversation.replayable_calls(history)
-        self.replayed: dict[int, ToolResult] = {}
-        self.used_replays: dict[int, int] = {}
-        self.full_args: dict[str, dict[str, Any]] = {}
         #: What the user and the conversation have said, for restrictions that must have been stated.
         self.said = ""
 
@@ -230,42 +222,8 @@ class _Run:
             return set().union(*(self._referenced(v) for v in value)) if value else set()
         return set()
 
-    def _replay_query(self, turn: int) -> tuple[str, dict[str, Any]]:
-        if type(turn) is not int or turn not in self.replay_calls:
-            raise UnsupportedRequest("That turn has no replayable result.")
-        tool, args, _ = self.replay_calls[turn]
-        ids = {entity for _, entity in id_arguments(tool, args)}
-        if ids:
-            found = {row["id"] for row in self.context.toolset.backend.get_nodes_by_ids(sorted(ids))}
-            if not ids <= found:
-                raise UnsupportedRequest(f"Turn {turn} contains an unavailable entity.")
-            self.allowed_ids.update(found)
-        return tool, args
-
-    def _turn_ids(self, turn: int) -> list[str]:
-        if turn not in self.replayed:
-            if self.calls_made >= MAX_CALLS:
-                raise UnsupportedRequest("There is no remaining tool call to replay that turn.")
-            tool, args = self._replay_query(turn)
-            self.calls_made += 1
-            try:
-                self.replayed[turn] = TOOLS[tool].run(self.context, args)
-            except (UnsupportedRequest, LLMError):
-                raise
-            except Exception as exc:
-                logger.exception("Could not replay turn %d", turn)
-                raise UnsupportedRequest(f"The query from turn {turn} could not be re-run.") from exc
-        result = self.replayed[turn]
-        if result.empty:
-            raise UnsupportedRequest(f"The query from turn {turn} returned no IDs.")
-        self.used_replays[turn] = len(result.ids)
-        self.allowed_ids.update(result.ids)
-        return list(result.ids)
-
     def _resolve(self, value: Any) -> Any:
         if isinstance(value, str):
-            if turn := _TURN_RE.fullmatch(value):
-                return self._turn_ids(int(turn[1]))
             found = _REF_RE.match(value)
             if not found:
                 return value
@@ -319,9 +277,6 @@ class _Run:
         values = raw if isinstance(raw, list) else [raw]
         if len(values) != 1 or not isinstance(values[0], str):
             return False
-        if turn := _TURN_RE.fullmatch(values[0]):
-            result = self.replayed.get(int(turn[1]))
-            return result is not None and result.result_kind == "neighborhood"
         found = _REF_RE.match(values[0])
         if not found or found.group(3) is not None or found.group(2) == "first_id":
             return False
@@ -371,30 +326,18 @@ class _Run:
     def call(self, tool: str, raw_args: dict[str, Any]) -> dict[str, Any] | None:
         """Run one call. Returns its step, or None when it could not be run as written."""
         self.calls_made += 1
-        self.used_replays.clear()
         number = len(self.steps) + 1
-        repairs = []
-        replaying = tool == "replay"
+        raw_args, repairs = self._whole_results(raw_args)
+        depends = self._referenced(raw_args)
         try:
-            if replaying:
-                turn, limit = raw_args.get("turn"), raw_args.get("limit")
-                if set(raw_args) - {"turn", "limit"} or (limit is not None and (type(limit) is not int or limit < 1)):
-                    raise UnsupportedRequest("Replay takes a turn and an optional positive limit.")
-                tool, previous = self._replay_query(turn)
-                raw_args = {**previous, **({"limit": limit} if limit is not None else {})}
-                repairs.append(f"Re-ran the selected query from turn {turn}.")
-            else:
-                raw_args, repairs = self._whole_results(raw_args)
-            depends = self._referenced(raw_args)
             try:
                 resolved = self._resolve(raw_args)
             except LookupError as missing:
                 return self._record(number, tool, raw_args, depends, "skipped",
                                     f"Not run, because step {missing.args[0]} returned nothing.")
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
-            if not replaying:
-                args, unstated = self._stated_venues(args)
-                repairs += unstated
+            args, unstated = self._stated_venues(args)
+            repairs += unstated
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
             self.problems.append(f"{tool} {json.dumps(raw_args, ensure_ascii=False)[:300]} was not run: {problem}")
@@ -422,15 +365,6 @@ class _Run:
         except Exception:
             logger.exception("tool %s failed", tool)
             return self._record(number, tool, args, depends, "error", "The query could not be run.")
-        if self.used_replays:
-            repairs.extend(f"Used all {count} IDs recovered from turn {turn}."
-                           for turn, count in self.used_replays.items())
-            result.details = {**result.details, "result_handle_total": max(self.used_replays.values())}
-        if not result.empty and any(isinstance(args.get(key), list) and len(args[key]) > TRACE_IDS
-                                    for key in ("entity_ids", "node_id")):
-            size = len(json.dumps({**args, "result_total": result.total_count}, ensure_ascii=False))
-            if size <= conversation.HISTORY_CALL_ARGUMENT_CHARS:
-                self.full_args[str(number)] = args
         if repairs:
             result.note = " ".join([*repairs, result.note]).strip()
         return self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
@@ -760,24 +694,11 @@ def stream_ask(
         retrying = bool(feedback)
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
-            "in your calls, changing or dropping only what the new message changes. Resolve a single listed item "
-            "by its ID. If an earlier query did not return the set needed, retrieve that set now. When querying "
-            "a set retrieved in this turn, use the whole $stepN.ids in entity_ids and use the complete ID "
-            "for any filter, copying the kind prefix unchanged or referring to the name lookup with $stepN.ids[0]."
+            "in your calls, changing or dropping only what the new message changes."
         ] if earlier else []
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
         parts.append(f"Message: {question}")
-        if run.replay_calls:
-            handles = ", ".join(
-                f"$turn{number}.ids" + (f" ({total} results)" if total is not None else "")
-                for number, (_, _, total) in run.replay_calls.items()
-            )
-            parts.append(
-                f"Earlier result handles: {handles}. Each handle re-runs only its own recorded query. "
-                "Use it as entity_ids when it returns the full set requested. To expand the same list, call "
-                "replay with its turn number and a larger limit; this preserves the prior query and filters."
-            )
         for name, entity_id in context.chosen.items():
             parts.append(f"The user already chose: '{name}' means {entity_id}. Use that ID.")
         if forced:
@@ -793,8 +714,7 @@ def stream_ask(
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps,
-                                       replay=bool(run.replay_calls)),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
@@ -966,8 +886,6 @@ def stream_ask(
     )
     if invalid_answer_steps:
         final["invalid_answer_steps"] = invalid_answer_steps
-    if replay_args := {str(n): args for n in finals if (args := run.full_args.get(str(n)))}:
-        final["replay_args"] = replay_args
     if standalone != question:
         final["read_as"] = standalone
     yield from _tokens(labels["answer"])
