@@ -47,6 +47,7 @@ ALLOWED_RELATIONS: frozenset[str] = frozenset({
     "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "APPLIED_TO", "EVALUATED_ON",
     "PART_OF", "MEMBER_OF", "RELATED_TO",
 })
+SYMMETRIC_NEIGHBOR_RELATIONS = frozenset({"COAUTHORED_WITH", "COLLABORATED_WITH"})
 
 COOCCURRENCE_PAIRS: dict[tuple[str, str], tuple[str, str, str]] = {
     ("Method", "Task"): ("USES_METHOD", "ADDRESSES_TASK", "APPLIED_TO"),
@@ -649,16 +650,24 @@ class Neo4jToolBackend(_AttributionMixin):
         if not centers:
             return {"centers": {}, "rows": []}
 
-        rel_pat = "|".join(preds) if preds else "|".join(sorted(ALLOWED_RELATIONS))
-        if direction == "outgoing":
+        relations = preds or sorted(ALLOWED_RELATIONS)
+        rel_pat = "|".join(relations)
+        symmetric = sorted(SYMMETRIC_NEIGHBOR_RELATIONS.intersection(relations))
+        directional = direction in ("outgoing", "incoming")
+        if direction == "outgoing" and not symmetric:
             pat = f"-[r:{rel_pat}]->"
-        elif direction == "incoming":
+        elif direction == "incoming" and not symmetric:
             pat = f"<-[r:{rel_pat}]-"
         else:
             pat = f"-[r:{rel_pat}]-"
 
         where_parts = ["c.id IN $ids", "coalesce(r.support_count, r.support_paper_count, 1) >= $min_support"]
         params: dict[str, Any] = {"ids": list(centers), "min_support": int(min_support), "limit": self.NEIGHBOR_ROW_CAP}
+        if symmetric and directional:
+            # The stored orientation of a symmetric pair has no query meaning.
+            endpoint = "startNode" if direction == "outgoing" else "endNode"
+            where_parts.append(f"(type(r) IN $symmetric OR {endpoint}(r) = c)")
+            params["symmetric"] = symmetric
         if t_labs:
             where_parts.append("labels(nb)[0] IN $target_labels")
             params["target_labels"] = t_labs
@@ -988,13 +997,14 @@ class InMemoryGraphBackend(_AttributionMixin):
         rows = []
         for node_id in centers:
             candidates = []
-            if direction in ("both", "outgoing"):
-                candidates.extend((e, e["target_id"]) for e in self.out_edges.get(node_id, []))
-            if direction in ("both", "incoming"):
-                candidates.extend(
-                    (e, e["source_id"]) for e in self.in_edges.get(node_id, [])
-                    if not (direction == "both" and e["source_id"] == e["target_id"])
-                )
+            candidates.extend(
+                (e, e["target_id"]) for e in self.out_edges.get(node_id, [])
+                if direction in ("both", "outgoing") or e["relation"] in SYMMETRIC_NEIGHBOR_RELATIONS
+            )
+            candidates.extend(
+                (e, e["source_id"]) for e in self.in_edges.get(node_id, [])
+                if direction in ("both", "incoming") or e["relation"] in SYMMETRIC_NEIGHBOR_RELATIONS
+            )
             seen_edge_nb: set[tuple[str, str]] = set()
             for e, nb_id in candidates:
                 if e["relation"] not in preds or (e["edge_id"], nb_id) in seen_edge_nb:

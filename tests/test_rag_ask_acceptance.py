@@ -379,6 +379,18 @@ def test_lookups_alone_do_not_end_the_loop(toolset):
                  decide(find("Beta Institute", "Organization")),  # says "answer", but only looked a name up
                  decide(("papers", {"filters": {"organization_id": [ORG["beta"]]}})))
     assert result["steps"][-1]["total_count"] == len(reference_papers("beta"))
+    assert "Name lookups only resolve entities" in result["_llm"].decisions()[1]
+
+
+@pytest.mark.parametrize("second", [decide(action="answer"), InvalidJSONError("invalid", 1, 1)])
+def test_lookup_candidates_are_kept_out_of_the_writer(toolset, second):
+    result = ask(toolset, "Which universities publish with Beta Institute?",
+                 decide(find("Beta Institute", "Organization")), second)
+    assert result["outcome"] == "partial"
+    assert result["answer_steps"] == []
+    assert result["steps"][0]["rows"][0]["id"] == ORG["beta"]
+    assert "Name matches" in result["answer"]
+    assert len(result["_llm"].calls) == len(result["_llm"].decisions()) == 2
 
 
 def test_the_model_cannot_answer_before_anything_was_retrieved(toolset):

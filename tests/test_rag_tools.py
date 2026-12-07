@@ -90,6 +90,18 @@ def _make_artifacts(tmp_path: Path) -> tuple[Path, Path]:
     return a_dir, r_dir
 
 
+@pytest.mark.parametrize("direction", ["incoming", "outgoing"])
+def test_neighbor_direction_only_applies_to_directed_predicates(direction):
+    backend = InMemoryGraphBackend(_synthetic_graph())
+    incoming = backend.neighbors(
+        ["organization:2"], predicates=["COLLABORATED_WITH", "AFFILIATED_WITH"], direction=direction,
+    )
+    expected = {"organization:1"}
+    if direction == "incoming":
+        expected.add("researcher:2")
+    assert {row["neighbor_id"] for row in incoming["rows"]} == expected
+
+
 def test_tools_all_nine_on_synthetic_fixture(tmp_path: Path):
     a_dir, r_dir = _make_artifacts(tmp_path)
     ts = RAGToolset(InMemoryGraphBackend(_synthetic_graph()), analysis_dir=a_dir, rag_dir=r_dir)

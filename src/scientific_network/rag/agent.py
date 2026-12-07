@@ -467,6 +467,9 @@ class _Run:
         """Steps that retrieved something beyond looking a name up."""
         return [s for s in self.steps if s["status"] == "ok" and s["tool"] != "find"]
 
+    def lookup_only(self) -> bool:
+        return bool(self.steps) and not self.substantive() and any(s["status"] == "ok" for s in self.steps)
+
     def unresolved_name(self) -> tuple[str, list[dict[str, Any]]] | None:
         for result in self.results:
             if result is not None and result.tool == "find" and result.ambiguous:
@@ -652,6 +655,16 @@ def stream_ask(
     rounds = 0
     declared_steps = None
 
+    def retry_after_lookup() -> bool:
+        nonlocal nudged
+        if nudged or rounds >= MAX_ROUNDS or run.calls_made >= MAX_CALLS or clock() - started > TIME_BUDGET_S:
+            return False
+        nudged = True
+        run.problems.append(
+            "Name lookups only resolve entities. Use the matched IDs and call the query that answers the question."
+        )
+        return True
+
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     while True:
         rounds += 1
@@ -672,7 +685,7 @@ def stream_ask(
                 schema=decision_schema(bool(run.steps)), schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
-            if run.substantive():
+            if run.substantive() or run.lookup_only():
                 exhausted = True
                 break
             text = message(language, "not_run")
@@ -722,6 +735,10 @@ def stream_ask(
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
                 declared_steps = decided.get("answer_steps")
                 break
+            if decided["then"] == "answer" and run.lookup_only():
+                if retry_after_lookup():
+                    continue
+                break
             if run.calls_made >= MAX_CALLS or rounds >= MAX_ROUNDS or clock() - started > TIME_BUDGET_S:
                 exhausted = True
                 break
@@ -734,20 +751,17 @@ def stream_ask(
                 yield {"event": "disambiguate", "data": result}
                 yield {"event": "done", "data": result}
                 return
+            if run.lookup_only():
+                break
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")
             yield from _tokens(result["answer"])
             yield {"event": "done", "data": result}
             return
-        # A lookup finds a name; it rarely answers the question. Say so once, and accept the second answer.
-        if (not nudged and rounds < MAX_ROUNDS and not run.substantive()
-                and any(s["status"] == "ok" for s in run.steps)):
-            nudged = True
-            run.problems.append(
-                "So far only names have been looked up. Call the tool that answers the question with these IDs; "
-                "choose answer again only if the matches themselves are the answer."
-            )
-            continue
+        if run.lookup_only():
+            if retry_after_lookup():
+                continue
+            break
         if not run.steps and rounds < MAX_ROUNDS:
             run.problems.append("Nothing has been retrieved yet. Call a tool, or use clarify or decline.")
             continue
@@ -767,6 +781,20 @@ def stream_ask(
         yield {"event": "done", "data": _payload(run, question=question, language=language, answer=text, outcome="unsupported")}
         return
 
+    queries = [step for step in run.steps if step["tool"] != "find"]
+    if run.lookup_only() or not queries:
+        matched = run.lookup_only()
+        text = message(language, "lookup_only" if matched else "nothing")
+        final = _payload(
+            run, question=question, language=language, answer=text, answer_steps=[],
+            outcome="partial" if matched else "not_found",
+            stopped_reason="partial" if matched else "empty_step",
+            agent={"rounds": rounds, "tool_calls": run.calls_made},
+        )
+        yield from _tokens(text)
+        yield {"event": "done", "data": final}
+        return
+
     invalid_answer_steps: list[int] = []
     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
     finals = {s["step"] for s in answering}
@@ -774,7 +802,7 @@ def stream_ask(
         step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
     written = write_answer(
-        question, answering or run.steps, llm, final_numbers=finals, language=language,
+        question, answering or queries, llm, final_numbers=finals, language=language,
         standalone=standalone,
     )
     labels = label_answer_evidence(written["answer"], answering)

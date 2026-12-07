@@ -73,6 +73,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ambiguous": "Several researchers match that name. Choose the one you mean.",
         "no_summary": "I could not write a summary that passed the checks against the graph, so here is what was retrieved.",
         "nothing": "Nothing was retrieved that answers this.",
+        "lookup_only": "I found possible matches for the names, but did not run a query that answers the question. See Name matches.",
         "not_run": "I could not turn this question into a query. Say what to count, rank, compare or connect.",
         "reply": "I answer questions about AAAI and IJCAI main-track papers from 2021 to 2025. "
                  "Try asking about a method, topic, dataset, researcher or organization.",
@@ -81,6 +82,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "ambiguous": "Có nhiều nhà nghiên cứu trùng tên này. Hãy chọn đúng người bạn muốn hỏi.",
         "no_summary": "Tôi không viết được bản tóm tắt vượt qua bước kiểm tra với đồ thị, nên dưới đây là những gì đã truy xuất.",
         "nothing": "Không truy xuất được dữ liệu nào trả lời câu hỏi này.",
+        "lookup_only": "Tôi tìm được các tên có thể khớp nhưng chưa chạy được truy vấn trả lời câu hỏi. Xem các tên khớp trong bảng.",
         "not_run": "Tôi chưa chuyển được câu hỏi này thành truy vấn. Hãy nói rõ cần đếm, xếp hạng, so sánh hay liên kết điều gì.",
         "reply": "Tôi trả lời các câu hỏi về bài báo AAAI và IJCAI (2021–2025). "
                  "Hãy hỏi về một phương pháp, chủ đề, bộ dữ liệu, nhà nghiên cứu hoặc tổ chức.",
