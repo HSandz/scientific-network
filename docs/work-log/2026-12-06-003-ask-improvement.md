@@ -739,3 +739,19 @@ one trend case. Its fifteen global test cases are outside this run.
 Captured baseline artifact hashes. The index build uses the cached MiniLM
 revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` offline. Receipts
 are under `reports/runs/WORK-2026-12-06-003/r14/`.
+
+Built 81,005 windows for all 13,608 source abstracts, verified from
+SQLite and the float16 matrix. Three single-sentence abstracts keep
+their sole sentence, and nine title-only records are excluded. The
+CPU build took 721.6 s. The staged v2 payload would add 132.3 MiB to
+the current 50.8 MiB deployment artifact payload. The `rag-v1`
+checksums matched. First-pass macro Recall@10 was 3.12% for v1,
+3.24% for v2 vector and 2.46% for v2 hybrid.
+
+The first hybrid live run at `3c4d608` passed the general and writer
+gates (0/0), with 47/67 structural and 65/67 render. It fails the
+offline retrieval gate. The bounded retry preserves contiguous lexical
+compounds as phrases and suppresses common standalone terms using the
+FTS document frequencies. This addresses lexical matches for isolated
+words in multiword technical terms. The frozen frame and embeddings
+are the same for both measurements.

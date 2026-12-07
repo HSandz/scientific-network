@@ -199,6 +199,31 @@ def _conditions(paper_ids, entity_ids, year_min, year_max, venue_id) -> tuple[st
     return (" AND " + " AND ".join(clauses) if clauses else ""), args
 
 
+def _lexical_query(db: sqlite3.Connection, query: str, chunk_count: int) -> str:
+    """Favor contiguous terms and avoid stand-alone words common across the corpus."""
+    query = query.casefold()
+    matches = list(_WORDS.finditer(query))[:64]
+    words = list(dict.fromkeys(m.group() for m in matches))
+    if not words:
+        return ""
+    db.execute("CREATE VIRTUAL TABLE temp.term_frequency USING fts5vocab(main,chunks_fts,row)")
+    terms = dict(db.execute(
+        "SELECT term, doc FROM term_frequency WHERE term IN (SELECT value FROM json_each(?))",
+        (json.dumps(words),),
+    ))
+    informative = {word for word in words if 0 < terms.get(word, 0) <= chunk_count / 4}
+    unigrams = [word for word in words if word in informative] or words
+    phrases = []
+    for left, right in zip(matches, matches[1:]):
+        separator = query[left.end():right.start()].strip()
+        a, b = left.group(), right.group()
+        if separator in {"", "-", "–"} and a != b and a in terms and b in terms and (
+            a in informative or b in informative
+        ):
+            phrases.append(f"{a} {b}")
+    return " OR ".join(f'"{term}"' for term in dict.fromkeys([*unigrams, *phrases]))
+
+
 class ChunkIndex:
     """Read-only chunk retrieval. Vector blocks limit transient float32 memory."""
 
@@ -239,10 +264,8 @@ class ChunkIndex:
                 scores[start:start + len(ids)] = np.einsum("ij,j->i", block, q)
             ordered = np.lexsort((eligible, -scores))[:candidate_count]
             dense = (eligible[ordered] + 1).tolist()
-            tokens = list(dict.fromkeys(_WORDS.findall(query.casefold())))[:64]
             lexical = []
-            if hybrid and tokens:
-                match = " OR ".join(f'"{token}"' for token in tokens)
+            if hybrid and (match := _lexical_query(db, query, len(self.vectors))):
                 lexical = [r[0] for r in db.execute(
                     f"SELECT c.id {joined} JOIN chunks_fts ON chunks_fts.rowid=c.id "
                     f"WHERE chunks_fts MATCH ?{where} ORDER BY bm25(chunks_fts), c.id LIMIT ?",
