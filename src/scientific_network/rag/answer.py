@@ -23,7 +23,7 @@ import unicodedata
 
 from scientific_network.rag.grounding import (
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
-    period_bounds_for_step, step_allowed_numbers, step_totals_numbers,
+    period_bounds_for_step, step_allowed_numbers, step_row_blobs, step_totals_numbers,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
@@ -43,13 +43,14 @@ _ANSWER_SYSTEM = (
     "translate a name, in any language.\n"
     "- Write in the same language as the question. Keep names of organizations, people, methods, tasks, datasets, "
     "topics and paper titles exactly as the results write them; do not translate them.\n"
-    "- Copy numbers exactly as the results write them. Never calculate new ones (no sums, differences or ratios).\n"
+    "- Copy only values that directly answer the question. Keep percentages and points as written. "
+    "Write year endpoints rather than calculating durations. Never calculate totals or ratios.\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
     "Use the column meanings to say what each value measures in plain words.\n"
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Mention any assumptions and any note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
+    "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat.\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -604,9 +605,16 @@ def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
         if any("cite" in row for row in step.get("rows", [])):
             labels.append("cite")
         entry = {k: v for k, v in step.items() if k not in {"columns", "rows", "population_meaning"}}
+        if step.get("rows") and not step.get("status"):
+            # The tool note describes query execution and can contain counts that are not answer values.
+            entry.pop("note", None)
         if labels:
-            entry["columns"] = [c["meaning"] for c in cols] + labels[len(cols):]
-            entry["rows"] = [" | ".join(str(row.get(key) or "–") for key in labels) for row in step.get("rows", [])]
+            entry["columns"] = [c["label"] if re.search(r"\d", c["meaning"]) else c["meaning"] for c in cols] + labels[len(cols):]
+            rows = step.get("rows") or []
+            if step.get("result_kind") in _LIST_KINDS and len(rows) > 5:
+                rows = rows[:5]
+                entry["rows_in_prompt"] = len(rows)
+            entry["rows"] = [" | ".join(str(row.get(key) or "–") for key in labels) for row in rows]
         elif step.get("rows"):
             entry["rows"] = step["rows"]
         steps.append(entry)
@@ -678,8 +686,12 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
                   if isinstance(row.get(key), (int, float)) and not isinstance(row[key], bool)}
         if values:
             errors.extend(f"{n} is not a citation count in the cited rows"
-                          for n in re.findall(r"\b([\d,.]+)\s+(?:in-corpus\s+)?citations?\b", sentence, re.I)
+                          for n in re.findall(r"\b(\d+(?:[.,]\d+)*)\s+(?:in-corpus\s+)?citations?\b", sentence, re.I)
                           if not _supported(n, values | question_values))
+    known = [question, _ALWAYS_KNOWN, *(str(s.get("title") or "") for s in steps)]
+    for step in steps:
+        known.extend(step_row_blobs(step))
+    errors.extend(f"name {name!r} is not in the selected results" for name in unsupported_names(text, "\n".join(known)))
     errors.extend(f"do not copy field label {label}" for label in find_raw_field_labels(text))
     return errors
 
@@ -702,8 +714,8 @@ def write_answer(
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
     if listed:
-        system += ("\nWrite one to three sentences interpreting the result. Leave individual values to the lists when "
-                   "comparing several measures. The code prints the lists, so do not re-list rows or name trace keys.")
+        system += ("\nWrite a brief direct answer. The code adds the rows below, so give only the leading finding and "
+                   "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
