@@ -112,7 +112,7 @@ _COLUMN_MEANINGS: dict[str, str] = {
     "year": "publication year",
     "venue": "conference venue (AAAI or IJCAI)",
     "paper_count": "distinct matching papers",
-    "total_papers": "total matching papers over 2021-2025",
+    "total_papers": "total matching papers over the period",
     "citations": "citations received from papers inside this AAAI/IJCAI collection",
     "in_citations": "citations received from papers inside this AAAI/IJCAI collection",
     "in_corpus_citations": "citations received from papers inside this AAAI/IJCAI collection",
