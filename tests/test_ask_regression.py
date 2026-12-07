@@ -82,7 +82,7 @@ def test_year_dimensions_require_the_selected_period_for_each_entity(checks):
 
 def test_hops_require_consumption_of_the_upstream_result(checks):
     source = {"step": 1, "tool": "neighbors", "args": {"node_id": ["organization:anchor"], "limit": 2},
-              "rows": [{"id": "organization:one"}, {"id": "organization:two"}], "row_count": 2, "total_count": 8}
+              "rows": [{"id": "organization:one"}, {"id": "organization:two"}], "row_count": 2, "total_count": 2}
     step = {"step": 2, "tool": "aggregate", "depends_on": [1]}
     case = {"expect": {"min_hops": 2}}
     for args, expected in (
@@ -94,8 +94,12 @@ def test_hops_require_consumption_of_the_upstream_result(checks):
     ):
         final = {"steps": [source, {**step, "args": args}], "answer_steps": [2]}
         assert checks.expected_steps(case, final, {})[0]["hops"] == expected
-    assert not checks.consumes_entity_set({**step, "args": {"entity_ids": ["organization:one", "organization:two"]}},
-                                         {**source, "row_count": 3})
+    copied_rows = {**step, "args": {"entity_ids": ["organization:one", "organization:two"]}}
+    assert not checks.consumes_entity_set(copied_rows, {**source, "row_count": 3})
+    assert not checks.consumes_entity_set(copied_rows, {**source, "total_count": 8})
+    assert checks.consumes_entity_set(copied_rows, {**source, "total_count": 8, "tool": "aggregate"})
+    assert checks.consumes_entity_set({**copied_rows, "input_sets": [{"step": 1, "count": 8}]},
+                                      {**source, "total_count": 8})
 
 
 def test_dev_population_total_can_come_from_a_list_without_treating_filtered_totals_as_global(checks):

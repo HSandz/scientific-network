@@ -182,7 +182,7 @@ def yearly_count_series(step, expect):
         return False
     series = rows[0].get("papers_by_year")
     requested = requested_years(expect)
-    return (requested and isinstance(series, dict) and {str(year) for year in series} == requested
+    return (bool(requested) and isinstance(series, dict) and {str(year) for year in series} == requested
             and all(type(count) is int and count >= 0 for count in series.values()))
 
 
@@ -205,6 +205,9 @@ def consumes_entity_set(step, source):
         return False
     returned = {str(row.get("entity_id") or row["id"]).casefold()
                 for row in rows if row.get("entity_id") or row.get("id")}
+    # These tools retain all matching IDs even when their rows are limited for display.
+    if source["tool"] in {"neighbors", "papers"} and (source.get("total_count") or 0) > len(returned):
+        return False
     return bool(returned) and any(returned <= ids for key, ids in ids_by_key.items()
                                   if key == "entity_ids" or key in _FILTER_PROPERTIES)
 
