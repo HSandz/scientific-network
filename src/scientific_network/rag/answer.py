@@ -28,7 +28,7 @@ from scientific_network.rag.grounding import (
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
 ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v2"
+CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v2.1"
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -637,7 +637,10 @@ def compact_trace(trace: dict[str, Any], listed: set[int] | None = None) -> dict
             # The tool note describes query execution and can contain counts that are not answer values.
             entry.pop("note", None)
         if labels:
-            entry["columns"] = [c["meaning"] for c in cols] + labels[len(cols):]
+            # A numeric descriptor is a column definition, not another result value.
+            entry["columns"] = [
+                c["label"] if re.search(r"\d", c["meaning"]) else c["meaning"] for c in cols
+            ] + labels[len(cols):]
             rows = step.get("rows") or []
             cap = 5
             if is_listed and step.get("result_kind") not in {"comparison", "series"}:
@@ -873,6 +876,10 @@ def write_answer(
     listed_ids = {s["step"] for s in listed}
     prompt_trace = trace if text_only else compact_trace(trace, listed_ids)
     user += f"Results:\n{json.dumps(prompt_trace, ensure_ascii=False, separators=(',', ':'))}"
+    zero_claims = sorted(_absence_evidence(steps), key=lambda item: item[1])
+    if zero_claims:
+        statements = "\n".join(f"{claim} [step {number}]." for claim, number in zero_claims)
+        user += f"\nFor a zero-result query, use this exact scope statement when relevant:\n{statements}"
     base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
     fallback_tokens = 0
     errors: list[str] = []
@@ -911,7 +918,7 @@ def write_answer(
             + check_hybrid_prose(text, steps, asked)
             + check_absence_claims(text, steps)
             + check_paper_scope(text, steps)
-            + check_results_used("\n".join([text, *additions]), steps, trace, asked)
+            + check_results_used(text, steps, trace, asked)
         )
         if not errors:
             final_text = "\n".join([text, *additions])

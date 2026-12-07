@@ -345,3 +345,12 @@ def test_growth_column_meanings_distinguish_subject_counts_from_denominators():
     assert "divided by all" in column("post_share", "After")["meaning"]
     assert "through the split year" in column("pre_share", "Before")["meaning"]
     assert "percentage points" in metric_column("share_delta")["meaning"]
+
+
+def test_compact_trace_does_not_present_numbers_from_column_definitions_as_values():
+    step = {"step": 1, "tool": "trend", "metric": "total_papers",
+            "columns": [column("class", "Trend"), metric_column("total_papers")],
+            "rows": [{"class": "rising", "total_papers": 23}]}
+    compact = compact_trace(writer_trace([step], {1}))["steps"][0]
+    assert compact["columns"] == ["Trend", "total matching papers over the period"]
+    assert compact["rows"] == ["rising | 23"]

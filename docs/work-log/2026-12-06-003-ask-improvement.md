@@ -684,3 +684,14 @@ still confused counts from different reports. No replay turn triggered
 raw labels, misattribution, false table claims or list coverage; there
 was one fallback. Focused tests passed (39). The committed H2 live run
 starts on one model slot with 16,384 context.
+
+H2 at `40c4bfb` recorded 47/67 structural and 65/67 render (runner exit
+0). The gate exited 1 on four fallbacks (5.97%). Two trends used an
+unverified duration, and the empty-year and either-dataset queries
+triggered the absence or scope checks. Raw labels, misattributions and
+false table claims were zero. Pytest and the quick tier caught a
+separate failure inherited from H1: generated items could mask a lead
+asserting that nothing was found. The bounded retry checks the lead
+itself, keeps digits from column definitions out of prompt headers and
+provides the exact scoped statement permitted for a zero result.
+Focused acceptance tests passed (114).
