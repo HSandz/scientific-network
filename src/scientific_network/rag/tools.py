@@ -118,7 +118,7 @@ _COLUMN_MEANINGS: dict[str, str] = {
     "in_corpus_citations": "citations received from papers inside this AAAI/IJCAI collection",
     "share": "fraction of matching papers relative to the denominator",
     "denominator": "denominator used to compute share",
-    "share_delta": "share after the split year minus share through the split year, in percentage points",
+    "share_delta": "change in share after the split year minus up to the split year",
     "share_change": "change in share from first year to last year in the period",
     "count_change": "change in paper count from first year to last year in the period",
     "slope_of_share": "linear yearly slope of paper share",
@@ -143,14 +143,10 @@ _COLUMN_MEANINGS: dict[str, str] = {
     "country": "two-letter country code",
     "affiliations": "organizations listed by this researcher",
     "subject_papers": "papers on the scoped subject",
-    "pre_papers": "matching subject papers out of all the organization's papers in scope through the split year",
-    "post_papers": "matching subject papers out of all the organization's papers in scope after the split year",
-    "pre_subject_papers": "distinct matching subject papers through the split year",
-    "post_subject_papers": "distinct matching subject papers after the split year",
-    "pre_total_papers": "all the organization's papers in scope through the split year, without the subject filter",
-    "post_total_papers": "all the organization's papers in scope after the split year, without the subject filter",
-    "pre_share": "matching subject papers divided by all the organization's papers in scope through the split year",
-    "post_share": "matching subject papers divided by all the organization's papers in scope after the split year",
+    "pre_papers": "subject papers up to the split year",
+    "post_papers": "subject papers after the split year",
+    "pre_share": "subject share of the organization's papers up to the split year",
+    "post_share": "subject share of the organization's papers after the split year",
     "first_share": "share of papers in the first year of the period",
     "last_share": "share of papers in the last year of the period",
     "class": "5-year trend classification (rising, declining, emerging, stable)",
@@ -2499,8 +2495,8 @@ class RAGToolset:
         )
         columns = [
             column("rank", "Rank", "int"), column("name", "Organization"), metric_column(value_key),
-            column("pre_papers", f"Subject papers / all papers up to {cutoff}"),
-            column("post_papers", f"Subject papers / all papers after {cutoff}"),
+            column("pre_papers", f"Subject papers up to {cutoff}"),
+            column("post_papers", f"Subject papers after {cutoff}"),
         ]
         if value_key == "share_delta":
             columns += [column("pre_share", f"Share up to {cutoff}", "share"),

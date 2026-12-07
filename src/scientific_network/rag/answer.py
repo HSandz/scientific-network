@@ -28,7 +28,7 @@ from scientific_network.rag.grounding import (
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
 ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v2.1"
+CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1"
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -50,7 +50,7 @@ _ANSWER_SYSTEM = (
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- State any assumption that changes the answer. The application appends scope and caveats. Do not repeat them.\n"
+    "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat.\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -72,7 +72,7 @@ _TEXT_ANSWER_SYSTEM = (
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
     "Say what a value measures in plain words.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Summarize evidence at its own scope. Findings from different communities do not establish an overall ranking.\n"
+    "- Mention a note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -208,11 +208,6 @@ def writer_trace(
             entry: dict[str, Any] = {"step": step["step"], "result": step.get("title") or step.get("tool")}
             if not text_only:
                 entry["result_kind"] = step.get("result_kind") or ""
-                if step.get("metric"):
-                    entry["metric"] = step["metric"]
-                alternatives = _paper_alternatives(step)
-                if alternatives:
-                    entry["subject_match"] = "Each paper matches at least one selected subject. Joint matches were not measured."
             if step.get("status", "ok") != "ok" or step.get("empty"):
                 entry["status"] = step.get("status") if step.get("status", "ok") != "ok" else "found nothing"
             if cols and not text_only:
@@ -594,24 +589,6 @@ def _meter_call_tokens(llm: Any, base_tokens: int) -> int | None:
 
 _LIST_KINDS = {"ranking", "trend", "growth", "comparison", "series", "neighborhood", "paper_list", "community"}
 _TEXT_TOOLS = {"search_text", "search_communities"}
-_CITATION_KEYS = {"citations", "in_citations", "in_corpus_citations"}
-_SUBJECT_FILTERS = {"topic_id": ("topics", "chủ đề"), "method_id": ("methods", "phương pháp"),
-                    "task_id": ("tasks", "nhiệm vụ"), "dataset_id": ("datasets", "bộ dữ liệu")}
-_ABSENCE_RE = re.compile(
-    r"\b(?:no|zero|0|not a single|not any)\s+(?:(?:qualifying|matching|relevant|published|indexed|"
-    r"retrieved|returned|recorded|coauthored)\s+){0,2}(?:papers?|publications?|studies|matches|results)\b"
-    r"|\b(?:none of (?:the |these )?(?:papers?|publications?|studies|rows|matches|results)|none (?:were|are|use|match))\b"
-    r"|\b(?:papers?|studies|publications?)\s+(?:were |are )?not\s+(?:found|published|returned)\b"
-    r"|\b(?:did|does|do) not (?:contain|include|find|return)(?:\s+\w+){0,4}\s+"
-    r"(?:papers?|studies|publications?|matches)\b"
-    r"|\b(?:không có|không tìm thấy|0)\s+(?:\w+\s+){0,3}(?:bài báo|công bố|kết quả)\b",
-    re.I,
-)
-_JOINT_MATCH_RE = re.compile(r"\b(?:together|jointly|simultaneously|both|đồng thời|cả hai)\b", re.I)
-_EVIDENCE_LIMIT_RE = re.compile(
-    r"\b(?:cannot|can't|do(?:es)? not)\s+(?:establish|determine|show|test|distinguish|tell)"
-    r"|\b(?:không thể|không xác định)\b", re.I,
-)
 
 
 def is_list_step(step: dict[str, Any]) -> bool:
@@ -619,36 +596,23 @@ def is_list_step(step: dict[str, Any]) -> bool:
             and step.get("result_kind") in _LIST_KINDS and len(step.get("rows") or []) > 1)
 
 
-def compact_trace(trace: dict[str, Any], listed: set[int] | None = None) -> dict[str, Any]:
+def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
     """Use positional cells plus one column header, rather than field labels on each row."""
     steps = []
     for step in trace["steps"]:
         cols = [c for c in step.get("columns", []) if c["key"] != "rank"]
-        is_listed = step["step"] in (listed or ())
-        if is_listed and step.get("result_kind") != "series":
-            cols = [c for c in cols if c["key"] in {"name", "type", step.get("metric")}]
         labels = [c["label"] for c in cols]
         if any("cite" in row for row in step.get("rows", [])):
             labels.append("cite")
         entry = {k: v for k, v in step.items() if k not in {"columns", "rows", "population_meaning"}}
-        if is_listed:
-            entry["rows_rendered_below"] = True
         if step.get("rows") and not step.get("status"):
             # The tool note describes query execution and can contain counts that are not answer values.
             entry.pop("note", None)
         if labels:
-            # A numeric descriptor is a column definition, not another result value.
-            entry["columns"] = [
-                c["label"] if re.search(r"\d", c["meaning"]) else c["meaning"] for c in cols
-            ] + labels[len(cols):]
+            entry["columns"] = [c["label"] if re.search(r"\d", c["meaning"]) else c["meaning"] for c in cols] + labels[len(cols):]
             rows = step.get("rows") or []
-            cap = 5
-            if is_listed and step.get("result_kind") not in {"comparison", "series"}:
-                metric_label = next((c["label"] for c in cols if c["key"] == step.get("metric")), None)
-                tied_first = len(rows) > 1 and metric_label and rows[0].get(metric_label) == rows[1].get(metric_label)
-                cap = 2 if tied_first else 1
-            if step.get("result_kind") in _LIST_KINDS and len(rows) > cap:
-                rows = rows[:cap]
+            if step.get("result_kind") in _LIST_KINDS and len(rows) > 5:
+                rows = rows[:5]
                 entry["rows_in_prompt"] = len(rows)
             entry["rows"] = [" | ".join(str(row.get(key) or "–") for key in labels) for row in rows]
         elif step.get("rows"):
@@ -690,26 +654,11 @@ def _series_items(step: dict[str, Any], language: str) -> list[str]:
     return output
 
 
-def _item_cut(step: dict[str, Any]) -> tuple[int, int]:
-    rows = step["rows"]
-    cut = min(5, len(rows))
-    metric = step.get("metric")
-    value = rows[cut - 1].get(metric) if cut else None
-    if not isinstance(value, (int, float)) or isinstance(value, bool):
-        return cut, 0
-    end = cut
-    while end < len(rows) and rows[end].get(metric) == value:
-        end += 1
-    cut = min(end, 10)
-    return cut, end - cut
-
-
 def render_step_items(step: dict[str, Any], language: str) -> list[str]:
     if step.get("result_kind") == "series":
         return _series_items(step, language)
     lines = []
-    cut, tied = _item_cut(step)
-    for row in step["rows"][:cut]:
+    for row in step["rows"][:5]:
         name = row.get("name") or row.get("title")
         if not name:
             continue
@@ -717,93 +666,7 @@ def render_step_items(step: dict[str, Any], language: str) -> list[str]:
         pid = str(row.get("id", ""))
         ref = f"[{pid}]" if _PAPER_ID_RE.fullmatch(pid) else f"[step {step['step']}]"
         lines.append(f"- {name}{f' — {value}' if value else ''} {ref}")
-    if tied:
-        value = _step_metric_value(step["rows"][cut - 1], step, language)
-        tie = (f"Còn {tied} kết quả cùng mức {value}" if language == "vi"
-               else f"And {tied} more returned entries tied at {value}")
-        lines.append(f"{tie} [step {step['step']}].")
-    context = step.get("context_rows") or []
-    metric = step.get("metric")
-    if cut and cut + tied == len(step["rows"]) and metric:
-        value = step["rows"][-1].get(metric)
-        if (value is not None and context and context[0].get(metric) == value
-                or "Entries tied with the last row are not shown." in (step.get("note") or "")):
-            note = "Còn kết quả đồng hạng ngoài bảng." if language == "vi" else "The tie continues beyond the returned rows."
-            lines.append(f"{note} [step {step['step']}].")
     return lines
-
-
-def _absence_evidence(steps: list[dict[str, Any]]) -> set[tuple[str, int]]:
-    """Only the exact scope sentence supplied by a zero-result execution."""
-    return {
-        (note.split(". ", 1)[0].rstrip("."), step["step"])
-        for step in steps
-        if step.get("tool") in {"aggregate", "papers"}
-        and step.get("status") in {"empty", "ok"}
-        and step.get("population_papers") == 0
-        and not step.get("rows")
-        and (note := str(step.get("note") or "")).startswith("No papers match ")
-    }
-
-
-def check_absence_claims(text: str, steps: list[dict[str, Any]]) -> list[str]:
-    evidence = _absence_evidence(steps)
-    for start, end in _sentence_spans(text):
-        sentence = text[start:end].strip()
-        if _ABSENCE_RE.search(sentence) and not any(
-            sentence.rstrip(".") == f"{claim} [step {number}]" for claim, number in evidence
-        ):
-            return ["absence needs the exact measured scope and a zero-result step; otherwise state what the results establish"]
-    return []
-
-
-def _paper_alternatives(step: dict[str, Any]) -> list[tuple[str, str]]:
-    if step.get("tool") != "papers":
-        return []
-    filters = (step.get("args") or {}).get("filters") or {}
-    return [nouns for key, nouns in _SUBJECT_FILTERS.items()
-            if isinstance(filters.get(key), list) and len(filters[key]) > 1 and not filters.get(f"{key[:-3]}_all")]
-
-
-def check_paper_scope(text: str, steps: list[dict[str, Any]]) -> list[str]:
-    if steps and all(_paper_alternatives(step) for step in steps):
-        for start, end in _sentence_spans(text):
-            sentence = text[start:end]
-            if _JOINT_MATCH_RE.search(sentence) and not _EVIDENCE_LIMIT_RE.search(sentence):
-                return ["the paper query matched alternatives and did not measure their intersection"]
-    return []
-
-
-def _annotation_lines(steps: list[dict[str, Any]], language: str) -> list[str]:
-    has_citations = any(s.get("metric") in _CITATION_KEYS and s.get("rows") for s in steps)
-    if has_citations:
-        scope = ("Lượt trích dẫn chỉ tính các bài trích dẫn trong bộ sưu tập AAAI và IJCAI (2021–2025)." if language == "vi"
-                 else "Citation counts include only citing papers in the AAAI and IJCAI collection (2021–2025).")
-    else:
-        scope = ("Bộ sưu tập gồm các bài báo AAAI và IJCAI từ 2021 đến 2025." if language == "vi"
-                 else "The collection covers AAAI and IJCAI proceedings from 2021 to 2025.")
-    caveats = dict.fromkeys(
-        "Sub-units were excluded from the collaborator results."
-        if c.startswith("Excluded PART_OF sub-units from collaborator results:") else c
-        for step in steps for c in step.get("caveats") or []
-    )
-    for step in steps:
-        if not step.get("rows"):
-            continue
-        for en, vi in _paper_alternatives(step):
-            note = (f"Truy vấn chỉ yêu cầu khớp một trong các {vi} được chọn" if language == "vi"
-                    else f"This query matches any of the selected {en} and does not test whether a paper matches them all")
-            caveats[f"{note} [step {step['step']}]."] = None
-    return ([scope] if any(s.get("rows") and s.get("tool") not in _TEXT_TOOLS for s in steps) else []) + list(caveats)
-
-
-def _list_context(step: dict[str, Any], language: str) -> str:
-    if step.get("result_kind") == "neighborhood":
-        labels = (step.get("args") or {}).get("target_labels")
-        if isinstance(labels, list) and len(labels) == 1 and labels[0] in _PLURAL_NOUNS:
-            noun = _PLURAL_NOUNS[labels[0]][1 if language == "vi" else 0]
-            return f"{'Liên kết đến' if language == 'vi' else 'Linked'} {noun} [step {step['step']}]."
-    return ""
 
 
 def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) -> list[str]:
@@ -814,11 +677,12 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     errors = [f"number {n} is not in the selected rows or totals" for n in unsupported_numbers(text, allowed)]
     for mismatch in check_sentence_entity_numbers(text, entity_numbers_for_steps(steps), shared):
         errors.append(f"use the row's own values: {mismatch}")
+    citation_keys = {"citations", "in_citations", "in_corpus_citations"}
     for start, end in _sentence_spans(text):
         sentence = text[start:end]
         refs = {int(n) for match in _STEP_REF_RE.finditer(sentence) for n in re.findall(r"\d+", match[0])}
         values = {float(row[key]) for step in steps if not refs or step["step"] in refs
-                  for row in step.get("rows", []) for key in _CITATION_KEYS
+                  for row in step.get("rows", []) for key in citation_keys
                   if isinstance(row.get(key), (int, float)) and not isinstance(row[key], bool)}
         if values:
             errors.extend(f"{n} is not a citation count in the cited rows"
@@ -847,39 +711,19 @@ def write_answer(
     text_only = bool(steps) and all(s.get("tool") in _TEXT_TOOLS for s in steps)
     listed = [s for s in steps if is_list_step(s)]
     trace = writer_trace(steps, final_numbers, assumptions=assumptions, text_only=text_only)
-    for entry in trace["steps"]:
-        entry.pop("caveats", None)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
-    if text_only and all(s.get("tool") == "search_communities" for s in steps):
-        system += ("\nDescribe themes as findings from the retrieved community reports. "
-                   "Do not compare counts across reports or infer a collection-wide rank.")
-    system += (
-        "\nIf a query measured a different scope, say what is missing. Claim absence only by copying a "
-        "zero-result query's exact 'No papers match …' sentence with its step reference before the period."
-    )
     if listed:
-        system += ("\nFor results marked rows_rendered_below, give the leading finding, at most one "
-                   "comparison or pattern, and any evidence limit. The application lists the rows. "
-                   "Do not repeat the ranking or name runners-up. Leave the ordering and ties to the items "
-                   "below. Answer directly from any other relevant results.")
-    version = CURRENT_ANSWER_PROMPT + ("-text" if text_only else "")
-    additions = [line for step in listed for line in [_list_context(step, language), *render_step_items(step, language)] if line]
-    annotations = _annotation_lines(steps, language)
-    additions.extend(annotations)
+        system += ("\nWrite a brief direct answer. The code adds the rows below, so give only the leading finding and "
+                   "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")
+    version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
+    additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
-    annotations_normalized = {_norm(line) for line in annotations}
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
     user = f"Question: {question}\n"
     if asked != question:
         user += f"It means: {standalone}\n"
-    listed_ids = {s["step"] for s in listed}
-    prompt_trace = trace if text_only else compact_trace(trace, listed_ids)
-    user += f"Results:\n{json.dumps(prompt_trace, ensure_ascii=False, separators=(',', ':'))}"
-    zero_claims = sorted(_absence_evidence(steps), key=lambda item: item[1])
-    if zero_claims:
-        statements = "\n".join(f"{claim} [step {number}]." for claim, number in zero_claims)
-        user += f"\nFor a zero-result query, use this exact scope statement when relevant:\n{statements}"
+    user += f"Results:\n{json.dumps(trace if text_only else compact_trace(trace), ensure_ascii=False, separators=(',', ':'))}"
     base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
     fallback_tokens = 0
     errors: list[str] = []
@@ -909,16 +753,10 @@ def write_answer(
         text = result.content.strip()
         if listed:
             text = "\n".join(line for line in text.splitlines() if not _LIST_LINE_RE.match(line)).strip()
-        for start, end in reversed(_sentence_spans(text)):
-            if _norm(_STEP_REF_RE.sub("", text[start:end])) in annotations_normalized:
-                text = text[:start] + text[end:]
-        text = text.strip()
         errors = (
             verify_answer(text, trace, asked, paper_ids)
             + check_hybrid_prose(text, steps, asked)
-            + check_absence_claims(text, steps)
-            + check_paper_scope(text, steps)
-            + check_results_used(text, steps, trace, asked)
+            + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:
             final_text = "\n".join([text, *additions])
@@ -932,11 +770,8 @@ def write_answer(
                 "prompt_version": version,
             }
     w_tok = _meter_call_tokens(llm, base_tokens)
-    fallback_steps = [s for s in steps if s["step"] not in listed_ids]
-    fallback = (render_results(fallback_steps, final_numbers, language, with_footer=False)
-                if not listed or any(s.get("rows") for s in fallback_steps) else "")
     return {
-        "answer": "\n".join([line for line in [fallback, *additions] if line]),
+        "answer": "\n".join([render_results(steps, final_numbers, language, with_footer=False), *additions]),
         "source": "fallback",
         "errors": errors,
         "attempts": 2,

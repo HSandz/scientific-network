@@ -703,3 +703,11 @@ The lead named 57/268 generated rows (21.3%), down from H1-retry's
 139/218 (63.8%). Median lead prose fell from 40 to 25 words on turns
 with generated items. Pytest passed (986 passed, 1 skipped) and the
 quick tier passed (5/5). The fresh blind pool is running.
+
+The fresh pool completed with all 12 graders and unblinding exit 0.
+AI-assessed complete (A/B) was R9 27/29, H1-retry 26/27 and H2 25/28.
+H2 missed the full-acceptance minimum of 26/28. Both candidates reached
+the shortfall band and tied at a mean of 26.5. The recorded tie-break
+retains H1-retry, which was mechanically qualified earlier. The restored
+runtime matches `755db73`. The previously failing acceptance check
+passed on restored H1. The close-out ×3 starts from the committed source.
