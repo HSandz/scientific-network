@@ -8,15 +8,19 @@ import re
 import statistics
 from typing import Any
 
-from scientific_network.rag.answer import (
-    _ALWAYS_KNOWN,
-    _LIST_LINE_RE,
-    _norm,
-    _supported,
-    capitalized_names,
-    display_row,
+from scientific_network.rag.grounding import (
+    ALWAYS_KNOWN as _ALWAYS_KNOWN,
+    check_sentence_entity_numbers,
+    entity_numbers_for_steps,
+    find_raw_field_labels,
     format_value,
+    is_number_supported as _supported,
+    norm as _norm,
     numbers_in,
+    step_allowed_numbers,
+    step_row_blobs as _row_text_blobs,
+    step_totals_numbers as _step_totals_numbers,
+    unsupported_names as _unsupported_names_clean,
     unsupported_numbers,
 )
 
@@ -27,7 +31,6 @@ LIST_COVERAGE_EXEMPT_OUTCOMES = frozenset(
     {"clarify", "decline", "unsupported", "out_of_scope", "not_found", "empty", "ambiguous"}
 )
 
-_FIXED_CONNECTORS = frozenset({"of", "the", "and", "for", "de", "di", "la", "&"})
 _REST_RE = re.compile(
     r"\b(?:table\s+has\s+the\s+rest|table\s+containing\s+the\s+rest|"
     r"more\s+in\s+the\s+table|rest\s+(?:are|is)\s+in\s+the\s+table)\b",
@@ -37,72 +40,6 @@ _N_OF_M_RE = re.compile(
     r"\b(?:showing|shows?|top|listed|list|first|only)?\s*(\d[\d,]*)\s+of\s+(\d[\d,]*)\b",
     re.I,
 )
-
-
-def _strip_possessive(text: str) -> str:
-    return re.sub(r"(?:'s|’s)\b", "", text)
-
-
-def _unsupported_names_clean(text: str, known: str) -> list[str]:
-    """Check multi-word capitalized names without merging across 'in', 'at', 'on' or failing on possessives."""
-    corpus = f" {_norm(_strip_possessive(known))} "
-
-    def stated(name: str) -> bool:
-        normed = _norm(_strip_possessive(name))
-        return f" {normed} " in corpus or f" {normed.removeprefix('the ')} " in corpus
-
-    def multi_word(name: str) -> bool:
-        return sum(next((c for c in w if c.isalpha()), "").isupper() for w in name.split()) > 1
-
-    # Re-use capitalized_names phrase detection, but split any phrase across " in ", " at ", " on "
-    # so "Tsinghua University in AAAI" is not treated as one 4-word name.
-    phrases: list[tuple[str, bool]] = []
-    for phrase, starts_sentence in capitalized_names(text):
-        subparts = re.split(r"\s+(?:in|at|on)\s+", phrase)
-        for idx, sub in enumerate(subparts):
-            if multi_word(sub):
-                phrases.append((sub, starts_sentence and idx == 0))
-
-    missing: list[str] = []
-    for phrase, starts_sentence in phrases:
-        words = phrase.split()
-        candidates = [phrase]
-        if starts_sentence:
-            rest = words[1:]
-            while rest and rest[0].lower() in _FIXED_CONNECTORS:
-                rest = rest[1:]
-            if sum(next((c for c in w if c.isalpha()), "").isupper() for w in rest) < 2:
-                continue
-            candidates.append(" ".join(rest))
-        if any(stated(c) for c in candidates):
-            continue
-        parts = re.split(r"\s+(?:and|&)\s+", candidates[-1])
-        if len(parts) > 1:
-            missing.extend(p for p in parts if multi_word(p) and not stated(p))
-        else:
-            missing.append(candidates[-1])
-    return list(dict.fromkeys(missing))
-
-
-def _row_text_blobs(step: dict[str, Any]) -> list[str]:
-    cols = step.get("columns") or []
-    blobs: list[str] = []
-    for row in step.get("rows") or []:
-        if not isinstance(row, dict):
-            continue
-        blobs.append(json.dumps(display_row(row, cols), ensure_ascii=False))
-        raw = {k: v for k, v in row.items() if k not in ("paper_ids", "evidence_ids", "edge_id")}
-        blobs.append(json.dumps(raw, ensure_ascii=False))
-    return blobs
-
-
-def _step_totals_numbers(step: dict[str, Any]) -> set[float]:
-    nums: set[float] = set()
-    for key in ("row_count", "rows_shown", "total_count", "rows_total", "population_papers"):
-        val = step.get(key)
-        if isinstance(val, (int, float)) and not isinstance(val, bool):
-            nums.add(float(val))
-    return nums
 
 
 def _parse_int(token: str) -> int | None:
@@ -260,6 +197,7 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
     false_claims: dict[str, str] = {}
     non_answer_step_nums: dict[str, list[str]] = {}
     list_coverage_failures: dict[str, dict[str, Any]] = {}
+    raw_labels: dict[str, list[str]] = {}
     retries_recorded = False
     writer_tokens_list: list[int] = []
     writer_q_tokens_list: list[int] = []
@@ -295,30 +233,18 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         title_blobs: list[str] = []
         caveat_blobs: list[str] = []
         totals_nums: set[float] = set()
-        entity_nums: dict[str, set[float]] = {}
+        step_nums_extra: set[float] = set()
 
         for s in sel_steps:
-            cols = s.get("columns") or []
-            s_blobs = _row_text_blobs(s)
-            row_blobs.extend(s_blobs)
-            for row in s.get("rows") or []:
-                if not isinstance(row, dict):
-                    continue
-                rblob = json.dumps(display_row(row, cols), ensure_ascii=False)
-                rawblob = json.dumps({k: v for k, v in row.items() if k not in ("paper_ids", "evidence_ids", "edge_id")}, ensure_ascii=False)
-                rnums = numbers_in(rblob) | numbers_in(rawblob)
-                for key in ("name", "source_name", "target_name"):
-                    val = row.get(key)
-                    if isinstance(val, str) and len(val.strip()) > 2 and not val.strip().isdigit():
-                        entity_nums.setdefault(_norm(val), set()).update(rnums)
-                        short = _norm(re.sub(r"\s*\([^)]*\)", "", val))
-                        if len(short) > 2:
-                            entity_nums.setdefault(short, set()).update(rnums)
+            row_blobs.extend(_row_text_blobs(s))
+            step_nums_extra |= step_allowed_numbers(s)
             totals_nums |= _step_totals_numbers(s)
             if s.get("caveats"):
                 caveat_blobs.append(json.dumps(s["caveats"], ensure_ascii=False))
             if s.get("title"):
                 title_blobs.append(str(s["title"]))
+
+        entity_nums = entity_numbers_for_steps(sel_steps)
 
         non_sel_nums: set[float] = set()
         for s in non_sel_steps:
@@ -332,25 +258,14 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         row_nums = numbers_in("\n".join(row_blobs))
         caveat_nums = numbers_in("\n".join(caveat_blobs))
 
-        bad_nums = unsupported_numbers(answer, row_nums | totals_nums | caveat_nums | q_nums)
-        bad_nums_row_only = unsupported_numbers(answer, row_nums | q_nums)
+        bad_nums = unsupported_numbers(answer, row_nums | totals_nums | caveat_nums | step_nums_extra | q_nums)
+        bad_nums_row_only = unsupported_numbers(answer, row_nums | step_nums_extra | q_nums)
         linked_names = [str(x.get("name") or "") for x in (final.get("linked") or [])]
         bad_names = _unsupported_names_clean(
             answer, "\n".join([*row_blobs, *title_blobs, *linked_names, q_text, _ALWAYS_KNOWN])
         )
 
-        row_mismatches: list[dict[str, Any]] = []
-        for line in answer.split("\n"):
-            item = _LIST_LINE_RE.match(line)
-            if not item:
-                continue
-            norm_s = f" {_norm(item.group(1))} "
-            named = [n for n in entity_nums if f" {n} " in norm_s]
-            named = [n for n in named if not any(n != other and n in other for other in named)]
-            if len(named) == 1:
-                bad = unsupported_numbers(item.group(1), entity_nums[named[0]] | totals_nums | caveat_nums | q_nums)
-                if bad:
-                    row_mismatches.append({"entity": named[0], "numbers": bad})
+        row_mismatches = check_sentence_entity_numbers(answer, entity_nums, totals_nums | caveat_nums | q_nums)
 
         if bad_nums or bad_names or row_mismatches:
             misattributed[cid] = {
@@ -376,6 +291,9 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         list_fail = _list_coverage_failure(final, answer, sel_steps)
         if list_fail is not None:
             list_coverage_failures[cid] = list_fail
+        label_hits = find_raw_field_labels(answer)
+        if label_hits:
+            raw_labels[cid] = label_hits
 
     turns = len(records)
     writer_tokens_recorded = bool(writer_tokens_list)
@@ -411,6 +329,9 @@ def analyze_run(records: list[dict[str, Any]]) -> dict[str, Any]:
         "list_coverage_failures_count": len(list_coverage_failures),
         "list_coverage_failures_case_ids": sorted(list_coverage_failures),
         "list_coverage_failures_details": list_coverage_failures,
+        "raw_labels_count": len(raw_labels),
+        "raw_labels_case_ids": sorted(raw_labels),
+        "raw_labels_details": raw_labels,
         "writer_tokens_recorded": writer_tokens_recorded,
         "writer_tokens_total": writer_tokens_total,
         "question_tokens_total": question_tokens_total,
@@ -451,6 +372,10 @@ def analyze_payloads(path: Path) -> dict[str, Any]:
         "list_coverage_failures_total": sum(r["list_coverage_failures_count"] for r in per_run.values()),
         "list_coverage_failures_case_ids_union": sorted(
             {cid for r in per_run.values() for cid in r["list_coverage_failures_case_ids"]}
+        ),
+        "raw_labels_total": sum(r["raw_labels_count"] for r in per_run.values()),
+        "raw_labels_case_ids_union": sorted(
+            {cid for r in per_run.values() for cid in r["raw_labels_case_ids"]}
         ),
     }
     if all(r.get("writer_tokens_recorded") for r in per_run.values()) and per_run:

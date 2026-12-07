@@ -205,6 +205,8 @@ def evaluate_gate(
                 "list_coverage_pass": (
                     curr_w["list_coverage_failures_count"] <= prev_w["list_coverage_failures_count"]
                 ),
+                # Raw field labels leaked in R11 G1 and were penalised by prose evaluators.
+                "raw_labels_pass": curr_w["raw_labels_count"] == 0,
             }
             row["writer"] = {
                 "misattributed_count": curr_mis,
@@ -218,6 +220,8 @@ def evaluate_gate(
                 "list_coverage_failures_count": curr_w["list_coverage_failures_count"],
                 "prev_list_coverage_failures_count": prev_w["list_coverage_failures_count"],
                 "list_coverage_failures_case_ids": curr_w["list_coverage_failures_case_ids"],
+                "raw_labels_count": curr_w["raw_labels_count"],
+                "raw_labels_case_ids": curr_w["raw_labels_case_ids"],
                 "checks": writer_checks,
             }
             pass_gate = pass_gate and all(writer_checks.values())

@@ -209,3 +209,23 @@ def test_list_coverage_pass_fail_and_exemptions(metrics_mod):
     ]
     res_val = metrics_mod.analyze_run([val_pass])
     assert res_val["list_coverage_failures_count"] == 0
+
+
+def test_raw_field_labels_metric_passing_and_failing(metrics_mod):
+    clean = _record(
+        "clean-1",
+        "Alpha University leads with 6 papers [step 1].\n- Alpha University: 6 papers\n- Beta Institute: 4 papers",
+    )
+    leaked_prefix = _record(
+        "leak-prefix",
+        "Alpha University leads [step 1].\n- Name: Alpha University, Papers: 6",
+    )
+    leaked_bare = _record(
+        "leak-bare",
+        "Papers declined [step 1].\n- 2021:",
+    )
+    res = metrics_mod.analyze_run([clean, leaked_prefix, leaked_bare])
+    assert res["raw_labels_case_ids"] == ["leak-bare", "leak-prefix"]
+    assert res["raw_labels_count"] == 2
+    assert "Name:" in res["raw_labels_details"]["leak-prefix"]
+    assert "Papers:" in res["raw_labels_details"]["leak-prefix"]

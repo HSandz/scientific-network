@@ -207,3 +207,17 @@ def test_writer_gate_enforces_list_coverage_against_prev(gate_mod, tmp_path: Pat
     assert wchecks["list_coverage_pass"] is False
     assert res["runs"][0]["writer"]["list_coverage_failures_count"] == 2
     assert res["runs"][0]["writer"]["prev_list_coverage_failures_count"] == 1
+
+
+def test_writer_gate_rejects_raw_field_labels(gate_mod, tmp_path: Path):
+    suite = _write_suite(tmp_path / "suite.jsonl")
+    prev = _make_bundle(tmp_path / "prev")
+    curr = _make_bundle(
+        tmp_path / "curr",
+        multi_answer="Alpha University leads [step 1].\n- Name: Alpha University, Papers: 6",
+    )
+    res = gate_mod.evaluate_gate(prev_dir=prev, curr_dir=curr, suite_path=suite, writer_gate=True)
+    assert res["pass_gate"] is False
+    wchecks = res["runs"][0]["writer"]["checks"]
+    assert wchecks["raw_labels_pass"] is False
+    assert res["runs"][0]["writer"]["raw_labels_case_ids"] == ["multi-1"]
