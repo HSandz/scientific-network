@@ -93,12 +93,15 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved:
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
-    actions = [a for a in properties["action"]["enum"] if a != "answer"]
+    unavailable = set() if retrieved else {"answer"}
+    if reconsidering:
+        unavailable.add("clarify")
+    actions = [a for a in properties["action"]["enum"] if a not in unavailable]
     return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
@@ -711,7 +714,8 @@ def stream_ask(
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps)), schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
+                schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
             if run.substantive() or run.lookup_only():
@@ -798,10 +802,10 @@ def stream_ask(
             if not run.steps and not reconsidered and can_continue():
                 reconsidered = True
                 feedback = (
-                    "Reconsider the original message before asking or declining. For a request about this collection, "
-                    "run the most likely interpretation now and put any assumption in 'message'. Use a name lookup "
-                    "when the entity is uncertain. Ask only if a lookup leaves real ambiguity or no reasonable match. "
-                    "For a greeting, a question about the assistant, or an unrelated request, keep the reply with no tools."
+                    "For any research request, run the most likely interpretation now and put any assumption in "
+                    "'message'. Look up an uncertain name. An entity named without details can get a profile, and an "
+                    "underspecified ranking can use publication count. Ask after trying if real ambiguity remains. "
+                    "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
                 )
                 continue
             category = "clarify" if action == "clarify" else "out_of_scope"
