@@ -8,7 +8,7 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 ## Work history
 
 - [WORK-2026-12-07-001 — Ask W0/W1 review](2026-12-07-001-ask-w1-review.md): completed; held-out suite has 18 unpassable cases (`is_core`) and full-range year expectations; W1's 0-edge result partly reflects a 1 px metric and a 1.25 px nudge; declared answer steps overridden by recency.
-- [WORK-2026-12-06-003 — Ask improvement implementation](2026-12-06-003-ask-improvement.md) tracks W0–W8. W0 and W1 are checkpointed. W1 review passed the visual checks and recorded the comparison and collaboration selection issues for W2.
+- [WORK-2026-12-06-003 — Ask improvement implementation](2026-12-06-003-ask-improvement.md) tracks W0–W8. R2 matched the W1 dev control and reverted mention linking after its gate failed. The checkpoint awaits independent review.
 - [WORK-2026-12-06-002 — Ask improvement plan](2026-12-06-002-ask-improvement-plan.md): completed; [detailed plan](../final-exam/ask-improvement-plan.md) with workstreams W0–W8, targets and order of work; proposal for D049, no code changed.
 - [WORK-2026-12-06-001 — Ask audit](2026-12-06-001-ask-audit.md): completed; 67 live turns on Qwen3.5-4B, render models and screenshots; 19 defects with causes and a prioritized proposal in [the audit](../final-exam/ask-audit-2026-12-06.md). No code changed.
 

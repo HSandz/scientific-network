@@ -209,3 +209,36 @@ W1 met the exit check with the accepted `cmp-1` measure miss and the authorized
 `collab-3` open item. The structural score is within the W0 tolerance. The
 next step is the local W2.1 grammar check and then W2 + W3 + W6 in dependency
 order.
+
+### 2026-12-07T17:54:48+07:00 — R2 checkpoint (completed, Step A reverted)
+
+The reviewer requested a fresh W1 control and separately measured mention linking and W3 tools. Created `ask-w2b` from `2d99f52`. The parts branch remains at `b1d9390`. The unchanged dev runner is recording the W1 control with one model slot at 16,384 context tokens under `reports/runs/WORK-2026-12-06-003/r2/control/`. The scorer, suites and blind boundary are unchanged.
+
+The control exited 0 at 36/67 structural, matching every W1 review verdict
+and landing within W0's 35/38/38 range. It reproduced the three no-tool chat
+replies and the inherited lookup-only answer in `count-2`. Step A's focused
+unit tests passed and its full dev run started with only the linker and linked
+prompt context added.
+
+Step A's first complete dev pass exited 0 at 39/67 structural, 67/67 render
+and 3,524 median tokens. The gate still failed on `cite-2`: the planner
+repeatedly proposed the unsupported grouping `aggregate by Paper` and no tool
+ran. `comm-1` sent the name instead of its already linked ID and clarified
+after the empty community lookup. The bounded retry changes the formatting
+and position of linked-name context in the W1 planner input.
+
+**Outcome at 2026-12-07T18:24:44+07:00.** The retry scored 40/67 structural,
+66/67 render, and 3,546 median tokens. It recovered `cite-2` and retained all
+three no-tool chat replies. `rank-org-2` and `entity-1` newly answered from lookups
+alone. All three full dev commands used
+`ask_regression.py --in-process --slots 1 --suite dev --runs 1` and exited 0.
+No cap errors occurred. Step A was reverted, with its source and case comparisons
+saved in the ignored R2 run directory. Step B and stability were unrun.
+
+For the measured A retry, `uv run pytest -q` exited 0 (892 passed, 1 skipped)
+and `make test-quick` exited 0 (5/5 steps). Both exited 0 again after restoring
+W1 (890 passed, 1 skipped and 5/5 quick steps). The browser tier was unrun because
+no frontend code changed. Neo4j was read-only at graph `enriched-cb371912e308`.
+The Qwen3.5-4B model was restored successfully to two 8,192-context slots.
+Next is independent review of a standalone lookup-only answer safeguard
+before another linker trial.

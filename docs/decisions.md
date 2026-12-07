@@ -1714,3 +1714,10 @@ The W1 review dev run scored 36/67 structurally (W0 runs scored 35, 38 and
 38) and 65/67 on render. Its two render misses were the selection issues above.
 The two-size visual checks reported no layout defects across 429 dev edges.
 The revised blind holdout scored 11/40 structurally and 40/40 on render.
+
+On 7 December, R2 rebuilt from W1 on `ask-w2b`, using `ask-w2` at
+`b1d9390` as a source of code. The fresh W1 dev control reproduced all
+67 structural verdicts. Mention linking was tried in isolation and reverted
+after both presentations failed the execution gate. The W3 port and later
+stages await review. The [R2 checkpoint](work-log/2026-12-06-003-ask-improvement.md)
+records the one-slot results and the restored runtime.
