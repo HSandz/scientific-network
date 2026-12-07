@@ -500,7 +500,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
 )}
 
 
-def tool_call_schema() -> dict[str, Any]:
+def tool_call_schema(*, replay: bool = False) -> dict[str, Any]:
     """Compile the same tool vocabulary the executor validates into a llama.cpp grammar."""
     def closed(spec: dict[str, Any]) -> dict[str, Any]:
         out = {key: value for key, value in spec.items() if key != "id"}
@@ -508,6 +508,7 @@ def tool_call_schema() -> dict[str, Any]:
             # With an open-ended prefix the decoder can keep generating prose without reaching the colon.
             out["pattern"] = (
                 r"^(\$step[0-9]+(\.(ids|first_id|paper_ids))?(\[[0-9]+\])?|"
+                + (r"\$turn[0-9]+\.ids|" if replay else "") +
                 rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
             )
         if "items" in out:
@@ -537,13 +538,23 @@ def tool_call_schema() -> dict[str, Any]:
             },
         ]}
 
-    return {"anyOf": [
+    variants = [
         closed({
             "type": "object",
             "properties": {"tool": {"type": "string", "const": tool.name}, "args": arguments(tool)},
             "required": ["tool", "args"],
         }) for tool in TOOLS.values()
-    ]}
+    ]
+    if replay:
+        variants.append(closed({
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "const": "replay"},
+                "args": {"type": "object", "properties": {"turn": _i(), "limit": _i()}, "required": ["turn"]},
+            },
+            "required": ["tool", "args"],
+        }))
+    return {"anyOf": variants}
 
 
 def _type_text(spec: dict[str, Any]) -> str:

@@ -574,6 +574,42 @@ def test_a_follow_up_may_use_ids_the_conversation_carried(toolset):
     assert follow["read_as"] == "Show me what Beta Institute wrote"
 
 
+def test_replaying_a_selected_ranking_preserves_its_filters(toolset):
+    filters = {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023}
+    prior = ask(toolset, "Rank AAAI organizations in 2023",
+                decide(("aggregate", {"by": "organization", "filters": filters, "limit": 1})))
+    history = [{"question": prior["question"], **conversation.result_context(prior)}]
+    follow = ask(toolset, "Show the next entries", decide(("replay", {"turn": 1, "limit": 3})), history=history)
+    step, = follow["steps"]
+    assert step["tool"] == "aggregate" and step["args"]["filters"] == filters
+    assert step["args"]["limit"] == 3 and len(step["rows"]) > 1
+    assert "Re-ran the selected query from turn 1." in step["note"]
+
+
+def test_turn_handle_uses_neighbors_beyond_the_previous_limit(toolset):
+    prior = ask(toolset, "List Alpha University's strongest partners",
+                decide(("neighbors", {"node_id": ORG["alpha"], "predicates": ["COLLABORATED_WITH"], "limit": 1})))
+    history = [{"question": prior["question"], **conversation.result_context(prior)}]
+    assert len(history[0]["entities"]) == 1
+    follow = ask(toolset, "Rank that full collaborator set by publications",
+                 decide(("aggregate", {"by": "organization", "entity_ids": "$turn1.ids"})), history=history)
+    step, = follow["steps"]
+    assert set(step["args"]["entity_ids"]) == {ORG["beta"], ORG["gamma"]}
+    assert step["details"]["result_handle_total"] == 2
+    assert follow["agent"]["tool_calls"] == 2
+    assert "$turn1.ids (2 results)" in follow["_llm"].decisions()[0]
+
+
+def test_unavailable_replay_does_not_run_broader_query(toolset):
+    history = [{"question": "Some organizations", "calls": [
+        {"tool": "aggregate", "args": {"by": "organization", "entity_ids": [ORG["alpha"]], "entity_ids_count": 51}},
+    ]}]
+    reply = decide(("replay", {"turn": 1, "limit": 10}))
+    result = ask(toolset, "Show more entries", *[reply] * MAX_ROUNDS, history=history)
+    assert result["steps"] == []
+    assert "That turn has no replayable result." in result["_llm"].decisions()[1]
+
+
 @pytest.mark.parametrize(("question", "filters"), [
     ("Use 2023 figures?", {"venue": ["AAAI"], "year_min": 2023, "year_max": 2023,
                           "method_id": [GNN]}),

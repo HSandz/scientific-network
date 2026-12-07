@@ -34,10 +34,13 @@ HISTORY_MAX_CALLS = 4
 HISTORY_QUESTION_CHARS = 300
 HISTORY_NAME_CHARS = 80
 HISTORY_CALL_CHARS = 320
+HISTORY_CALL_ARGUMENT_CHARS = 6000
 #: How many listed entities of a turn older than the latest one are shown.
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
 _FILTER_KEYS = ("venue", "year_min", "year_max")
+_REPLAYABLE = frozenset({"aggregate", "neighbors", "papers", "rank", "trend"})
+_CALL_METADATA = frozenset({"entity_ids_count", "node_id_count", "result_total"})
 
 
 class MeteredLLM:
@@ -73,7 +76,7 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
             continue
         raw = call.get("args") or {}
         try:
-            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count")})
+            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in _CALL_METADATA})
         except UnsupportedRequest:
             continue
         # A trace can show a prefix of a large set. It cannot be reused as the full set.
@@ -82,6 +85,21 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
                 args[f"{key}_count"] = raw[f"{key}_count"]
                 args.pop(key, None)
         yield tool, args
+
+
+def replayable_calls(history: list[dict[str, Any]]) -> dict[int, tuple[str, dict[str, Any], int | None]]:
+    """Handle for the selected query behind each turn's displayed list."""
+    available = {}
+    for number, turn in enumerate(history, 1):
+        calls = (turn.get("calls") or [])[-1:]
+        if not calls:
+            continue
+        raw = calls[0].get("args") or {}
+        for tool, args in _history_calls({"calls": calls}):
+            if tool in _REPLAYABLE and not {"entity_ids_count", "node_id_count"}.intersection(args):
+                total = raw.get("result_total")
+                available[number] = (tool, args, total if type(total) is int and total >= 0 else None)
+    return available
 
 
 def _call_text(tool: str, args: dict[str, Any], known: dict[str, dict[str, str]]) -> str:
@@ -303,14 +321,20 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         if item.get("id") and item.get("entity_type") != "Venue"
     }
     filters = (last.get("args") or {}).get("filters") or {}
+    executed = result.get("replay_args") or {}
+    calls = []
+    for step in (finals if declared is not None else steps):
+        if step.get("status", "ok") != "ok" or step.get("tool") == "find":
+            continue
+        args = {k: v for k, v in (executed.get(str(step["step"])) or step.get("args") or {}).items()
+                if v not in (None, "", [], {})}
+        if step["tool"] in _REPLAYABLE and type(step.get("total_count")) is int:
+            args["result_total"] = step["total_count"]
+        calls.append({"tool": step["tool"], "args": args})
     return {
         "entities": list(entities.values()),
         "subjects": list(subjects.values())[:HISTORY_MAX_SUBJECTS],
         "metric": last.get("metric_label") or None,
         "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (str, int))},
-        "calls": [
-            {"tool": s["tool"], "args": {k: v for k, v in (s.get("args") or {}).items() if v not in (None, "", [], {})}}
-            for s in (finals if declared is not None else steps)
-            if s.get("status", "ok") == "ok" and s.get("tool") != "find"
-        ][-HISTORY_MAX_CALLS:],
+        "calls": calls[-HISTORY_MAX_CALLS:],
     }
