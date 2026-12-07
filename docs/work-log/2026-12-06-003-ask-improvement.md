@@ -776,3 +776,20 @@ remain. The conditional live ×3 was skipped. Final pytest (986 passed,
 restoration all exited 0. Two slots were verified with 8,192 context
 each. No UI edits, live held-out runs, paid runs or deployment. Reviewer
 disposition precedes W5.3 graph-guided local search.
+
+### 2026-12-08 — R15 graph-guided retrieval (in progress)
+
+Protocol v2 and the 40-question development frame were frozen in
+`462f4ee` at 03:46:03 +07:00, before retrieval started at 03:48:33
++07:00. The earlier R14 measurements remain on record. The new frame
+has four Ask cases and 36 seeded templates, with four per combination
+of entity type and graph paper-frequency band.
+
+Retrieval and 40 independent grading processes exited 0. The pool
+contained 1,221 distinct question/paper/chunk records. AI-assessed
+agreement was 97.9%, κ=0.961. The shared linker returned the template
+entity first on 35/36 queries. Graph-guided v2 led judged nDCG@10
+(0.900 versus 0.669 for v1, paired difference +0.231, 95% CI
+[+0.134, +0.330]) and cleared proxy P@10 (51.25% versus 27.50%).
+It is the candidate for the live gate. Receipts are under
+`reports/runs/WORK-2026-12-06-003/r15/`.

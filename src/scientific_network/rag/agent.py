@@ -47,6 +47,7 @@ from scientific_network.rag.catalog import (
     tool_call_schema,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
+from scientific_network.rag.linking import SUBJECT_LABELS, linked_subject_ids
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
 
 logger = logging.getLogger(__name__)
@@ -198,7 +199,10 @@ class _Run:
 
     def mention_context(self, question: str) -> str:
         records = []
-        for hit in self.context.toolset.find_mentions(question):
+        hits = self.context.toolset.find_mentions(question)
+        if self.context.chunk_search is not None:
+            self.context.text_subjects = linked_subject_ids(hits)
+        for hit in hits:
             matches = []
             for row in hit["candidates"][:3]:
                 entity_id = row["id"]
@@ -392,6 +396,11 @@ class _Run:
             return self._record(number, tool, args, depends, "error", "The query could not be run.")
         if repairs:
             result.note = " ".join([*repairs, result.note]).strip()
+        if (self.context.chunk_search is not None and tool == "find" and not result.ambiguous
+                and len(result.rows) == 1 and result.rows[0].get("type") in SUBJECT_LABELS):
+            self.context.found_subjects = tuple(dict.fromkeys(
+                (*self.context.found_subjects, result.rows[0]["id"]),
+            ))
         consumed = self._consumed_sets(tool, args, depends)
         if consumed:
             usage = " ".join(f"{item['argument']} used all {item['count']} IDs from step {item['step']}." for item in consumed)
@@ -680,6 +689,7 @@ def stream_ask(
     resolved_overrides: dict[str, str] | None = None,
     vector_store: Any = None,
     embed_fn: Callable[[str], Any] | None = None,
+    chunk_search: Callable[[str, Any, int, tuple[str, ...]], list[dict[str, Any]]] | None = None,
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
     history: list[dict[str, Any]] | None = None,
     clock: Callable[[], float] = time.monotonic,
@@ -692,6 +702,7 @@ def stream_ask(
     """
     context = ToolContext(
         toolset=toolset, llm=llm, vector_store=vector_store, embed_fn=embed_fn, reports_path=reports_path,
+        chunk_search=chunk_search,
         chosen={str(k).strip().lower(): str(v) for k, v in (resolved_overrides or {}).items()},
     )
     history = list(history or [])[-conversation.HISTORY_MAX_TURNS:]
