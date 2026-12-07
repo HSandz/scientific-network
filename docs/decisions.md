@@ -1836,3 +1836,14 @@ AI-assessed evaluators scored it 34/53. Their required minima were 39 and
 38 from R9. H1 was reverted in `6fe5432`. G1 remains the W4 runtime, with
 H0's metrics and consistent prose bundles. W4 has a remaining prose and
 raw-label shortfall. R13 is W5 `rag-v2`, pending review.
+
+On 8 December 2026, R12b superseded R12's prose decision. The earlier
+comparison mixed evaluator families and bundle formats. Two independent
+`gpt-6.2-sol` evaluators at medium effort graded a shuffled pool of R9,
+G1 and H1-retry using identical canonical inputs and one rubric.
+AI-assessed correct and complete (A/B, out of 53) was R9 30/30, G1 26/25
+and H1-retry 27/28. Pooled agreement was 138/159 (κ=0.768). The
+predeclared threshold was 29/53 for each evaluator. H1 remains reverted
+and the conditional live repeats were skipped. G1 remains on `ask-w4`,
+with its raw-label gate failure open for review. The gate tooling and
+stored measurements are unchanged. See the [R12b checkpoint](work-log/2026-12-06-003-ask-improvement.md#2026-12-08--r12b-pooled-prose-comparison-completed).

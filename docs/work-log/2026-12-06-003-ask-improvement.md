@@ -636,3 +636,27 @@ On restored G1, `uv run pytest -q` (966 passed, 1 skipped),
 97 Playwright) all exited 0. The evaluator-input comparison and both
 writer replays completed. No paid model calls or live held-out runs.
 `main` stays at `a4a3375`. Next is reviewer disposition before W5.
+
+### 2026-12-08 — R12b pooled prose comparison completed
+
+The reviewer superseded R12’s cross-family prose comparison. Commit
+`e7e172b` pools the same 53 canonical questions from R9, G1 and H1-retry.
+Seed 1202 shuffles 159 items in six batches. Two independent Codex CLI
+passes used `gpt-6.2-sol` at medium effort and one rubric. The blind
+payloads excluded system and case labels. The 12 evaluator processes and
+unblinding exited 0. The source payload hashes matched.
+
+AI-assessed correct and complete (A/B, out of 53) was R9 30/30, G1 26/25
+and H1-retry 27/28. Pooled agreement was 138/159 (86.8%, κ=0.768).
+Both evaluators agreed on six gains and ten losses in correct-and-complete
+status. Lost answers omitted qualifications or ties, answered with the
+wrong entity type, or drew an unsupported conclusion from the rows.
+`results.json` under `reports/runs/WORK-2026-12-06-003/r12b/` records the
+per-case reasons alongside the blind commands and verdict receipts.
+
+H1 missed the predeclared 29/53 minimum from both evaluators. G1 stays on
+`ask-w4` pending review and its stored run still flags 28/67 raw-label turns.
+The conditional live ×3 was skipped. No paid or live held-out run. Local
+model settings were verified at two slots with 8,192 context each.
+Focused pool tests passed (4), `uv run pytest -q` passed (969, 1 skipped),
+and `make test-quick` passed (5/5), all exit 0. `main` stays at `a4a3375`.
