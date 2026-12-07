@@ -26,6 +26,7 @@ from scientific_network.rag.answer import label_answer_evidence  # noqa: E402
 from scientific_network.rag.dev_eval import SCRIPTED_DEMO_QUESTIONS  # noqa: E402
 from scientific_network.rag.llm import LLMClient, LLMConfig  # noqa: E402
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore  # noqa: E402
+from scientific_network.rag.chunk_index import ChunkIndex, load_config as load_text_config, load_embedder  # noqa: E402
 from scientific_network.rag.tools import (  # noqa: E402
     InMemoryGraphBackend,
     Neo4jToolBackend,
@@ -173,6 +174,14 @@ class NavigatorService:
         self._rag_cfg: dict[str, Any] = {}
         if settings.rag_config_path.is_file():
             self._rag_cfg = yaml.safe_load(settings.rag_config_path.read_text(encoding="utf-8")) or {}
+        self._chunk_index: ChunkIndex | None = None
+        if settings.rag_text_config_path is not None:
+            text_cfg = load_text_config(settings.rag_text_config_path)
+            legacy_embedding = self._rag_cfg.get("embeddings") or {}
+            if any(text_cfg["embeddings"][key] != legacy_embedding.get(key)
+                   for key in ("model_name", "revision", "dimension")):
+                raise ValueError("local and legacy GraphRAG indexes must share their embedding space")
+            self._chunk_index = ChunkIndex(REPO_ROOT / text_cfg["index_dir"], text_cfg)
 
         self.analysis_dir = settings.analysis_v2_dir
         self.rag_dir = settings.rag_reports_dir
@@ -1788,9 +1797,12 @@ class NavigatorService:
 
     def _get_embed_fn(self):
         if getattr(self, "_embed_fn", None) is None and self.settings.rag_vectors_sqlite.is_file():
-            from sentence_transformers import SentenceTransformer
-            model_name = (self._rag_cfg.get("embeddings") or {}).get("model_name", "sentence-transformers/all-MiniLM-L6-v2")
-            model = SentenceTransformer(model_name, device="cpu")
+            if self._chunk_index is not None:
+                model = load_embedder(self._rag_cfg["embeddings"])
+            else:
+                from sentence_transformers import SentenceTransformer
+                model_name = (self._rag_cfg.get("embeddings") or {}).get("model_name", "sentence-transformers/all-MiniLM-L6-v2")
+                model = SentenceTransformer(model_name, device="cpu")
             self._embed_fn = lambda text: model.encode([text], normalize_embeddings=True, show_progress_bar=False)[0]
         return getattr(self, "_embed_fn", None)
 
@@ -2018,6 +2030,7 @@ class NavigatorService:
                 history=history or [],
                 vector_store=self._get_vector_store(),
                 embed_fn=self._get_embed_fn(),
+                chunk_search=self._chunk_index.search if self._chunk_index is not None else None,
                 reports_path=self.rag_dir / "community-reports.json",
             ):
                 yield from usage_events()

@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -214,3 +215,22 @@ def test_entity_descriptions_attribution_and_labelling():
             assert "template" in str(item.get("provenance_label", "")).lower()
         else:
             raise AssertionError(f"Unexpected source_kind: {sk!r}")
+
+
+def test_local_search_keeps_legacy_links_and_reports_when_using_hybrid_chunks():
+    queried = []
+
+    def legacy(kind, vector, top_k):
+        queried.append(kind)
+        return []
+
+    def hybrid(query, vector, top_k):
+        assert query == "the subject"
+        return [{"id": "p#w0", "text": "Excerpt", "metadata": {"paper_id": "p"}}]
+
+    result = local_search(
+        "the subject", toolset=None, vector_store=SimpleNamespace(search=legacy),
+        embed_fn=lambda text: np.ones(2), chunk_search=hybrid,
+    )
+    assert queried == ["entity_description", "community_report"]
+    assert result["paper_ids"] == ["p"]

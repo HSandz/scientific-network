@@ -100,6 +100,7 @@ class Settings:
     rag_reports_dir: Path = REPO_ROOT / "reports" / "final-exam" / "rag-v1"
     rag_vectors_sqlite: Path = REPO_ROOT / "data" / "processed" / "rag-v1" / "vectors.sqlite"
     rag_config_path: Path = REPO_ROOT / "configs" / "rag-v1.yaml"
+    rag_text_config_path: Path | None = None
     # Organization -> papers from the per-paper affiliation triples (backend/scripts/build_affiliation_index.py).
     affiliation_index_path: Path = field(default_factory=lambda: _default_affiliation_index())
     enrichment_summary_path: Path = REPO_ROOT / "reports" / "enrichment-v3" / "graph-summary.json"
@@ -260,6 +261,9 @@ def load_settings() -> Settings:
                 "EXPLORER_RAG_CONFIG_PATH",
                 str(REPO_ROOT / "configs" / "rag-v1.yaml"),
             )
+        ),
+        rag_text_config_path=(
+            Path(text_config) if (text_config := os.environ.get("EXPLORER_RAG_TEXT_CONFIG_PATH")) else None
         ),
         enrichment_summary_path=Path(
             os.environ.get(
