@@ -399,49 +399,6 @@ def test_the_model_cannot_answer_before_anything_was_retrieved(toolset):
     assert "answer" not in actions and "call_tools" in actions
 
 
-@pytest.mark.parametrize("repair", [False, True])
-def test_selected_steps_get_only_one_coverage_round(toolset, repair):
-    intent = {"rows": "organization", "measure": "paper_count", "group_by": "year"}
-    first = {**decide(RANK_ORGS), "answer_steps": [1], "intent": intent}
-    if repair:
-        second = {**decide(("series", {"entity_ids": [ORG["beta"]]}), then="continue"),
-                  "answer_steps": [2], "intent": intent}
-    else:
-        second = {**decide(action="answer"), "answer_steps": [1], "intent": intent}
-    result = ask(toolset, "Compare publications by year", first, second)
-    llm = result["_llm"]
-    assert len(llm.decisions()) == 2
-    assert result["agent"]["coverage_round"] is True
-    assert "Selected results do not group by year" in llm.decisions()[1]
-    properties = list(llm.calls[0]["schema"]["properties"])
-    assert properties.index("intent") > properties.index("calls")
-    if repair:
-        assert result["outcome"] == "answered" and result["answer_steps"] == [2]
-    else:
-        assert result["outcome"] == "partial" and result["answer_steps"] == [1]
-        assert result["answer"].startswith("I could only answer part of the request.")
-        assert "Selected results do not group by year" in result["answer"]
-        assert len(llm.calls) == 2, "remaining limitations use only the retrieved rows"
-
-
-def test_ordinary_query_continuation_does_not_ask_for_a_new_sketch(toolset):
-    intent = {"rows": "paper", "measure": "none", "group_by": "none", "entities": ["$step1.first_id"]}
-    result = ask(toolset, "List Beta Institute's papers",
-                 {**decide(find("Beta Institute"), then="continue"), "intent": intent},
-                 decide(("papers", {"filters": {"organization_id": "$step1.first_id"}})))
-    assert result["outcome"] == "answered"
-    assert "intent" not in result["_llm"].calls[1]["schema"]["properties"]
-    assert result["agent"]["coverage_round"] is False
-
-
-def test_a_single_subject_series_can_cover_requested_year_rows(toolset):
-    intent = {"rows": "year", "measure": "paper_count", "group_by": "year"}
-    result = ask(toolset, "Yearly counts for Beta Institute",
-                 {**decide(find("Beta Institute"), ("series", {"entity_ids": "$step1.first_id"})),
-                  "intent": intent, "answer_steps": [2]})
-    assert result["outcome"] == "answered" and result["agent"]["coverage_round"] is False
-
-
 def test_the_same_call_is_not_run_twice_and_the_loop_is_bounded(toolset):
     again = decide(RANK_ORGS, then="continue")
     result = ask(toolset, "Which organization publishes most?", *[again] * 20)

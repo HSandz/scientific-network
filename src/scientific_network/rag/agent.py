@@ -24,7 +24,7 @@ import re
 import time
 from typing import Any, Callable, Iterator
 
-from scientific_network.rag import conversation, planning
+from scientific_network.rag import conversation
 from scientific_network.rag.answer import (
     label_answer_evidence,
     message,
@@ -93,21 +93,16 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False, sketch: bool = False) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved and not reconsidering and not sketch:
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
-    properties = dict(DECISION_SCHEMA["properties"])
+    properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    properties["action"] = {"type": "string", "enum": actions}
-    required = DECISION_SCHEMA["required"]
-    if sketch:
-        properties["intent"] = planning.INTENT_SCHEMA
-        required = [*required, "intent"]
-    return {**DECISION_SCHEMA, "properties": properties, "required": required}
+    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -679,34 +674,9 @@ def stream_ask(
     feedback = ""
     rounds = 0
     declared_steps = None
-    intent: dict[str, Any] = {}
-    correction: list[str] = []
-    coverage_round = False
 
     def can_continue() -> bool:
         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
-
-    def check_coverage(selected: list[dict[str, Any]]) -> list[str]:
-        entities: set[str] = set()
-        for value in intent.get("entities") or []:
-            try:
-                resolved = run._resolve(value)
-            except (LookupError, UnsupportedRequest, _Ambiguous):
-                resolved = value
-            entities.update(resolved if isinstance(resolved, list) else [resolved])
-        return planning.coverage(intent, selected, run.steps, entities)
-
-    def request_correction() -> bool:
-        nonlocal correction, coverage_round
-        if coverage_round:
-            return False
-        selected = conversation.select_answer_steps(run.steps, declared_steps)
-        issues = check_coverage(selected)
-        if issues and can_continue():
-            correction = issues
-            coverage_round = True
-            return True
-        return False
 
     def retry_after_lookup() -> bool:
         nonlocal nudged
@@ -722,8 +692,6 @@ def stream_ask(
     while True:
         rounds += 1
         retrying = bool(feedback)
-        correcting = bool(correction)
-        sketch = rounds == 1 or (retrying and not run.steps) or correcting
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
             "in your calls, changing or dropping only what the new message changes."
@@ -743,26 +711,11 @@ def stream_ask(
         if feedback:
             parts.append(feedback)
             feedback = ""
-        if sketch:
-            parts.append(
-                "After calls, record the requested result in 'intent': rows, measure, group_by, "
-                "named entity IDs or step references, and filters. Use group_by='none' unless the user wants separate "
-                "values for each year, venue or sector. A date, venue or sector restricting the whole answer belongs "
-                "only in filters. Choose the sketch from the question even if the planned query has a different shape."
-            )
-        if correcting:
-            parts.append(
-                "Previous intent: " + json.dumps(intent, ensure_ascii=False, separators=(",", ":")) +
-                "\nCoverage mismatch: " + " ".join(correction) +
-                " Recheck the requested rows and grouping. If a sketch field was unwarranted, correct it. "
-                "Otherwise run a query that provides the missing fields. Select the results that answer the request."
-            )
-            correction = []
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, sketch=sketch),
-                schema_name="decision", max_tokens=DECISION_MAX_TOKENS + (150 if sketch else 0),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
+                schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
             if run.substantive() or run.lookup_only():
@@ -779,8 +732,6 @@ def stream_ask(
             run.said = f"{question}\n{standalone}\n{earlier}"
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
-        if sketch and "intent" in decided:
-            intent = decided["intent"]
         action, calls = decided["action"], list(decided["calls"])
         if forced and rounds == 1 and action in ("call_tools", "answer"):
             if not any(c["tool"] == forced for c in calls):
@@ -818,11 +769,6 @@ def stream_ask(
                 yield {"event": "done", "data": result}
                 return
             last_round_failed = len(run.problems) > problems_before or any(s["status"] != "ok" for s in ran)
-            if correcting:
-                declared_steps = decided.get("answer_steps") or (None if any(
-                    s["status"] == "ok" and s["tool"] != "find" for s in ran
-                ) else declared_steps)
-                break
             if (language != "en" and not retried_name and not run.substantive()
                     and any(s["tool"] == "find" and s["status"] == "empty" for s in ran) and can_continue()):
                 retried_name = True
@@ -834,8 +780,6 @@ def stream_ask(
             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
                 declared_steps = decided.get("answer_steps")
-                if request_correction():
-                    continue
                 break
             if decided["then"] == "answer" and run.lookup_only():
                 if retry_after_lookup():
@@ -846,9 +790,6 @@ def stream_ask(
                 break
             continue
 
-        if correcting:
-            declared_steps = decided.get("answer_steps") or declared_steps
-            break
         if action in ("clarify", "decline") and not run.substantive():
             same_name = run.unresolved_name()
             if same_name:
@@ -881,8 +822,6 @@ def stream_ask(
             continue
         if action == "answer":
             declared_steps = decided.get("answer_steps")
-        if request_correction():
-            continue
         break
 
     same_name = run.unresolved_name()
@@ -916,16 +855,15 @@ def stream_ask(
     finals = {s["step"] for s in answering}
     for step in answering:
         step["view"] = conversation.evidence_view(step)
-    coverage_issues = check_coverage(answering)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
     written = write_answer(
         question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, limitations=coverage_issues,
+        standalone=standalone,
     )
     labels = label_answer_evidence(written["answer"], answering)
     nodes, edges = run.graph(answering)
     paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
-    outcome = _outcome(run, answering=answering, unfinished=exhausted or last_round_failed or bool(coverage_issues))
+    outcome = _outcome(run, answering=answering, unfinished=exhausted or last_round_failed)
     searched = {s["tool"] for s in answering}
     shown_mode = (
         "global" if searched == {"search_communities"} else "local" if searched == {"search_text"} else "multi_hop"
@@ -944,7 +882,7 @@ def stream_ask(
         citations=labels["citations"], result_papers=labels["result_papers"],
         moved_inline_paper_ids=labels["moved_inline_paper_ids"],
         ai_generated_label="AI-generated from graph data" if written["source"] == "model" else "Written from graph query results",
-        agent={"rounds": rounds, "tool_calls": run.calls_made, "coverage_round": coverage_round},
+        agent={"rounds": rounds, "tool_calls": run.calls_made},
     )
     if invalid_answer_steps:
         final["invalid_answer_steps"] = invalid_answer_steps

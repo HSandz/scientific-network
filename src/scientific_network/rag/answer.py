@@ -70,7 +70,6 @@ _MAX_TRACE_CHARS = 9000
 
 MESSAGES: dict[str, dict[str, str]] = {
     "en": {
-        "coverage": "I could only answer part of the request.",
         "assumption": "Assumption:",
         "ambiguous": "Several researchers match that name. Choose the one you mean.",
         "no_summary": "I could not write a summary that passed the checks against the graph, so here is what was retrieved.",
@@ -81,7 +80,6 @@ MESSAGES: dict[str, dict[str, str]] = {
                  "Try asking about a method, topic, dataset, researcher or organization.",
     },
     "vi": {
-        "coverage": "Tôi chỉ trả lời được một phần yêu cầu.",
         "assumption": "Giả định:",
         "ambiguous": "Có nhiều nhà nghiên cứu trùng tên này. Hãy chọn đúng người bạn muốn hỏi.",
         "no_summary": "Tôi không viết được bản tóm tắt vượt qua bước kiểm tra với đồ thị, nên dưới đây là những gì đã truy xuất.",
@@ -412,13 +410,8 @@ def write_answer(
     final_numbers: set[int],
     language: str = "en",
     standalone: str | None = None,
-    limitations: list[str] | None = None,
 ) -> dict[str, Any]:
     """The model's answer if it passes the checks (one retry), else the retrieved rows."""
-    if limitations:
-        intro = " ".join([message(language, "coverage"), *limitations])
-        return {"answer": render_results(steps, final_numbers, language, intro=intro),
-                "source": "fallback", "errors": [], "attempts": 0}
     trace = writer_trace(steps, final_numbers)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
@@ -448,7 +441,7 @@ def write_answer(
             "attempts": 2}
 
 
-def render_results(steps: list[dict[str, Any]], final_numbers: set[int], language: str, *, intro: str = "") -> str:
+def render_results(steps: list[dict[str, Any]], final_numbers: set[int], language: str) -> str:
     """The retrieved rows laid out from their column definitions, for when prose cannot be checked."""
     lines: list[str] = []
     for step in steps:
@@ -473,7 +466,7 @@ def render_results(steps: list[dict[str, Any]], final_numbers: set[int], languag
             name = row.get("name") or row.get("id")
             lines.append(f"- {name}" + (f" ({'; '.join(values[:4])})" if values else ""))
     if lines:
-        return "\n".join([intro or message(language, "no_summary"), *lines])
+        return "\n".join([message(language, "no_summary"), *lines])
     notes = [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note") and s.get("tool") != "find"]
     notes = notes or [f"- {s['note']} [step {s['step']}]" for s in steps if s.get("note")]
     return "\n".join([message(language, "nothing"), *notes])
