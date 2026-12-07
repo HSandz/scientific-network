@@ -525,7 +525,8 @@ report opens in the inspector.
 
 The language model chooses queries and the graph answers. The model never writes
 free-form Cypher. One loop handles every question (revised 2026-11-30, D047; the
-earlier parse, plan and execute stages are in the Git history).
+earlier parse, plan and execute stages are in the Git history). The D049 revision is in progress.
+It adds explicit answer-step selection so the writer and evidence views use the same results.
 
 1. **Decide:** from the message and a short structured history, the model replies
    with tool calls, "answer", a clarifying question or a refusal. It resolves
@@ -553,8 +554,10 @@ earlier parse, plan and execute stages are in the Git history).
 4. **Answer:** one writer prompt answers from the collected results and cites paper
    IDs. A check rejects numbers, names and citations that are not in them; after one
    retry the result rows are shown instead.
-5. **Show:** the UI shows each step and its table, and draws charts and the union
-   subgraph from what the results declare, hop by hop.
+5. **Show:** the trace lists the steps that ran. The result's selected answer steps determine
+   the tables, chart measures and graph, including connecting evidence from their dependencies.
+   Rankings open in a chart, relationships in a graph, paper lists in Papers and text findings in
+   Excerpts. Name lookups are available under Name matches.
 
 Worked example: "Which organizations collaborating with Tsinghua University increased
 their share of large-language-model papers after 2022?" runs `find(Organization,
@@ -570,7 +573,7 @@ subject=LLM topic)`, then a filter on growth.
 | **Groups** | Organization × topic matrix, specialization, entry year, partners, Wikipedia profile (type, parent, country), labs, filter by sector and country | S3, K3 |
 | **Communities** | Community map with super-nodes, report cards, hubs, brokers and rising researchers, topic profile over time | S3, K2 |
 | **Network Science** | Small-world proof (L, C, σ against baselines, path-length histogram, degree distribution, evolution by year), centrality rankings and correlations, community statistics; each figure with its formula and inputs | S1–S3 |
-| **Ask** | Chat with local, global and automatic modes; streaming answer; reasoning trace; highlighted subgraph; citations that open papers; suggested demo questions | K2, K3 |
+| **Ask** | Chat with local, global and automatic modes, streaming answers, a tool trace, evidence views selected from the answer steps, paper citations and suggested demo questions | K2, K3 |
 | **Node 360** | Every node: properties, enrichment (Wikipedia, linked entities), metrics (PageRank, community, centralities), trend sparkline, neighborhood graph, evidence | K-app option "comprehensive node view", reused |
 | **Explorer** | Existing five modes, extended with the new labels and predicates | Existing |
 | **About the data** | Sources, counts, versions, evaluation results with intervals, AI-assessment statement | E1–E4 |

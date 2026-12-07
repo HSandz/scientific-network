@@ -118,7 +118,7 @@ class Scripted:
         return LLMResult(json.dumps(value) if parsed else str(value), parsed, 10, 10, "stop", False, 1, "in", "out")
 
     def decisions(self) -> list[str]:
-        return [c["user"] for c in self.calls if c["prompt_version"] == "ask-agent-v1"]
+        return [c["user"] for c in self.calls if c["prompt_version"].startswith("ask-agent-")]
 
 
 def decide(*calls: tuple[str, dict], then: str = "answer", action: str = "call_tools", message: str = "",
@@ -194,7 +194,16 @@ def test_leader_is_counted_over_every_organization_with_paper_level_attribution(
     assert "Alpha University" in result["answer"] and "6" in result["answer"]
     roles = {n["id"]: n.get("role") for n in result["subgraph_nodes"]}
     assert roles[ORG["alpha"]] == "result"
-    assert "comparison" in roles.values() and result["subgraph_edges"]
+    assert "comparison" in roles.values() and not result["subgraph_edges"]
+    assert result["result_papers"], "representative papers are available in the inspector"
+
+
+def test_invalid_answer_step_numbers_are_reported_in_the_payload(toolset):
+    decision = decide(find("Alpha University"), RANK_ORGS)
+    decision["answer_steps"] = [1, 9]
+    result = ask(toolset, "Which organization has the most papers?", decision)
+    assert result["answer_steps"] == [2]
+    assert result["invalid_answer_steps"] == [1, 9]
 
 
 def test_filters_reach_the_query_as_written(toolset):

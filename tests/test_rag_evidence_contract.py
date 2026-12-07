@@ -34,10 +34,10 @@ def test_an_affiliation_is_drawn_only_for_the_papers_that_listed_it(toolset):
     assert not [e for e in links if e["source"] == ADA and e["target"] == ORG["beta"]]
 
 
-def test_a_stored_collaboration_beside_a_filtered_count_claims_no_filtered_support(toolset):
+def test_a_filtered_count_does_not_draw_stored_collaboration(toolset):
     result = toolset.aggregate(by="organization", filters={"method_id": GNN}, limit=10)
     stored = [e for e in result.subgraph_edges if e["relation"] == "COLLABORATED_WITH"]
-    assert all(e["support_count"] is None and e["scope"] == "whole_corpus" for e in stored)
+    assert not stored
 
 
 def test_each_computed_link_counts_only_what_its_own_two_ends_share(toolset):

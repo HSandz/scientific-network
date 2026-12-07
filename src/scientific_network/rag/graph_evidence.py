@@ -25,16 +25,8 @@ from typing import Any, Iterable
 MAX_RESULT_NODES = 10
 MAX_ANCHORS = 4
 MAX_LIST_PAPERS = 12
-MAX_LEADER_PAPERS = 5
 MAX_CONNECTORS = 8
-MAX_COMPARED_EVIDENCE = 4
 MAX_TREND_EVIDENCE = 4
-EVIDENCE_RELATIONS: tuple[str, ...] = (
-    "AUTHORED", "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "HAS_TOPIC",
-    "COLLABORATED_WITH", "COAUTHORED_WITH", "CITES",
-)
-#: Stored relations whose support count covers the whole corpus, whatever the question asked.
-CORPUS_WIDE_RELATIONS = frozenset({"COLLABORATED_WITH", "COAUTHORED_WITH"})
 SUBJECT_RELATIONS: tuple[str, ...] = ("HAS_TOPIC", "USES_METHOD", "ADDRESSES_TASK", "USES_DATASET")
 COMPUTED_RELATION = "SHARED_PAPERS"
 
@@ -146,19 +138,15 @@ def _paper_affiliation_edges(backend: Any, nodes: dict[str, dict[str, Any]]) -> 
 
 
 def _assemble(
-    backend: Any, nodes: list[dict[str, Any]], computed: list[dict[str, Any]], *, filtered: bool = False,
+    backend: Any, nodes: list[dict[str, Any]], computed: list[dict[str, Any]], *,
+    relations: tuple[str, ...] = (), paper_affiliations: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     unique: dict[str, dict[str, Any]] = {}
     for node in nodes:
         unique.setdefault(node["id"], node)
-    stored = [edge_dict(e) for e in backend.induced_edges(list(unique), list(EVIDENCE_RELATIONS))]
-    if filtered:
-        # The stored count is over all papers; beside a restricted result it would read as restricted.
-        for edge in stored:
-            if edge["relation"] in CORPUS_WIDE_RELATIONS:
-                edge["support_count"] = None
-                edge["scope"] = "whole_corpus"
-    edges = stored + [edge_dict(e) for e in _paper_affiliation_edges(backend, unique)]
+    edges = [edge_dict(e) for e in backend.induced_edges(list(unique), list(relations))] if relations else []
+    if paper_affiliations:
+        edges.extend(edge_dict(e) for e in _paper_affiliation_edges(backend, unique))
     edges += [edge_dict(e) for e in computed if e["source"] in unique and e["target"] in unique]
     return list(unique.values()), edges
 
@@ -191,7 +179,7 @@ def paper_list_graph(
     # Organizations reach papers only through researchers; a bare list is joined by its authors.
     if organizations or not anchor_ids:
         nodes += _named_nodes(backend, _researchers_on(backend, organizations, paper_ids), "connector")
-    return _assemble(backend, nodes, [], filtered=bool(filters))
+    return _assemble(backend, nodes, [], relations=("AUTHORED", *SUBJECT_RELATIONS), paper_affiliations=bool(organizations))
 
 
 def ranked_graph(
@@ -202,11 +190,9 @@ def ranked_graph(
     value_key: str = "paper_count",
     metric_label: str | None = None,
     papers_by_id: dict[str, Iterable[str]] | None = None,
-    compare: bool = False,
     context_rows: list[dict[str, Any]] | None = None,
-    filtered: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The leading entities of a ranking, what they are ranked about, and the leader's evidence.
+    """The leading entities of a ranking and the matching paper count for each anchor.
 
     Rows carry ``id``, ``name`` and ``type``. A computed edge joins a ranked entity to an
     anchor. Its count is **that pair's** number of papers: the entity's complete matching set
@@ -215,8 +201,6 @@ def ranked_graph(
     (``joint_with``), because the count satisfies all of them. Without the paper sets, a
     stored count (``subject_papers``) is used only when there is exactly one anchor.
 
-    The leader (each side, in a comparison) also gets the chain behind its count: papers,
-    and for an organization the researchers who listed it on them.
     """
     shown = rows[:MAX_RESULT_NODES]
     if not shown:
@@ -254,18 +238,7 @@ def ranked_graph(
     for row in list(context_rows or [])[: max(0, MAX_RESULT_NODES - len(shown))]:
         add(row, "comparison", None)
 
-    # A comparison shows what stands behind each side; a ranking, what stands behind its leader.
-    explained = shown[:MAX_COMPARED_EVIDENCE] if compare else shown[:1]
-    per_entity = 3 if compare else MAX_LEADER_PAPERS
-    for row in explained:
-        evidence = list(row.get("paper_ids") or [])[:per_entity]
-        if not evidence:
-            continue
-        nodes += _evidence_papers(backend, evidence, per_entity)
-        if row.get("type") == "Organization":
-            researchers = _researchers_on(backend, [str(row["id"])], evidence)
-            nodes += _named_nodes(backend, researchers[:per_entity + 1], "connector")
-    return _assemble(backend, nodes, computed, filtered=filtered)
+    return _assemble(backend, nodes, computed)
 
 
 def subject_graph(
@@ -287,7 +260,7 @@ def subject_graph(
         nodes += _evidence_papers(backend, papers_by_id.get(str(row["id"]), []), 3)
     if not any(n["label"] == "Paper" for n in nodes):
         return nodes, []
-    return _assemble(backend, nodes, [], filtered=True)
+    return _assemble(backend, nodes, [], relations=SUBJECT_RELATIONS)
 
 
 def papers_and_subjects_graph(backend: Any, paper_ids: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -300,4 +273,4 @@ def papers_and_subjects_graph(backend: Any, paper_ids: list[str]) -> tuple[list[
     for row in links["rows"]:
         shared[row["neighbor_id"]].append(row["center_id"])
     connectors = _most_frequent({k: v for k, v in shared.items() if len(set(v)) > 1}, MAX_CONNECTORS)
-    return _assemble(backend, papers + _named_nodes(backend, connectors, "connector"), [], filtered=True)
+    return _assemble(backend, papers + _named_nodes(backend, connectors, "connector"), [], relations=SUBJECT_RELATIONS)

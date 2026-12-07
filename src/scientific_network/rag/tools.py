@@ -1936,8 +1936,8 @@ class RAGToolset:
             context += [i for k, v in anchors.items() if k not in ("paper", "venue") for i in v[:2]]
             nodes, edges = ranked_graph(
                 self.backend, shown, anchor_ids=context, value_key=value_key, metric_label=METRIC_LABELS[value_key],
-                papers_by_id={r["id"]: groups[r["id"]] for r in listed}, compare=comparing,
-                context_rows=context_rows, filtered=bool(flt or anchors),
+                papers_by_id={r["id"]: groups[r["id"]] for r in listed},
+                context_rows=context_rows,
             )
 
         evidence_rows = shown[:5]
@@ -2018,7 +2018,7 @@ class RAGToolset:
         context += [i for i in args["entity_ids"] if not i.startswith(("organization:", "paper:", "venue:"))]
         nodes, edges = ranked_graph(
             self.backend, totals, anchor_ids=context, metric_label=METRIC_LABELS["paper_count"],
-            papers_by_id=dict(shown), compare=named, filtered=True,
+            papers_by_id=dict(shown),
         ) if base else ([], [])
         note = f"Counted papers per year for {len(shown)} organization(s) ({scope})."
         if len(ordered) > len(shown):
@@ -2137,7 +2137,7 @@ class RAGToolset:
         context += [i for k, v in anchors.items() if k not in ("paper", "venue") for i in v[:2]]
         nodes, edges = ranked_graph(
             self.backend, shown, anchor_ids=context, value_key=value_key, metric_label=METRIC_LABELS[value_key],
-            papers_by_id={r["id"]: subject_groups.get(r["id"], []) for r in shown}, filtered=True,
+            papers_by_id={r["id"]: subject_groups.get(r["id"], []) for r in shown},
         )
         shown_pids = [p for r in shown for p in r["paper_ids"]]
         caveats = self._attribution_caveats()

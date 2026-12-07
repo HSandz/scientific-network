@@ -199,6 +199,8 @@ export interface BarItem {
   kind?: string;
   href?: string;
   onClick?: () => void;
+  scaleMax?: number;
+  formattedValue?: string;
   /** Shown for comparison only: drawn as an outline. */
   muted?: boolean;
 }
@@ -224,9 +226,9 @@ export const BarList: React.FC<{
                 {it.note && <small>{it.note}</small>}
               </span>
               <span className="barlist-track" aria-hidden="true">
-                <span className="barlist-bar" style={{ width: `${Math.max(1.5, (it.value / top) * 100)}%` }} />
+                <span className="barlist-bar" style={{ width: `${Math.max(1.5, (it.value / (it.scaleMax ?? top)) * 100)}%` }} />
               </span>
-              <span className="barlist-value">{format(it.value)}</span>
+              <span className="barlist-value">{it.formattedValue ?? format(it.value)}</span>
             </>
           );
           return (

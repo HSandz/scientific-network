@@ -59,3 +59,60 @@ def test_meter_adds_every_call_including_rejected_json():
         ask(meter)
     assert meter.tokens == 315
     assert meter.config.model == "m"
+
+
+def test_answer_steps_preserve_an_explicit_valid_selection():
+    steps = [_answer_step(1, {"year": 2021}), _answer_step(2, {"year": 2025})]
+    assert conversation.select_answer_steps(steps, [1]) == [steps[0]]
+    assert conversation.select_answer_steps(steps, [2, 1, 2]) == steps[::-1]
+
+
+def _answer_step(number, filters=None, **args):
+    return {
+        "step": number, "tool": "neighbors", "status": "ok", "rows": [{"id": "organization:other"}],
+        "args": {"node_id": "organization:example", "filters": filters or {}, **args},
+    }
+
+
+def test_answer_step_fallback_keeps_refinement_and_other_period():
+    steps = [
+        _answer_step(1),
+        _answer_step(2, {"year": 2021}),
+        _answer_step(3, {"year_min": 2021, "year_max": 2021, "venue": "AAAI"}),
+        _answer_step(4, {"year": 2025}),
+    ]
+    assert conversation.select_answer_steps(steps) == steps[2:]
+    steps[2]["metric"] = "share"
+    assert conversation.select_answer_steps(steps) == steps[1:]
+
+
+def test_invalid_answer_declaration_reports_numbers_and_falls_back():
+    selected = _answer_step(1)
+    lookup = {**_answer_step(2), "tool": "find"}
+    empty = {**_answer_step(3), "rows": []}
+    invalid = []
+    assert conversation.select_answer_steps([selected, lookup, empty], [1, 2, 3, 9], invalid=invalid) == [selected]
+    assert invalid == [2, 3, 9]
+
+
+def test_single_ranked_entity_with_context_has_a_count_chart():
+    step = {
+        "result_kind": "ranking", "metric": "citations",
+        "columns": [{"key": "citations", "label": "Citations", "format": "int"}],
+    }
+    view = conversation.evidence_view(step)
+    assert view["primary"] == "chart"
+    assert view["chart"] == {
+        "type": "bars", "value": "citations", "label": "Citations", "format": "int", "measure": "citations",
+    }
+
+
+def test_a_paper_list_charts_citations_only_when_sorted_by_citations():
+    step = {
+        "result_kind": "paper_list", "metric": "in_citations", "args": {"sort": "citations"},
+        "columns": [{"key": "in_citations", "label": "Citations", "format": "int"}],
+    }
+    assert conversation.evidence_view(step)["primary"] == "papers"
+    assert conversation.evidence_view(step)["chart"]["value"] == "in_citations"
+    step["args"]["sort"] = "recent"
+    assert conversation.evidence_view(step)["chart"] == {}

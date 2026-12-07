@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { citingBlocks, type GNode } from "../../lib/askModel";
+import { citingBlocks, primaryEvidenceTab, type GNode } from "../../lib/askModel";
 import { walkStatus } from "../../lib/walkStatus";
 import { WalkInspector } from "./WalkInspector";
 import { useAskSession } from "../../lib/askSession";
@@ -153,14 +153,13 @@ export const AskWorkspace: React.FC = () => {
     }
   }, [route]);
 
-  // While an answer is being worked out the canvas shows the walk. Once it is done: the graph
-  // when there is one, otherwise the chart, otherwise the table.
+  // During execution show the live graph. Respect the finished result’s primary view.
   const working = selected?.status === "running";
   useEffect(() => {
     if (!evidence || tabTouched) return;
     if (working) return setTab("Graph", false);
-    setTab(evidence.graph ? "Graph" : evidence.chart.kind !== "none" ? "Chart" : evidence.tables.length ? "Table" : "Papers", false);
-  }, [!!evidence?.graph, evidence?.chart.kind, evidence?.tables.length, tabTouched, selected?.id, working]);
+    setTab(primaryEvidenceTab(evidence), false);
+  }, [!!evidence?.graph, evidence?.chart.kind, evidence?.tables.length, evidence?.primary, evidence?.excerpts.length, tabTouched, selected?.id, working]);
 
   const openEvidence = useCallback(
     (turnId: string, footnote?: number) => {

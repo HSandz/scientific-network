@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "apps/research-explorer/scripts"
+CLEAR_LAYOUT = {"sameColumn": 0, "edgeThroughNode": 0, "overlappingNodes": 0}
 
 
 @pytest.fixture
@@ -22,7 +23,7 @@ def test_a_lookup_cannot_satisfy_an_answer_expectation(checks):
             {"step": 1, "tool": "find", "rows": [{"type": "Organization", "id": "organization:example"}]},
             {"step": 2, "tool": "aggregate", "args": {"by": "researcher"}, "rows": [{"type": "Researcher"}]},
         ]},
-        "render": {"answerSteps": [2], "edgeCount": 0, "intraColumn": 0},
+        "render": {"answerSteps": [2], "edgeCount": 0, "intraColumn": 0, "visual": [CLEAR_LAYOUT, CLEAR_LAYOUT]},
     }
     result = checks.score(case, recording)
     assert not result["structural_pass"]
@@ -44,19 +45,49 @@ def test_replay_checks_what_the_selected_answer_actually_measured(checks):
         "run": 1,
         "final": {"outcome": "answered", "answer_steps": [2], "steps": [step]},
         "render": {"answerSteps": [2], "chartSteps": [2], "tableSteps": [1, 2],
-                   "edgeCount": 4, "intraColumn": 1},
+                   "edgeCount": 4, "intraColumn": 2,
+                   "visual": [dict(CLEAR_LAYOUT, sameColumn=1), CLEAR_LAYOUT]},
     }
     result = checks.score(case, recording)
     assert result["structural_pass"]
     assert not result["render_pass"]
     assert result["chart_measure_mismatch"]
     assert result["non_answer_view"]
-    assert checks.aggregate([result])["graph_edges"]["same_column_rate"] == 0.25
+    graph_edges = checks.aggregate([result])["graph_edges"]
+    assert graph_edges["same_column_rate"] == 0.25
+    assert graph_edges["legacy_under_1px_rate"] == 0.5
+
+
+def test_full_collection_period_is_equivalent_to_omitting_bounds(checks):
+    first, last = checks.CORPUS_YEARS
+    full = {"year_min": first, "year_max": last}
+    assert checks.has_filters({"args": {"filters": {"venue": "AAAI"}}}, {**full, "venue": ["AAAI"]})
+    assert checks.has_filters({"args": {"period": [first, last]}}, full)
+    assert not checks.has_filters({"args": {"filters": {"year_min": first + 1}}}, full)
+
+
+def test_legacy_edge_count_cannot_fail_the_visual_check(checks):
+    case = {"id": "fixture", "expect": {"outcome_in": ["answered"]}}
+    render = {"edgeCount": 1, "intraColumn": 1, "visual": [CLEAR_LAYOUT, CLEAR_LAYOUT]}
+    record = {"run": 1, "final": {"outcome": "answered"}, "render": render}
+    assert checks.score(case, record)["render_pass"]
+    render["visual"][1] = dict(CLEAR_LAYOUT, edgeThroughNode=1)
+    assert not checks.score(case, record)["render_pass"]
+
+
+def test_scorability_reports_only_unsupported_and_planned_keys(checks):
+    cases = [{"expect": {"row_kind": ["Method", "missing"], "dims": ["year", "sector"],
+                         "filters": {"is_core": True, "year_min": 2022}}}]
+    assert checks.scorability(cases) == {
+        "cases": 1,
+        "unsupported": {"filters.is_core": 1, "row_kind.missing": 1},
+        "pending": {"dims.sector": 1},
+    }
 
 
 def test_unanswered_questions_stay_in_the_stability_denominator(checks):
     case = {"id": "fixture", "expect": {"outcome_in": ["answered"]}}
-    render = {"edgeCount": 0, "intraColumn": 0}
+    render = {"edgeCount": 0, "intraColumn": 0, "visual": [CLEAR_LAYOUT, CLEAR_LAYOUT]}
     first = checks.score(case, {"run": 1, "final": {"outcome": "answered"}, "render": render})
     second = checks.score(case, {"run": 2, "final": {"error": "connection closed"}, "render": render})
     summary = checks.aggregate([first, second])

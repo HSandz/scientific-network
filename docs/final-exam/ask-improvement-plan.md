@@ -1,7 +1,6 @@
 # Ask improvement plan (proposal, 6 December 2026)
 
-Status: **approved by the user for implementation on 6 December 2026**; to be recorded as
-decision D049, which amends spec §6.2–§6.4. Implementation brief:
+Status: **adopted (D049)**. Implementation brief:
 [`docs/prompts/implement-ask-improvement-plan.md`](../prompts/implement-ask-improvement-plan.md). Evidence: [Ask audit, 6 December](ask-audit-2026-12-06.md). Defect numbers such as
 "A2" or "C14" refer to its section 3. Work entry:
 [WORK-2026-12-06-002](../work-log/2026-12-06-002-ask-improvement-plan.md).
@@ -94,10 +93,10 @@ The demo audience sees this first, and it is mostly deterministic code.
 
 - **W1.1 `answer_steps`.**
   - The decision schema gets `answer_steps: [int]`, required when `then`/`action` is `answer`.
-  - Code checks it: the steps exist, ran successfully and are not `find`. If it is missing or
-    invalid, code falls back to a better default than today's "final steps": a step is superseded
-    when a later successful step called the same tool on the same anchor, and superseded steps
-    are excluded.
+  - Code keeps the declared order and removes duplicates when all steps succeeded, returned
+    results and did more than look up names. If the declaration is missing or invalid, a
+    later successful step can supersede an earlier one only where the tool, anchor, grouping
+    and measure match and the later filters and period preserve the earlier restrictions.
   - Use it in place of `conversation.final_steps` in `agent.py` (graph, writer, outcome), in
     `answerSteps` in `askModel.ts` and in `result_context`.
   - Acceptance: collab-3, path-1 and sector-1 views show only the answering step.

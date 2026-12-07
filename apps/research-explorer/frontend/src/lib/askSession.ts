@@ -9,7 +9,7 @@ import { emptyTurn, INTERRUPTED, startRun, turnFromResult, type AskMode, type Ru
 import { historyBefore } from "./askHistory";
 import { newId, titleFor, useConversations, type StoredTurn } from "./conversations";
 
-export type EvidenceTab = "Graph" | "Chart" | "Table" | "Papers";
+export type EvidenceTab = "Graph" | "Chart" | "Table" | "Papers" | "Excerpts";
 
 const DOCK_KEY = "rtn-ask-dock";
 const readDockPref = (): "open" | "closed" | null => {

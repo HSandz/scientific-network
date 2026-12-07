@@ -75,7 +75,7 @@ _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?
 
 DECISION_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "required": ["language", "question", "action", "calls", "then", "message"],
+    "required": ["language", "question", "action", "calls", "then", "message", "answer_steps"],
     "properties": {
         "language": {"type": "string"},
         "question": {"type": "string"},
@@ -90,6 +90,7 @@ DECISION_SCHEMA: dict[str, Any] = {
             },
         },
         "then": {"type": "string", "enum": ["answer", "continue"]},
+        "answer_steps": {"type": "array", "maxItems": MAX_CALLS, "items": {"type": "integer", "minimum": 1}},
         "message": {"type": "string"},
     },
 }
@@ -117,6 +118,11 @@ def system_prompt() -> str:
         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
         "read them before deciding what to do next.\n"
         "- answer: the results so far are enough, or show that the question cannot be answered.\n"
+        "- Include answer_steps as the step numbers that directly answer the question whenever action or then "
+        "is answer, or use an empty array otherwise. Exclude name lookups, abandoned attempts and steps used only as inputs. "
+        "Check the restrictions in each selected step. When a call was corrected, select its replacement. "
+        "If you already tried several interpretations and need to see the new results to choose, use then=continue. "
+        "Put the main measure first.\n"
         "- clarify: the question cannot be run as asked; put one short question in 'message', in the user's language.\n"
         "- decline: not a request about these papers (a greeting, thanks, a question about you, an unrelated "
         "request); reply in 'message' in at most two sentences, in the user's language, stating no facts or numbers.\n"
@@ -476,12 +482,41 @@ class _Run:
                 out.append({"id": entity_id, "name": found["name"], "entity_type": found["type"], "text": found["name"]})
         return out[:12]
 
-    def graph(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        final = {s["step"] for s in conversation.final_steps(self.steps)}
-        return union_graph([
-            (r, step["step"] in final) for r, step in zip(self.results, self.steps)
-            if r is not None and r.tool != "find"
+    def graph(self, answering: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        if answering and answering[0]["result_kind"] == "path":
+            result = self.results[answering[0]["step"] - 1]
+            return (result.subgraph_nodes, result.subgraph_edges) if result is not None else ([], [])
+        selected = {step["step"] for step in answering}
+        nodes, edges = union_graph([
+            (result, True) for step, result in zip(self.steps, self.results)
+            if step["step"] in selected and result is not None
         ])
+        by_id = {node["id"]: node for node in nodes}
+        by_edge = {edge["edge_id"]: edge for edge in edges}
+        pending = [n for step in answering for n in step["depends_on"]]
+        visited = set(selected)
+        while pending:
+            number = pending.pop()
+            if number in visited:
+                continue
+            visited.add(number)
+            step, result = self.steps[number - 1], self.results[number - 1]
+            pending.extend(step["depends_on"])
+            if result is None or step["tool"] == "find":
+                continue
+            connectors = {
+                node["id"]: node for node in result.subgraph_nodes if node.get("role") in {"anchor", "connector"}
+            }
+            for edge in result.subgraph_edges:
+                first, second = edge["source"], edge["target"]
+                if first in by_id and second in connectors:
+                    by_id.setdefault(second, connectors[second])
+                elif second in by_id and first in connectors:
+                    by_id.setdefault(first, connectors[first])
+                else:
+                    continue
+                by_edge.setdefault(edge["edge_id"], edge)
+        return list(by_id.values()), list(by_edge.values())
 
 
 def union_graph(results: list[tuple[ToolResult, bool]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -615,6 +650,7 @@ def stream_ask(
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
     rounds = 0
+    declared_steps = None
 
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     while True:
@@ -632,7 +668,7 @@ def stream_ask(
             )
         try:
             decided = llm.complete(
-                prompt_version=AGENT_PROMPT_VERSION, system=system, user="\n\n".join(parts),
+                prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
                 schema=decision_schema(bool(run.steps)), schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
@@ -672,7 +708,7 @@ def stream_ask(
                 if step is None:
                     continue
                 ran.append(step)
-                nodes, edges = run.graph()
+                nodes, edges = run.graph(conversation.select_answer_steps(run.steps))
                 yield {"event": "plan", "data": {"mode": mode, "plan": _plan(run.steps), "linked": run.linked()}}
                 yield {"event": "step", "data": step}
                 yield {"event": "subgraph", "data": {"nodes": nodes, "edges": edges}}
@@ -684,6 +720,7 @@ def stream_ask(
             last_round_failed = len(run.problems) > problems_before or any(s["status"] != "ok" for s in ran)
             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
+                declared_steps = decided.get("answer_steps")
                 break
             if run.calls_made >= MAX_CALLS or rounds >= MAX_ROUNDS or clock() - started > TIME_BUDGET_S:
                 exhausted = True
@@ -714,6 +751,8 @@ def stream_ask(
         if not run.steps and rounds < MAX_ROUNDS:
             run.problems.append("Nothing has been retrieved yet. Call a tool, or use clarify or decline.")
             continue
+        if action == "answer":
+            declared_steps = decided.get("answer_steps")
         break
 
     same_name = run.unresolved_name()
@@ -728,23 +767,28 @@ def stream_ask(
         yield {"event": "done", "data": _payload(run, question=question, language=language, answer=text, outcome="unsupported")}
         return
 
-    finals = {s["step"] for s in conversation.final_steps(run.steps)} or {s["step"] for s in run.steps}
+    invalid_answer_steps: list[int] = []
+    answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
+    finals = {s["step"] for s in answering}
+    for step in answering:
+        step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
     written = write_answer(
-        question, run.steps, llm, final_numbers=finals, language=language,
+        question, answering or run.steps, llm, final_numbers=finals, language=language,
         standalone=standalone,
     )
-    labels = label_answer_evidence(written["answer"], run.steps)
-    nodes, edges = run.graph()
-    paper_ids = list(dict.fromkeys(p for s in run.steps if s["tool"] != "find" for p in s["paper_ids"]))
-    outcome = _outcome(run, unfinished=exhausted or last_round_failed)
-    searched = {s["tool"] for s in run.substantive()}
+    labels = label_answer_evidence(written["answer"], answering)
+    nodes, edges = run.graph(answering)
+    paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
+    outcome = _outcome(run, answering=answering, unfinished=exhausted or last_round_failed)
+    searched = {s["tool"] for s in answering}
     shown_mode = (
         "global" if searched == {"search_communities"} else "local" if searched == {"search_text"} else "multi_hop"
     )
     failed = next((s["step"] for s in run.steps if s["status"] != "ok"), None)
     final = _payload(
         run, question=question, language=language, mode=shown_mode, outcome=outcome,
+        answer_steps=[s["step"] for s in answering],
         stopped_reason={"answered": None, "partial": "partial", "empty": "empty_step", "not_found": "empty_step",
                         "unsupported": "unsupported", "error": "tool_error"}[outcome],
         stopped_at_step=None if outcome == "answered" else failed,
@@ -757,6 +801,8 @@ def stream_ask(
         ai_generated_label="AI-generated from graph data" if written["source"] == "model" else "Written from graph query results",
         agent={"rounds": rounds, "tool_calls": run.calls_made},
     )
+    if invalid_answer_steps:
+        final["invalid_answer_steps"] = invalid_answer_steps
     if standalone != question:
         final["read_as"] = standalone
     yield from _tokens(labels["answer"])
@@ -767,10 +813,8 @@ def stream_ask(
     yield {"event": "done", "data": final}
 
 
-def _outcome(run: _Run, *, unfinished: bool) -> str:
-    only_lookups = all(s["tool"] == "find" for s in run.steps)
-    answered = run.substantive() or (only_lookups and any(s["status"] == "ok" for s in run.steps))
-    if answered:
+def _outcome(run: _Run, *, answering: list[dict[str, Any]], unfinished: bool) -> str:
+    if answering:
         return "partial" if unfinished else "answered"
     attempted = [s for s in run.steps if s["tool"] != "find"]
     statuses = {s["status"] for s in attempted}

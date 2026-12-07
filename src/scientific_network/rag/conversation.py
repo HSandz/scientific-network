@@ -19,6 +19,7 @@ import json
 from typing import Any
 
 from scientific_network.rag.llm import InvalidJSONError
+from scientific_network.rag.tools import normalize_filters
 
 TOKEN_LIMIT = 50_000
 # A new question is accepted only while this much is left. It is a margin above the largest
@@ -132,6 +133,82 @@ def final_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [s for s in searched if s.get("step") not in used] or searched
 
 
+def select_answer_steps(
+    steps: list[dict[str, Any]], declared: list[int] | None = None, *,
+    invalid: list[int] | None = None,
+) -> list[dict[str, Any]]:
+    """Keep a valid selection. Otherwise discard only retries that refine the same result."""
+    worked = [
+        s for s in steps if s.get("status", "ok") == "ok" and not s.get("empty")
+        and s.get("rows") and s["tool"] != "find"
+    ]
+    by_step = {s["step"]: s for s in worked}
+    if declared:
+        missing = [n for n in declared if type(n) is not int or n not in by_step]
+        if not missing:
+            return [by_step[n] for n in dict.fromkeys(declared)]
+        if invalid is not None:
+            invalid.extend(missing)
+
+    anchor_keys = (
+        "node_id", "source_id", "target_id", "node_or_community_id", "community_id",
+        "entity_id", "entity_ids", "subject_or_kind", "scope", "query", "relation",
+    )
+
+    def shape(step: dict[str, Any]) -> tuple:
+        args = step.get("args") or {}
+        anchor = tuple(
+            (key, tuple(sorted(map(str, value))) if isinstance(value, list) else str(value))
+            for key in anchor_keys if (value := args.get(key)) is not None
+        )
+        return step["tool"], anchor, args.get("by"), step.get("metric")
+
+    def restrictions(step: dict[str, Any]) -> dict[str, Any]:
+        args = step.get("args") or {}
+        filters = normalize_filters({**(args.get("filters") or {}), **(step.get("filters") or {})})
+        if args.get("period"):
+            filters["period"] = tuple(args["period"])
+        return {k: frozenset(v) if isinstance(v, list) else v for k, v in filters.items()}
+
+    survivors = []
+    later: dict[tuple, list[dict[str, Any]]] = {}
+    for step in sorted(worked, key=lambda item: item["step"], reverse=True):
+        args = step.get("args") or {}
+        # A trace truncated for display cannot establish that two anchors match.
+        if "entity_ids_count" in args or "node_id_count" in args:
+            survivors.append(step)
+            continue
+        scopes = later.setdefault(shape(step), [])
+        scope = restrictions(step)
+        if not any(scope.items() <= newer.items() for newer in scopes):
+            survivors.append(step)
+            scopes.append(scope)
+    return final_steps(survivors[::-1])
+
+
+def evidence_view(step: dict[str, Any]) -> dict[str, Any]:
+    """Declare the initial view and what to plot using the result contract."""
+    kind = step.get("result_kind")
+    chart = dict(step.get("chart") or {})
+    metric = step.get("metric")
+    citation_list = kind == "paper_list" and (step.get("args") or {}).get("sort") == "citations"
+    if not chart and (kind in {"ranking", "comparison"} or citation_list) and metric:
+        column = next((c for c in step.get("columns") or [] if c["key"] == metric), None)
+        if column:
+            chart = {"type": "bars", "value": metric, "label": column["label"], "format": column["format"]}
+    if kind == "trend" and step.get("metric") in {"total_papers", "paper_count", "count_change"} and chart.get("points"):
+        chart.update(points="papers_by_year", measure="paper_count", format="int", label="Papers per year")
+    if chart and not chart.get("measure"):
+        chart["measure"] = chart.get("value") or chart.get("points") or step.get("metric")
+    primary = {
+        "ranking": "chart", "comparison": "chart", "series": "chart", "trend": "chart", "growth": "chart",
+        "neighborhood": "graph", "path": "graph", "paper_list": "papers", "context": "excerpts",
+        "findings": "excerpts", "report": "excerpts", "profile": "card",
+    }.get(kind, "table")
+    layout = {"neighborhood": "radial", "profile": "radial", "path": "path"}.get(kind, "layered")
+    return {"primary": primary, "chart": chart, "graph_layout": layout}
+
+
 def _row_entities(row: dict[str, Any]) -> list[tuple[str, str]]:
     """(ID, name) of the entities a result row names."""
     if "source_name" in row and "target_name" in row:  # one hop of a path
@@ -146,7 +223,8 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
     if result.get("status") != "ok" or result.get("mode") in ("chat", "fallback"):
         return None
     steps = list(result.get("steps") or [])
-    finals = final_steps(steps)
+    declared = result.get("answer_steps")
+    finals = select_answer_steps(steps, declared) if declared is not None else final_steps(steps)
     if not finals:
         return None
     last = finals[-1]
@@ -188,6 +266,7 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (str, int))},
         "calls": [
             {"tool": s["tool"], "args": {k: v for k, v in (s.get("args") or {}).items() if v not in (None, "", [], {})}}
-            for s in steps if s.get("status", "ok") == "ok" and s.get("tool") != "find"
+            for s in (finals if declared is not None else steps)
+            if s.get("status", "ok") == "ok" and s.get("tool") != "find"
         ][-HISTORY_MAX_CALLS:],
     }

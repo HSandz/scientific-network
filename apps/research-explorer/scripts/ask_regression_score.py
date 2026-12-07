@@ -3,6 +3,9 @@ from collections import Counter, defaultdict
 from math import ceil
 from statistics import median
 
+from scientific_network.rag.catalog import _FILTER_PROPERTIES
+from scientific_network.rag.tools import ALLOWED_LABELS, CORPUS_YEARS, PAPER_FILTER_KEYS
+
 OUTCOME_ALIASES = {
     "clarification": "clarify", "declined": "decline", "out_of_scope": "decline",
     "chat": "chat_reply",
@@ -19,6 +22,41 @@ MEASURE_ALIASES = {
     "in_citations": "citations", "papers_by_year": "paper_count",
     "share_by_year": "share", "total_papers": "paper_count",
 }
+
+
+ROW_KIND_VOCABULARY = {label.casefold() for label in ALLOWED_LABELS} | set(ROW_KINDS.values()) | {
+    "community", "sector", "total", "year",
+}
+PENDING_VOCABULARY = {
+    "filters": {"sector", "dataset_all"},  # W3.2 and W3.3
+    "dims": {"sector"},
+    "row_kind": {"sector"},
+    "result_kind": {"profile"},  # W3.4
+}
+CHECKED_VOCABULARIES = {
+    "filters": set(_FILTER_PROPERTIES) | PAPER_FILTER_KEYS,
+    "dims": set(DIMENSION_FIELDS),
+    "row_kind": ROW_KIND_VOCABULARY,
+    "result_kind": set(ROW_KINDS) | {"community", "entity", "neighborhood", "path", "ranking",
+                                    "comparison", "series", "trend", "growth", "profile"},
+}
+
+
+def scorability(cases):
+    """Count unsupported and planned expectation keys without exposing any case."""
+    unknown, pending = Counter(), Counter()
+    for case in cases:
+        for field, vocabulary in CHECKED_VOCABULARIES.items():
+            expectation = case["expect"].get(field)
+            keys = set(expectation) if field == "filters" and expectation else values(expectation)
+            for key in keys:
+                name = f"{field}.{key}"
+                if key in PENDING_VOCABULARY[field]:
+                    pending[name] += 1
+                elif key not in vocabulary:
+                    unknown[name] += 1
+    return {"cases": len(cases), "unsupported": dict(sorted(unknown.items())),
+            "pending": dict(sorted(pending.items()))}
 
 
 def outcome(final, terminal):
@@ -92,7 +130,10 @@ def has_filters(step, expected):
     if isinstance(period, list) and len(period) == 2:
         filters.setdefault("year_min", period[0])
         filters.setdefault("year_max", period[1])
-    return all(values(val) == values(filters.get(key)) for key, val in expected.items())
+    # On a closed corpus, an explicit full period and omitted bounds are equivalent.
+    # Keep the check on a full-period expectation: a narrower actual scope still fails.
+    defaults = dict(zip(("year_min", "year_max"), CORPUS_YEARS))
+    return all(values(val) == values(filters.get(key, defaults.get(key))) for key, val in expected.items())
 
 
 def measure_key(value):
@@ -201,7 +242,9 @@ def score(case, record, previous=None):
     # A ranked table or chart from another tool is allowed if selected as another answering part.
     # With the legacy contract, the expectations can identify superseded or irrelevant steps.
     non_answer = (chart_numbers | table_numbers) - (answer_numbers if final.get("answer_steps") is not None else wanted)
-    non_answer_view = bool(non_answer) and comparable
+    non_answer_view = comparable and bool(
+        non_answer or (chart_numbers or table_numbers) and assertions.get("answer_selection") is False
+    )
     edge_ids = set(render.get("graphEdgeIds") or [])
     rendered_steps = {step.get("step") for step in final.get("steps") or []
                       if edge_ids.intersection(step.get("evidence_ids") or [])}
@@ -212,12 +255,15 @@ def score(case, record, previous=None):
     expected_measure = expect.get("measure") or (final.get("intent") or {}).get("measure")
     chart_measures = {chart_measure(by_number[n]) for n in chart_numbers if n in by_number} - {None}
     chart_mismatch = bool(expected_measure and chart_measures and chart_measures != {expected_measure})
-    intra = render["intraColumn"]
-    render_pass = not (non_answer_view or chart_mismatch or intra)
+    layouts = render["visual"]
+    same_column = max((layout["sameColumn"] for layout in layouts), default=0)
+    legacy_intra = render["intraColumn"]
+    render_pass = not (non_answer_view or chart_mismatch or any(any(layout.values()) for layout in layouts))
     return {
         "id": case["id"], "run": record["run"], "outcome": result,
         "assertions": assertions, "structural_pass": all(assertions.values()),
-        "render_pass": render_pass, "edge_count": render["edgeCount"], "intra_column_edges": intra,
+        "render_pass": render_pass, "edge_count": render["edgeCount"], "intra_column_edges": same_column,
+        "legacy_intra_column_edges": legacy_intra, "visual": layouts,
         "non_answer_view": non_answer_view, "chart_measure_mismatch": chart_mismatch,
         "answerable_declined_or_clarified": answerable and declined,
         "latency_s": record.get("elapsed"),
@@ -251,6 +297,7 @@ def aggregate(scores):
     rows = [s["assertions"]["row_kind"] for s in scores if "row_kind" in s["assertions"]]
     edges = sum(s["edge_count"] for s in scores)
     intra = sum(s["intra_column_edges"] for s in scores)
+    legacy_intra = sum(s["legacy_intra_column_edges"] for s in scores)
     return {
         "turns": len(scores),
         "structural_pass": sum(s["structural_pass"] for s in scores),
@@ -260,7 +307,15 @@ def aggregate(scores):
         "row_kind": {"matched": sum(rows), "expected": len(rows), "rate": rate(sum(rows), len(rows))},
         "outcomes": dict(Counter(s["outcome"] for s in scores)),
         "same_plan": {"stable": stable, "questions": len(plans), "rate": rate(stable, len(plans))},
-        "graph_edges": {"total": edges, "same_column": intra, "same_column_rate": rate(intra, edges)},
+        "graph_edges": {"total": edges, "same_column": intra, "same_column_rate": rate(intra, edges),
+                        "legacy_under_1px": legacy_intra, "legacy_under_1px_rate": rate(legacy_intra, edges)},
+        "visual": {
+            viewport: {
+                key: sum(s["visual"][i][key] for s in scores)
+                for key in ("sameColumn", "edgeThroughNode", "overlappingNodes")
+            }
+            for i, viewport in enumerate(("desktop", "phone"))
+        },
         "graphs_with_edges": sum(bool(s["edge_count"]) for s in scores),
         "graphs_with_same_column_edges": sum(bool(s["intra_column_edges"]) for s in scores),
         "non_answer_views": sum(s["non_answer_view"] for s in scores),

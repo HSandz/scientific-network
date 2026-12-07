@@ -143,7 +143,12 @@
 .evidence { display: flex; flex-direction: column; min-height: 0; background: var(--surface); flex: 1; min-width: 0; }
 .ev-head { display: flex; align-items: center; flex-wrap: wrap; column-gap: 16px; padding: 10px 16px 0; border-bottom: 1px solid var(--rule); }
 .ev-actions { display: flex; gap: 8px; margin-left: auto; padding-bottom: 8px; }
-.tabs { display: flex; gap: 4px; }
+.tabs { display: flex; gap: 4px; max-inline-size: 100%; overflow-x: auto; }
+.tabs > .tab { flex: none; }
+.ev-name-matches { margin-block: 1rem; }
+.ev-name-matches > summary { cursor: pointer; }
+.ev-excerpts { display: grid; gap: 1rem; padding-inline-start: 1.4rem; }
+.ev-excerpts p { margin-block: .25rem 0; }
 .tab { border: 0; background: none; padding: 8px 12px 12px; cursor: pointer; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tab[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
 .tab:disabled { cursor: default; }
@@ -169,7 +174,7 @@
 .walk-lines, .walk-sigma, .walk-labels { position: absolute; inset: 0; width: 100%; height: 100%; }
 .walk-lines { pointer-events: none; }
 /* Taller than the canvas: dragging and the wheel scroll the page instead of the camera. */
-.walk-stage.is-scrolling .walk-sigma { pointer-events: none; }
+.walk-stage.is-scrolling .walk-sigma { visibility: hidden; pointer-events: none; }
 .walk-labels { pointer-events: none; overflow: hidden; }
 .walk-edge { stroke: var(--control); stroke-opacity: .6; transition: stroke-opacity .2s; }
 .walk-edge.is-walk { stroke: var(--muted); stroke-dasharray: 5 5; }

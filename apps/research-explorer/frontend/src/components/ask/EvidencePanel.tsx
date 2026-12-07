@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import type { ChartSpec, Footnote, GNode, GraphModel, StepTable } from "../../lib/askModel";
+import type { ChartSpec, Footnote, GNode, StepTable, TurnPresentation } from "../../lib/askModel";
 import { formatCell, formatScore, graphModelToCanvasSubgraph } from "../../lib/askModel";
 import { sortedOrder, tableCsv, type SortState } from "../../lib/tableData";
 import { useHealth } from "../shell/StaleApiNotice";
@@ -16,18 +16,7 @@ import { EntityDot } from "../ui/primitives";
 
 const TABS: EvidenceTab[] = ["Graph", "Chart", "Table", "Papers"];
 
-export interface EvidenceData {
-  graph: GraphModel | null;
-  graphEmptyReason: string;
-  revealed: number;
-  done: boolean;
-  chart: ChartSpec;
-  tables: StepTable[];
-  footnotes: Footnote[];
-  resultPaperIds: string[];
-  citedPaperIds: string[];
-  targets: Record<number, string[]>;
-}
+export type EvidenceData = TurnPresentation["evidence"];
 
 /** What the canvas shows about the answer it belongs to. */
 export interface CanvasState {
@@ -93,17 +82,19 @@ export const EvidencePanel: React.FC<{
       : undefined;
   };
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabs: EvidenceTab[] = data?.excerpts.length ? [...TABS, "Excerpts"] : TABS;
   const counts: Record<EvidenceTab, string> = {
     Graph: data?.graph ? String(data.graph.nodes.length) : "",
     Chart: "",
     Table: data ? String(data.tables.reduce((a, t) => a + t.rows.length, 0) || "") : "",
     Papers: data ? String(new Set([...data.citedPaperIds, ...data.resultPaperIds]).size || "") : "",
+    Excerpts: "",
   };
   const onKey = (e: React.KeyboardEvent, i: number) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    const n = e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : (i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
-    onTab(TABS[n]);
+    const n = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    onTab(tabs[n]);
     tabRefs.current[n]?.focus();
   };
 
@@ -112,7 +103,7 @@ export const EvidencePanel: React.FC<{
       <div className="ev-head">
         <h2 className="sr-only">Evidence</h2>
         <div className="tabs" role="tablist" aria-label="Evidence views">
-          {TABS.map((t, i) => (
+          {tabs.map((t, i) => (
             <button
               key={t}
               ref={(el) => (tabRefs.current[i] = el)}
@@ -183,7 +174,24 @@ export const EvidencePanel: React.FC<{
           ) : tab === "Chart" ? (
             <EvidenceChart spec={data.chart} showOnGraph={showOnGraph} />
           ) : tab === "Table" ? (
-            <EvidenceTables tables={data.tables} showOnGraph={showOnGraph} />
+            <>
+              <EvidenceTables tables={data.tables} showOnGraph={showOnGraph} />
+              {!!data.nameMatches.length && (
+                <details className="ev-name-matches">
+                  <summary>Name matches</summary>
+                  {data.nameMatches.map((table) => <ResultTable key={table.step} table={table} showOnGraph={showOnGraph} />)}
+                </details>
+              )}
+            </>
+          ) : tab === "Excerpts" ? (
+            <ul className="ev-excerpts">
+              {data.excerpts.map((excerpt, i) => (
+                <li key={i}>
+                  {excerpt.name && <strong>{excerpt.name}</strong>}
+                  <p>{excerpt.text}</p>
+                </li>
+              ))}
+            </ul>
           ) : (
             <EvidencePapers footnotes={data.footnotes} resultPaperIds={data.resultPaperIds} flash={flash} cited={canvas.citedNumber} />
           )}
@@ -269,8 +277,9 @@ const EvidenceChart: React.FC<{ spec: ChartSpec; showOnGraph: ShowOnGraph }> = (
 };
 
 const EvidenceTables: React.FC<{ tables: StepTable[]; showOnGraph: ShowOnGraph }> = ({ tables, showOnGraph }) => {
-  const [which, setWhich] = useState(tables.length - 1);
-  useEffect(() => setWhich(tables.length - 1), [tables.length]);
+  const firstStep = tables[0]?.step;
+  const [which, setWhich] = useState(firstStep);
+  useEffect(() => setWhich(firstStep), [firstStep, tables[0]?.title]);
   if (!tables.length)
     return (
       <div className="ev-empty">
@@ -278,13 +287,13 @@ const EvidenceTables: React.FC<{ tables: StepTable[]; showOnGraph: ShowOnGraph }
         <p>No result rows for this answer.</p>
       </div>
     );
-  const t = tables[Math.max(0, Math.min(which, tables.length - 1))];
+  const t = tables.find((table) => table.step === which) ?? tables[0];
   return (
     <div>
       {tables.length > 1 && (
         <div className="seg-steps" role="group" aria-label="Result step">
-          {tables.map((x, i) => (
-            <button key={x.step} type="button" aria-pressed={i === which} onClick={() => setWhich(i)}>
+          {tables.map((x) => (
+            <button key={x.step} type="button" aria-pressed={x.step === t.step} onClick={() => setWhich(x.step)}>
               Step {x.step}: {x.title}
             </button>
           ))}

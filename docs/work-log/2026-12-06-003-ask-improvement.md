@@ -2,12 +2,12 @@
 
 | Field | Value |
 | --- | --- |
-| Status | in_progress |
+| Status | partial |
 | Recorded | 2026-12-06 00:39 +07:00 (Asia/Bangkok) |
 | Work performed | 2026-12-06 |
 | Contributor | Codex |
 | Related task | [WORK-2026-12-06-002](2026-12-06-002-ask-improvement-plan.md) |
-| Git state | `main` at `dcae706` with pre-existing worktree changes |
+| Git state | W0 and W1 have local checkpoints. W2–W8 are pending |
 
 ## Objective
 
@@ -56,11 +56,62 @@ assessed using a different definition. One-slot median/p95 were **5.12/13.43 s**
 and **5,547/13,324 tokens**. Archive latency is **5.5/15.3 s** under the same p95
 calculation, compared with the plan's approximate 25 s audit p95.
 
+## W1 checkpoint
+
+D049 started after local commit `d06ab74`. W1 adds answer-step validation and fallback,
+scoped graphs, result-driven tabs, count and share chart selection, grouped measures, multiple
+yearly lines, and a Name matches disclosure. W2.3 still supplies the pre-planning linked mentions
+and W3 supplies profile data. An initial live replay exposed a single selection of the stale
+collab-3 scope and a mixed path view. Refined selection and the primary path graph before
+restarting the live replay. The earlier runs under `w1-dev/` and `w1-dev-final/` were
+intentionally stopped. Use `w1-dev-acceptance/` for the complete rerun and `w1-holdout/`
+for its aggregate blind check. The final render-only scores are in
+`w1-dev-final-render/` and `w1-holdout-final-render/`. The final checks covered `uv run pytest -q` (exit 0, 884 passed and 1 skipped),
+`make test-quick` (exit 0, 47 frontend contract tests and all five steps passed),
+`make test-browser` (exit 0, 97 browser tests passed), `npm run build` (exit 0 in
+the quick tier with an existing chunk warning) and `LLM_PORT=8081 make test-live`
+(exit 0, one live test passed with two slots). The logs are `pytest-w1-acceptance.log`,
+`w1-quick-evidence.log`, `w1-browser-evidence.log` and `w1-live-final.log`. The final `make test-v4` returned make exit 2 with 9 backend
+passes and 47 browser passes. The only failures were the known `graph-overview`,
+`hover-neighborhood` and `analytics-sectors-390-dark` screenshots. See
+`w1-v4-evidence.log`. The model was restored to its original two-slot live profile
+and the task's temporary API and Vite servers were stopped. Final W1 figures use the completed model replay and the final frontend renderer on the same
+stored payloads. The one-slot dev run passed **66/67 render checks**, **36/67 structural
+checks** and matched **46/59 row kinds**. It drew **0/428** same-column edges. The sole
+automated render miss was `cmp-1`: the model selected share even though the paper-count step
+ran and the fixture expects its count. The selected view therefore charted share. The W1
+criterion requires all 67 checks to pass. W1 has no checkpoint commit. The filtered
+`collab-3` view uses step 4. The `path-1` graph shows the primary chain and the Table tab
+still includes the alternate path selected by the model. `sector-1` draws one selected step.
+The actual sector comparison needs W3.
+
+The W1 blind SSE run passed **7/40 structural checks** and **39/40 render checks** after
+re-rendering its stored payloads with the final frontend. It drew **0/269** same-column
+edges. Per-turn detail was not inspected. Dev p50/p95 were **4.69/20.76 s** and
+**4,315/14,153 tokens** on one slot. Held-out p50/p95 were **4.81/15.55 s** and
+**4,917/12,059 tokens** on one slot. The dev prose evaluation rated **30/53** correct
+and complete, **7** partial, **15** incorrect and **1** unverifiable. This is AI-assessed
+by the isolated GPT-5.6-Sol `w1_evaluator` context from the question, answer and returned
+rows, without independent graph verification.
+
+Inspected the 48 before and 48 after screenshots at 1440×900 and 390×844 in both themes.
+The profile question shows the available application response because the profile tool is
+scheduled for W3. The narrow chain previously clipped its last label. The final screenshot
+shows all three nodes. The per-entity chart shows all three series after verifying the
+omitted years came from complete paper-count results. See `screens/before/` and
+`screens/after-verified/`.
+
 ## Decisions
 
-None. D049 begins at W1.
+[D049](../decisions.md#d049--ask-planning-grounding-and-evidence-improvements-2026-12-06)
+records the scope and evidence-view choices.
 
 ## Open issues and limitations
+
+W1 has one remaining measure mismatch. W2–W8 depend on the W1 gate. The
+pre-planning mention set, new tools, writer, result handles, retrieval index and final
+evaluation are pending. OpenRouter, the final course run, demo re-recording and
+release require separate authorization.
 
 The baseline reproduced the audit within the W0 tolerance for structural passes and answered turns. An isolated GPT-5.6-Sol evaluator judged 31/53 correct and
 complete in the first new run. A separate fresh GPT-5.6-Sol context using the
@@ -71,8 +122,90 @@ metadata. The Node bundle now defines that metadata and renders without a dev se
 
 ## Next step
 
-W0 is complete. Begin W1 evidence views and record D049 when implementation starts.
+Obtain user acceptance of the W1 comparison shortfall before starting W2. Verify the intent sketch preserves the requested measure.
 
 ## Corrections
 
 None.
+
+
+### 2026-12-07 12:31–12:50 +07:00 — W1 review fixes and checkpoint
+
+The user accepted the reported cmp-1 measure miss, authorized W2 after the W1
+commit and directed that any collab-3 regression be reported as open for W2.5.
+The W1 review is the starting point. Stored blind run artifacts are processed
+by scripts that report aggregates only. Review evidence goes under this entry's
+existing run directory.
+
+The frozen holdout SHA-256 is
+`23d7adfdc993ceb07449c53bbcbb1768ecdd88675cc492567528a3c0f210aff8`.
+The 40-case mechanical revision has SHA-256
+`ab448adc00afaf025fffec1cb7b701a6202f6353b9798fe462a0e8beb31b3c93`.
+It removed 18 keys and two resulting empty filter objects. The dev vocabulary
+check exited 0 (8 pending expectations across four keys). The original holdout
+check exited 1 (18 unsupported, 5 pending). The revised holdout exited 0
+(0 unsupported, 5 pending). See `w1-scorability-*.log`. No per-turn holdout
+questions or results were inspected.
+
+| Stored payloads | Structural old → new | Render old → new |
+| --- | --- | --- |
+| Original audit | 37 → 37 / 67 | 24 → 24 / 67 |
+| W0 dev, three runs | 111 → 111 / 201 (35, 38, 38) | 82 → 82 / 201 |
+| W1 dev acceptance | 36 → 36 / 67 | 66 → 66 / 67 |
+| W0 holdout | 8 → 11 / 40 | 21 → 21 / 40 |
+| W1 holdout | 7 → 10 / 40 | 39 → 39 / 40 |
+
+Ran `ask_regression.py --replay <payloads> --suite dev` and the corresponding
+`--suite holdout --suite-version 1.1` commands, exit 0, in the
+`w1-review-rescore-*` directories. The old W1 render columns use the final
+historical render replay, with the old 1 px count. The stored W1 dev graph now
+has 0/428 logical same-column links, no dot collisions at either size, and
+1/428 under the legacy desktop rule. `cmp-1` remains its only render miss.
+`trend-2` passed the filter and structural checks before and after. `vi-2`
+still fails both because its attempted search could not resolve the subject,
+so a trend query with the matching period never ran. The two completed W0
+single-run extracts also stayed at 35/67 and 38/67 structural passes.
+Separately re-scored the interrupted dev recordings. The 33-turn prefix scored
+15 → 15 structural and 33 → 32 render using the pre-review W0 scorer as the old
+reference. The 9-turn prefix scored 3 → 3 structural and 9 → 9 render. The
+startup failure had zero payloads. See `w1-review-partial-rescores-final.log`.
+The first attempt to summarize partial results used the new aggregate function
+on an old score record and exited 1. The corrected summary exited 0.
+
+The app uses one geometry for routing and drawing links. Tests cover straight
+and quadratic links, overlapping dots, same-column edges and obstruction
+routing. After removing the force nudge, visual inspection of 20 before and 20
+after screenshots at 1440×900 and 390×844 in light and dark confirmed additional
+spacing for the large adjacent dots in `text-3` and visible link detours for
+obstructed nodes. The isolated vertical force link in `comm-1` is legible.
+See `screens/review-before/`, `screens/review-after-final/` and the five
+`screens/*-w1-review-comparison.jpg` sheets.
+
+The live `collab-3` turn kept the model's valid declaration of step 3. Step 4
+did retrieve the topic-filtered collaborators. W2.5 owns the open selection
+regression, as the user instructed. `cmp-1` is the accepted shortfall. Quick,
+browser and pytest checks passed. The v4 tier reproduced the three documented screenshot failures.
+
+| Command/check | Outcome | Evidence |
+| --- | --- | --- |
+| `ask_regression.py --in-process --slots 1 --suite dev --runs 1`, then `--replay` on final layout | Both exit 0. 36/67 structural, 65/67 render, 46/59 row-kind matches, 7 answerable declines or clarifications | `w1-review-dev/`, `w1-review-dev-final-render/` |
+| `ask_regression.py --in-process --slots 1 --suite holdout --suite-version 1.1 --runs 1` | Exit 0. 11/40 structural, 40/40 render, 20/37 row-kind matches, 8 answerable declines or clarifications, aggregate only | `w1-review-holdout/` |
+| `uv run pytest -q` | Exit 0. 890 passed, 1 skipped | `w1-review-pytest-final.log` |
+| `make test-quick` | Exit 0. All five steps passed, including offline CLI validation, frontend build and 50 contracts | `w1-review-quick-final.log` |
+| `make test-browser` | Exit 0. 97 browser tests, 81 backend tests and 2 graph tool tests passed | `w1-review-browser.log` |
+| `LLM_PORT=8081 make test-live` | Exit 0. 1 live browser test passed, original two-slot server restored | `w1-review-live.log`, `w1-review-model-restore.log` |
+| `make test-v4` | Make exit 2. 9 backend and 47 browser passes. Known snapshots failed for graph-overview, hover-neighborhood and analytics-sectors-390-dark | `w1-review-v4.log` |
+
+The local benchmark used Qwen3.5-4B Q4_K_M on llama.cpp, at 16,384 context
+tokens with one slot and two slots of 8,192 tokens each after restoration.
+It queried enriched graph `enriched-cb371912e308` in read mode and used
+`rag-v1`. Dev median/p95 latency was 4.78/23.67 s and token use was
+4,315/14,153. Blind holdout median/p95 was 6.17/17.93 s and 4,917/12,059 tokens.
+No new prose evaluation or three-run stability measurement was run for W1.
+The dev geometry passed at both widths across 429 edges (one edge under the
+legacy 1 px rule). The blind geometry passed across 279 edges.
+
+W1 met the exit check with the accepted `cmp-1` measure miss and the authorized
+`collab-3` open item. The structural score is within the W0 tolerance. The
+next step is the local W2.1 grammar check and then W2 + W3 + W6 in dependency
+order.

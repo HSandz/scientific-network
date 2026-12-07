@@ -9,7 +9,7 @@ import Sigma from "sigma";
 import { animateNodes } from "sigma/utils";
 import { edgeKind, relationPhrase, type GraphModel, type GNode } from "../../lib/askModel";
 import { ENTITY_HEX, getThemeTokens } from "../../lib/colors";
-import { layoutWalk, type WalkLayout } from "../../lib/walkLayout";
+import { edgeControl, layoutWalk, type WalkLayout } from "../../lib/walkLayout";
 import { useExplorerStore } from "../../stores/useExplorerStore";
 import type { NodeLabel } from "../../types/explorer";
 import { EntityDot } from "../ui/primitives";
@@ -99,7 +99,9 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
     const overlay = layer.current;
     const svg = lines.current;
     if (!current || !overlay || !svg) return;
-    const sigma = sigmaRef.current;
+    const viewportHeight = viewport.current?.clientHeight ?? current.height;
+    const staticPlacement = current.stacked || current.height > viewportHeight + 1;
+    const sigma = staticPlacement ? null : sigmaRef.current;
     const graph = graphRef.current;
     const point = (id: string) => {
       if (sigma && graph?.hasNode(id)) return sigma.graphToViewport(graph.getNodeAttributes(id) as { x: number; y: number });
@@ -122,6 +124,12 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
       el.setAttribute("y1", String(a.y));
       el.setAttribute("x2", String(b.x));
       el.setAttribute("y2", String(b.y));
+    }
+    for (const el of svg.querySelectorAll<SVGPathElement>("path[data-from]")) {
+      const a = point(el.dataset.from!);
+      const b = point(el.dataset.to!);
+      const control = edgeControl(a, b, current.bends.get(el.dataset.edgeId!) ?? 0);
+      el.setAttribute("d", `M ${a.x} ${a.y} Q ${control.x} ${control.y} ${b.x} ${b.y}`);
     }
     for (const el of svg.querySelectorAll<SVGCircleElement>("circle[data-at]")) {
       const p = point(el.dataset.at!);
@@ -260,11 +268,16 @@ export const WalkCanvas: React.FC<WalkCanvasProps> = ({ model, revealed, running
             {layout &&
               model.edges.map((e) => {
                 const kind = edgeKind(e.relation);
-                const hot = matched.size ? matched.has(e.target.id) || matched.has(e.source.id) && matched.has(e.target.id) : !!focusId && (e.source.id === focusId || e.target.id === focusId);
+                const hot = model.layout === "path" || (matched.size
+                  ? matched.has(e.target.id)
+                  : !!focusId && (e.source.id === focusId || e.target.id === focusId));
                 const faded = !hot && (matched.size > 0 || !!focusId || dimmed(e.target));
+                const Edge = layout.bends.has(e.id) ? "path" : "line";
                 return (
-                  <line
+                  <Edge
                     key={e.id}
+                    fill="none"
+                    data-edge-id={e.id}
                     data-from={e.source.id}
                     data-to={e.target.id}
                     data-relation={e.relation ?? ""}

@@ -327,6 +327,36 @@ test.describe("Graph-first workspace & Research Trend Navigator (Bolt 7690)", ()
     await expect(page.getByRole("menuitem")).toHaveText(["Organizations", "Communities", "Network", "v4 release analysis", "About"]);
   });
 
+  test("The selected answer opens its chart and keeps name matches under a disclosure", async ({ page }) => {
+    await page.addInitScript(() => {
+      const time = new Date().toISOString();
+      const row = { id: "organization:fixture", name: "Example university", type: "Organization", paper_count: 9 };
+      const columns = [{ key: "name", label: "Organization", format: "text" }, { key: "paper_count", label: "Papers", format: "int" }];
+      localStorage.setItem("rtn-conversations-v1", JSON.stringify([{
+        id: "view-contract", title: "Fixture", createdAt: time, updatedAt: time,
+        turns: [{ id: "fixture", question: "Which organization leads?", mode: "auto", askedAt: time,
+          result: {
+            mode: "multi_hop", answer: "Example university leads.", outcome: "answered",
+            answer_steps: [2], plan: [], citations: [], faithfulness: { passed: true, errors: [] },
+            steps: [
+              { step: 1, tool: "find", status: "ok", rows: [row], columns, title: "Matches" },
+              { step: 2, tool: "aggregate", status: "ok", result_kind: "ranking", rows: [row], columns,
+                title: "Papers by organization", view: { primary: "chart", graph_layout: "layered",
+                  chart: { type: "bars", value: "paper_count", format: "int", label: "Papers" } } },
+            ],
+          },
+        }],
+      }]));
+    });
+    await page.goto("/?thread=view-contract");
+    await expect(page.getByTestId("ev-tab-chart")).toHaveAttribute("aria-selected", "true");
+    await page.getByTestId("ev-tab-table").click();
+    const matches = page.locator("details").filter({ hasText: "Name matches" });
+    await expect(matches).not.toHaveAttribute("open", "");
+    await matches.getByText("Name matches", { exact: true }).click();
+    await expect(matches.getByRole("table")).toBeVisible();
+  });
+
   test("Docked conversation (cached answer): show on canvas, walk in graph, full Ask view", async ({ page }) => {
     await page.goto("/explore");
     await expect(page.getByTestId("sigma-canvas-container")).toBeVisible({ timeout: 15_000 });

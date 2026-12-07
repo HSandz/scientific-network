@@ -20,6 +20,24 @@ export type AskGraphMode = "auto" | "local" | "global";
 
 export type Row = Record<string, unknown>;
 
+export type EvidencePrimary = "chart" | "graph" | "table" | "papers" | "excerpts" | "card";
+export type GraphLayout = "layered" | "path" | "radial" | "force";
+
+interface StepChart {
+  type?: "bars" | "lines" | "change";
+  measure?: string;
+  value?: string;
+  label?: string;
+  format?: string;
+  x?: string;
+  series?: string;
+  points?: string;
+  from?: string;
+  to?: string;
+  from_label?: string;
+  to_label?: string;
+}
+
 export interface TraceStep {
   step: number;
   tool: string;
@@ -51,7 +69,9 @@ export interface TraceStep {
   /** How the rows read as a table (absent on results saved before D047). */
   columns?: Array<{ key: string; label: string; format: string }>;
   /** How the rows read as a chart; empty when there is nothing to plot. */
-  chart?: { type?: "bars" | "lines" | "change"; value?: string; label?: string; format?: string; x?: string; series?: string; points?: string; from?: string; to?: string; from_label?: string; to_label?: string };
+  chart?: StepChart;
+  view?: { primary: EvidencePrimary; chart?: StepChart; graph_layout?: GraphLayout };
+  details?: { summary?: string };
 }
 
 export interface LinkedEntity {
@@ -452,11 +472,15 @@ export function cleanCommunityRefs(text: string): string {
 /* Chart choice                                                                              */
 /* ---------------------------------------------------------------------------------------- */
 
-export type ChartSpec =
+type ChartBar = { name: string; value: number; note?: string; muted?: boolean; id?: string; scaleMax?: number; formattedValue?: string };
+type ChartPanel = { title?: string; dotKind?: string; unit: CellFormat; items: ChartBar[] };
+
+export type ChartSpec = (
   | { kind: "lines"; caption: string; years: string[]; series: Array<{ name: string; values: number[]; weight: number }>; unit: "pct" | "count" }
-  | { kind: "bars"; caption: string; panels: Array<{ title?: string; dotKind?: string; unit: CellFormat; items: Array<{ name: string; value: number; note?: string; muted?: boolean; id?: string }> }> }
+  | { kind: "bars"; caption: string; panels: ChartPanel[] }
   | { kind: "dumbbell"; caption: string; before: string; after: string; items: Array<{ name: string; from: number; to: number }> }
-  | { kind: "none"; reason: string };
+  | { kind: "none"; reason: string }
+) & { sourceSteps?: number[] };
 
 const MAX_BARS = 15;
 const MAX_PANELS = 3;
@@ -466,15 +490,17 @@ const NO_ROWS = "There is no table of numbers behind this answer, so there is no
 const NO_CHART = "This result has no numbers to compare. The Table tab shows every row.";
 
 /**
- * The chart a step's own chart description asks for. The latest step of the answer that
- * describes one is drawn; nothing is read from the question or the tool's name.
+ * Plot the measures the selected steps declare. Older recordings use their last chart.
  */
-export function chooseChart(steps: TraceStep[]): ChartSpec {
+export function chooseChart(steps: TraceStep[], declared?: number[], names?: Map<string, NamedEntity>): ChartSpec {
   if (!steps.some((s) => s.rows?.length)) return { kind: "none", reason: NO_ROWS };
-  const finals = answerSteps(steps).filter((s) => s.chart?.type);
-  const last = finals[finals.length - 1];
+  const finals = answerSteps(steps, declared)
+    .map((step) => ({ ...step, chart: step.view?.chart ?? step.chart }))
+    .filter((step) => step.chart?.type);
+  const last = declared ? finals[0] : finals[finals.length - 1];
   if (!last) return { kind: "none", reason: NO_CHART };
   const chart = last.chart!;
+  const source = declared ? { sourceSteps: [last.step] } : {};
   const heading = last.title || chart.label || "Result";
 
   if (chart.type === "lines") {
@@ -486,6 +512,7 @@ export function chooseChart(steps: TraceStep[]): ChartSpec {
       if (years.length < 2) return { kind: "none", reason: NO_CHART };
       return {
         kind: "lines",
+        ...source,
         caption: `${chart.label}: ${heading}.`,
         years,
         series: rows.map((r) => ({ name: rowName(r), values: years.map((y) => (num((r[chart.points!] as Record<string, unknown>)[y]) || 0) * scale), weight: num(r.share_change) || 0 })),
@@ -493,17 +520,46 @@ export function chooseChart(steps: TraceStep[]): ChartSpec {
       };
     }
     const x = chart.x || "year";
-    const years = [...new Set(last.rows.map((r) => str(r[x])))].sort();
-    const groups = new Map<string, Row[]>();
-    for (const r of last.rows) {
-      const key = chart.series ? rowName(r) : chart.label || "Value";
-      groups.set(key, [...(groups.get(key) || []), r]);
+    const rowYears = (s: TraceStep) => [...new Set(s.rows.map((r) => str(r[x])))].sort();
+    const completeCountPeriod = (s: TraceStep) => {
+      const filters = s.args?.filters;
+      if (s.tool !== "aggregate" || s.args?.by !== "year" || s.metric !== "paper_count" ||
+          s.rows.length !== s.total_count || x !== "year" || chart.value !== "paper_count") return [];
+      const first = num(filters?.year_min);
+      const end = num(filters?.year_max);
+      if (first == null || end == null || !Number.isInteger(first) || !Number.isInteger(end) ||
+          end < first || end - first > 30) return [];
+      return Array.from({ length: end - first + 1 }, (_, i) => str(first + i));
+    };
+    const period = declared ? completeCountPeriod(last) : [];
+    const years = period.length ? period : rowYears(last);
+    const comparable = declared ? finals.filter((step) => {
+      const other = step.chart;
+      const axis = period.length ? completeCountPeriod(step) : rowYears(step);
+      return other?.type === "lines" && !other.points && (other.x || "year") === x &&
+        other.value === chart.value && other.format === chart.format &&
+        axis.join("|") === years.join("|");
+    }) : [last];
+    const groups: Array<{ name: string; rows: Row[]; step: number }> = [];
+    for (const step of comparable) {
+      const group = new Map<string, Row[]>();
+      const entityIds = step.args?.entity_ids;
+      const entityName = Array.isArray(entityIds) && entityIds.length === 1 ? names?.get(entityIds[0])?.name : undefined;
+      for (const row of step.rows) {
+        const series = step.chart?.series;
+        const key = series ? str(row[series]) || rowName(row) :
+          comparable.length > 1 ? entityName || step.title || chart.label || "Value" : chart.label || "Value";
+        group.set(key, [...(group.get(key) || []), row]);
+      }
+      groups.push(...[...group].map(([name, rows]) => ({ name, rows, step: step.step })));
     }
+    const shown = groups.slice(0, MAX_SERIES);
     return {
       kind: "lines",
-      caption: `${heading}.`,
+      ...(declared ? { sourceSteps: [...new Set(shown.map((g) => g.step))] } : {}),
+      caption: comparable.length > 1 ? `${chart.label || "Value"} by ${x} for each result.` : `${heading}.`,
       years,
-      series: [...groups].slice(0, MAX_SERIES).map(([name, rows]) => ({ name, values: years.map((y) => (num(rows.find((r) => str(r[x]) === y)?.[chart.value!]) || 0) * scale), weight: 1 })),
+      series: shown.map(({ name, rows }) => ({ name, values: years.map((y) => (num(rows.find((r) => str(r[x]) === y)?.[chart.value!]) || 0) * scale), weight: 1 })),
       unit: percent ? "pct" : "count",
     };
   }
@@ -514,11 +570,41 @@ export function chooseChart(steps: TraceStep[]): ChartSpec {
       .slice(0, MAX_BARS)
       .map((r) => ({ name: rowName(r), from: num(r[chart.from!])!, to: num(r[chart.to!])! }));
     return items.length
-      ? { kind: "dumbbell", caption: `${chart.label}: ${heading}.`, before: chart.from_label || "Before", after: chart.to_label || "After", items }
+      ? { kind: "dumbbell", ...source, caption: `${chart.label}: ${heading}.`, before: chart.from_label || "Before", after: chart.to_label || "After", items }
       : { kind: "none", reason: NO_CHART };
   }
 
-  // Bars: steps of the answer that measure the same thing sit side by side.
+  if (declared) {
+    const comparable = finals.filter((step) => step.chart?.type === "bars" && step.chart.value)
+      .slice(0, MAX_PANELS);
+    if (new Set(comparable.map((step) => step.chart!.value)).size > 1) {
+      const grouped = new Map<string, ChartPanel>();
+      for (const step of comparable) {
+        const items = barItems(step);
+        const max = Math.max(1e-6, ...items.map((item) => item.value));
+        const unit = CONTRACT_FORMAT[step.chart!.format || ""] || "score";
+        for (const item of items) {
+          const key = item.id || item.name;
+          let panel = grouped.get(key);
+          if (!panel) {
+            panel = { title: item.name, unit, items: [] };
+            grouped.set(key, panel);
+          }
+          panel.items.push({
+            ...item, name: step.chart!.label || step.metric_label || step.chart!.value!,
+            formattedValue: formatCell(item.value, unit), scaleMax: max,
+          });
+        }
+      }
+      if (grouped.size) {
+        return {
+          kind: "bars", caption: `${heading}. Each measure has its own scale.`,
+          panels: [...grouped.values()].slice(0, MAX_BARS), sourceSteps: comparable.map((step) => step.step),
+        };
+      }
+    }
+  }
+  // Bars for matching measures can share the same presentation.
   const panels = finals
     .filter((s) => s.chart!.type === "bars" && s.chart!.value === chart.value)
     .slice(-MAX_PANELS)
@@ -526,13 +612,14 @@ export function chooseChart(steps: TraceStep[]): ChartSpec {
     .filter((p) => p.items.length);
   const bars = panels.reduce((n, p) => n + p.items.length, 0);
   // One bar compares nothing; the value is in the answer.
-  if (bars < 2)
+  if (bars < 2 && !(declared && bars === 1))
     return { kind: "none", reason: panels.length ? `There is a single value here, stated in the answer: ${panels[0].items[0].name}, ${formatCell(panels[0].items[0].value, panels[0].unit)}.` : NO_CHART };
   const total = last.total_count ?? null;
   const part = total != null && total > last.rows.length ? ` The first ${Math.min(last.rows.length, MAX_BARS)} of ${total.toLocaleString("en")}.` : "";
   const more = (last.context_rows || []).length ? " Outlined bars are the entries that come next, shown for comparison." : "";
   return {
     kind: "bars",
+    ...(declared ? { sourceSteps: panels.map((p) => p.step.step) } : {}),
     caption: `${chart.label}: ${heading}.${part}${more}`,
     panels: panels.map((p) => ({
       title: panels.length > 1 ? p.step.title : undefined,
@@ -605,6 +692,7 @@ export interface GEdge {
 }
 export interface GraphModel {
   mode: "path" | "candidates" | "evidence";
+  layout?: GraphLayout;
   width: number;
   height: number;
   nodes: GNode[];
@@ -661,8 +749,17 @@ function short(name: string, label: string): string {
   return label === "Organization" ? shortOrg(name) : name;
 }
 
-/** The steps whose results are the answer: those that worked and fed no later working step. */
-export function answerSteps(steps: TraceStep[]): TraceStep[] {
+/** Follow the server selection, preserving the original inference for historical payloads.
+ * Those payloads were written from the dependency leaves and lack authoritative selection.
+ */
+export function answerSteps(steps: TraceStep[], declared?: number[]): TraceStep[] {
+  if (declared) {
+    const byStep = new Map(steps.filter((s) => (s.status ?? "ok") === "ok" && !s.empty && s.rows?.length && s.tool !== "find").map((s) => [s.step, s]));
+    return [...new Set(declared)].flatMap((n) => {
+      const step = byStep.get(n);
+      return step ? [step] : [];
+    });
+  }
   const worked = steps.filter((s) => s.rows?.length && !s.empty && (s.status ?? "ok") === "ok");
   const searched = worked.filter((s) => s.tool !== "find");
   const pool = searched.length ? searched : worked;
@@ -775,15 +872,16 @@ export function buildGraph(
   subgraph: SubgraphData | null | undefined,
   idx: Map<string, NamedEntity>,
   running = false,
+  declared?: number[],
 ): GraphModel | null {
   if (!subgraph?.nodes?.length || !subgraph.edges?.length) return null;
-  const finals = answerSteps(steps);
+  const finals = answerSteps(steps, declared);
   const asked = new Set(linked.map((l) => l.id).filter(Boolean));
   const withRoles = subgraph.nodes.map((n) => ({
     ...n,
     role: n.role && n.role in ROLE_ORDER ? n.role : asked.has(n.id) ? "anchor" : n.id.startsWith("paper:") ? "evidence" : "connector",
   }));
-  const path = finals.length === 1 && finals[0].result_kind === "path" && withRoles.every((n) => n.position != null);
+  const path = (declared || finals.length === 1) && finals[0]?.result_kind === "path" && withRoles.every((n) => n.position != null);
   const trimmed = path ? { nodes: [...withRoles].sort((a, b) => a.position! - b.position!), edges: subgraph.edges } : trimGraph(withRoles, subgraph.edges);
   const kept = trimmed.nodes;
   if (kept.length < 2) return null;
@@ -822,7 +920,7 @@ export function buildGraph(
       r: path ? (end ? 12 : 8) : n.role === "anchor" ? 12 : isRanked ? 5 + 7 * Math.sqrt(Math.abs(n.value!) / largest.get(str(n.metric))!) : n.role === "result" ? 5.5 : 4.5,
       reveal: 1,
       touched: 1,
-      column: column(n.role),
+      column: declared && path ? n.position! : column(n.role),
       strong: path ? end : n.role === "anchor" || (n.role === "result" && results.length === 1),
       highlight: comparing && n.role === "result" ? true : undefined,
       context: n.role === "comparison" || undefined,
@@ -846,6 +944,10 @@ export function buildGraph(
       ...edgeFacts(e),
     }));
 
+  const layout = declared
+    ? path ? "path" : finals[0]?.view?.graph_layout === "radial" && nodes.some((n) => n.strong)
+      ? "radial" : edges.some((e) => e.source.column === e.target.column) ? "force" : "layered"
+    : undefined;
   const parts: string[] = [];
   if (path) parts.push(`The shortest connection found, from ${nodes[0].name} to ${nodes[nodes.length - 1].name}, link by link.`);
   else {
@@ -862,6 +964,7 @@ export function buildGraph(
   const kinds = [...new Set(nodes.map((n) => n.label))].map((k) => ({ kind: k, label: k }));
   return {
     mode: path ? "path" : "evidence",
+    layout,
     width: 600,
     height: Math.max(360, nodes.length * 20),
     nodes,
@@ -1143,11 +1246,25 @@ export interface TurnPresentation {
     done: boolean;
     chart: ChartSpec;
     tables: StepTable[];
+    nameMatches: StepTable[];
+    excerpts: Array<{ name: string; text: string }>;
+    primary?: EvidencePrimary;
     footnotes: Footnote[];
     resultPaperIds: string[];
     citedPaperIds: string[];
     targets: Record<number, string[]>;
   };
+}
+
+export function primaryEvidenceTab(evidence: TurnPresentation["evidence"]) {
+  const { primary, chart, graph, tables, excerpts } = evidence;
+  if (!primary) return graph ? "Graph" : chart.kind !== "none" ? "Chart" : tables.length ? "Table" : "Papers";
+  const byView = {
+    chart: chart.kind !== "none" ? "Chart" : "Table",
+    graph: graph ? "Graph" : "Table",
+    table: "Table", papers: "Papers", excerpts: excerpts.length ? "Excerpts" : "Table", card: "Table",
+  } as const;
+  return byView[primary];
 }
 
 export function buildTurnModel(t: AskTurnLike): TurnPresentation {
@@ -1240,8 +1357,21 @@ export function buildTurnModel(t: AskTurnLike): TurnPresentation {
   const graph =
     t.status === "ambiguous" && !t.steps.length
       ? buildCandidateGraph(t.result?.ambiguous || [])
-      : buildGraph(t.steps, t.linked, t.subgraph, idx, t.status === "running");
-  const chart = chooseChart(t.steps);
+      : buildGraph(t.steps, t.linked, t.subgraph, idx, t.status === "running", t.result?.answer_steps);
+  const declared = t.result?.answer_steps;
+  const selected = answerSteps(t.steps, declared);
+  const chart = chooseChart(t.steps, declared, idx);
+  const resultTables = declared ? selected.flatMap((step) => tables.filter((table) => table.step === step.step)) : tables;
+  const nameMatches = declared ? tables.filter((table) => t.steps.some((step) => step.step === table.step && step.tool === "find")) : [];
+  const excerpts = selected.filter((step) => step.view?.primary === "excerpts").flatMap((step) => {
+    const rows = step.rows.flatMap((row) => {
+      const value = row.excerpt ?? row.claim ?? row.summary;
+      return typeof value === "string" && value ? [{ name: row.claim ? "" : rowName(row), text: value }] : [];
+    });
+    return rows.length || !step.details?.summary
+      ? rows : [{ name: step.title || "", text: step.details.summary }];
+  });
+  const primary = selected[0]?.view?.primary;
   const graphEmptyReason = graphEmptyText(t);
   return {
     plainSteps,
@@ -1254,7 +1384,10 @@ export function buildTurnModel(t: AskTurnLike): TurnPresentation {
       revealed: t.planArrived || t.steps.length ? t.steps.length : -1,
       done: t.status !== "running",
       chart,
-      tables,
+      tables: resultTables,
+      nameMatches,
+      excerpts,
+      primary,
       footnotes,
       resultPaperIds: resultIds,
       citedPaperIds: citedIds,

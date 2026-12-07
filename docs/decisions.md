@@ -1659,3 +1659,58 @@ Make `data-v1` point to the exact release-builder commit. The data release runs 
 the Azure API and Cloudflare Pages deployment workflows on `main`.
 
 Related work: [WORK-2026-12-02-001](work-log/2026-12-02-001-public-data-release.md).
+
+## D049 — Ask planning, grounding and evidence improvements (2026-12-06)
+
+**Status** in progress. The user approved the [Ask improvement plan](final-exam/ask-improvement-plan.md).
+The [audit](final-exam/ask-audit-2026-12-06.md) identified contradictions between answers and
+their evidence, among other issues. W0 froze the blind suite and reproduced the unchanged
+runtime baseline at local commit `d06ab74`. Measurements and checkpoints are recorded in
+[WORK-2026-12-06-003](work-log/2026-12-06-003-ask-improvement.md).
+
+W1 makes evidence selection explicit. Code uses the model's valid selection in
+the order given, removing duplicates. A selection is valid when every number
+names a successful, nonempty result other than a name lookup. The final payload
+reports invalid numbers when the server uses the fallback. A later result
+supersedes an earlier result in that fallback only if the tool, anchor, grouping
+and measure match and the later scope preserves the earlier filters and period.
+A path view draws the primary chain. Count rankings keep only computed support
+edges. Representative papers are available in the inspector.
+
+The selected result determines the primary evidence view. Layered and path
+layouts require cross-column edges. A one-anchor neighborhood uses a radial
+layout. Other connected shapes can use 45 bounded force iterations with anchors
+held fixed. The layout allocates room for node radii and routes an obstructed
+link along a quadratic arc. The render check measures intersected dots and
+overlapping dots on desktop and phone, with a separate same-column check for
+layered and path layouts. It records the historical 1 px horizontal count for
+comparison. Grouped bars use the minimum scale bound of `1e-6` per measure.
+The existing caps of 32 graph nodes, 90 edges, 8 line series and 3 compared bar
+measures still apply. In a full yearly paper count, omitted years within the
+same explicit period of at most 31 years are shown as zero. This rule requires
+the returned row count to equal the total and applies to paper counts only.
+Historical results use their original dependency-based selection because their
+answers were written with that selection and carry no authoritative step list.
+
+On 7 December the review found `is_core` expectations the tools could never
+produce and an overly literal full-period filter check. Based on aggregate
+counts alone, a mechanical script derived `holdout-v1.1` by removing that key.
+The original `holdout-v1` stays frozen. The scorer uses the corpus year bounds
+as defaults for missing bounds, so an explicit full period and omitted bounds
+are equivalent and a narrower period still fails a full-period expectation.
+This applies to both suites and the stored recordings. The runner checks the
+expectation vocabulary and reports pending capabilities by key.
+
+The enriched and base graphs are read-only for this revision. The course model remains
+Qwen3.5-4B. Outstanding stages and their measurements will be recorded here as they pass.
+
+The user accepted the W1 `cmp-1` shortfall on 7 December. The
+`w1-dev-acceptance` replay selected share after the paper-count, citation and
+share calls. W2.2 adds the intent sketch and W2.5 checks result coverage.
+The `w1-review-dev` replay selected the broader step 3 in `collab-3` even
+though the topic-filtered step 4 succeeded. This is open for W2.5. The user
+authorized carrying it forward after reporting the result.
+The W1 review dev run scored 36/67 structurally (W0 runs scored 35, 38 and
+38) and 65/67 on render. Its two render misses were the selection issues above.
+The two-size visual checks reported no layout defects across 429 dev edges.
+The revised blind holdout scored 11/40 structurally and 40/40 on render.

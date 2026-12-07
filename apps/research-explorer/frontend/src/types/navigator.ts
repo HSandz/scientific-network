@@ -342,6 +342,8 @@ export interface AskResult {
   stopped_reason?: string | null;
   mode: string;
   answer: string;
+  answer_steps?: number[];
+  invalid_answer_steps?: number[];
   plan: Array<{ tool: string; args: Record<string, unknown>; purpose?: string }>;
   steps: Array<{
     tool: string;

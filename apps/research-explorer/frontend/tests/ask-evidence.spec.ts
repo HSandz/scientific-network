@@ -3,8 +3,11 @@
  * chart description and node roles. Checked on invented results, without a browser or API.
  */
 import { expect, test } from "@playwright/test";
-import { buildGraph, buildNameIndex, buildTables, chooseChart, edgeKind, graphEmptyText, trimGraph, type SubgraphData, type TraceStep } from "../src/lib/askModel";
+import { answerSteps, buildGraph, buildNameIndex, buildTables, buildTurnModel, chooseChart, edgeKind, graphEmptyText, primaryEvidenceTab, trimGraph, type GNode, type GraphModel, type SubgraphData, type TraceStep } from "../src/lib/askModel";
 import { sortedOrder, tableCsv } from "../src/lib/tableData";
+
+import { inspectWalk, layoutWalk, type WalkLayout } from "../src/lib/walkLayout";
+import type { AskResult } from "../src/types/navigator";
 
 const org = (i: number) => `organization:T${i}`;
 const row = (i: number, papers: number, extra: Record<string, unknown> = {}) => ({ id: org(i), name: `Org ${i}`, type: "Organization", paper_count: papers, rank: i, paper_ids: [`paper:t:${i}`], ...extra });
@@ -185,4 +188,121 @@ test("an answer without a graph says why for its outcome", () => {
   expect(graphEmptyText({ ...base, steps: [], result: { outcome: "not_found" } as any })).toContain("matches nothing");
   expect(graphEmptyText({ ...base, steps: [ranking({ rows: [] })], result: { outcome: "empty" } as any })).toContain("No records matched");
   expect(graphEmptyText({ ...base, steps: [ranking()], result: null })).toContain("no links between entities");
+});
+
+const resultViews = [
+  ["ranking", "chart", "Chart"], ["comparison", "chart", "Chart"], ["series", "chart", "Chart"],
+  ["trend", "chart", "Chart"], ["growth", "chart", "Chart"], ["neighborhood", "graph", "Graph"],
+  ["path", "graph", "Graph"], ["paper_list", "papers", "Papers"], ["context", "excerpts", "Excerpts"],
+  ["findings", "excerpts", "Excerpts"], ["report", "excerpts", "Excerpts"], ["profile", "card", "Table"],
+] as const;
+
+for (const [kind, primary, tab] of resultViews) {
+  test(`the selected ${kind} determines its primary evidence view`, () => {
+    const lookup = ranking({ step: 1, tool: "find" });
+    const unused = ranking({ step: 2 });
+    const chosen = ranking({
+      step: 3, result_kind: kind,
+      rows: [{ ...row(1, 90), excerpt: "A source passage" }],
+      view: { primary, chart: ranking().chart, graph_layout: "layered" },
+    });
+    const steps = [lookup, unused, chosen];
+    const result = { answer_steps: [3] } as AskResult;
+    const { evidence } = buildTurnModel({
+      status: "done", question: "fixture", linked: [], steps, plan: [], planArrived: true,
+      subgraph, evidence: {}, answer: "", result,
+    });
+    expect(primaryEvidenceTab(evidence)).toBe(tab);
+    expect(answerSteps(steps, result.answer_steps).map((step) => step.step)).toEqual([3]);
+    expect(evidence.tables.map((table) => table.step)).toEqual([3]);
+    expect(evidence.nameMatches.map((table) => table.step)).toEqual([1]);
+  });
+}
+
+test("a graph with edges inside a role column changes to a force layout", () => {
+  const steps = [ranking({ view: { primary: "chart", graph_layout: "layered" } })];
+  const graph = buildGraph(steps, [], subgraph, index(steps), false, [1])!;
+  expect(graph.layout).toBe("force");
+  const { nodes } = layoutWalk(graph, 720, 640);
+  expect([...nodes.values()].every((point) => Number.isFinite(point.x) && Number.isFinite(point.y))).toBe(true);
+  expect(graph.edges.every((edge) => Math.abs(nodes.get(edge.source.id)!.x - nodes.get(edge.target.id)!.x) >= 1)).toBe(true);
+});
+
+test("grouped metrics retain the values and scale for each measure", () => {
+  const steps = [ranking(), ranking({
+    step: 2, rows: [row(1, 90, { citations: 1000 })],
+    context_rows: [row(2, 70, { citations: 50 })],
+    chart: { type: "bars", value: "citations", label: "Citations", format: "int" },
+  })];
+  const chart = chooseChart(steps, [1, 2]);
+  expect(chart.kind).toBe("bars");
+  if (chart.kind !== "bars") return;
+  expect(chart.sourceSteps).toEqual([1, 2]);
+  expect(chart.panels[0].items.map(({ name, scaleMax }) => ({ name, scaleMax })))
+    .toEqual([{ name: "Papers", scaleMax: 90 }, { name: "Citations", scaleMax: 1000 }]);
+});
+
+test("complete count series keep an entity whose paper count is zero in an early year", () => {
+  const years = [2021, 2022, 2023];
+  const period = { year_min: years[0], year_max: years[2] };
+  const yearCounts = (step: number, presentYears: number[]) => ranking({
+    step, result_kind: "series", metric: "paper_count", title: `Entity ${step}`,
+    args: { by: "year", filters: period }, total_count: presentYears.length,
+    rows: presentYears.map((year) => ({ year, paper_count: step })),
+    chart: { type: "lines", x: "year", value: "paper_count", label: "Papers", format: "int" },
+  });
+  const chart = chooseChart([yearCounts(1, years), yearCounts(2, years.slice(1))], [1, 2]);
+  expect(chart.kind).toBe("lines");
+  if (chart.kind !== "lines") return;
+  expect(chart.years).toEqual(["2021", "2022", "2023"]);
+  expect(chart.series.map((series) => series.values)).toEqual([[1, 1, 1], [0, 2, 2]]);
+});
+
+
+function occludedLink(): { model: GraphModel; layout: WalkLayout } {
+  const node = (id: string, column: number): GNode => ({
+    id, name: id, short: id, label: "Organization", x: 0, y: 0, r: 9, column, reveal: 1, touched: 1,
+  });
+  const a = node("a", 0);
+  const b = node("b", 2);
+  const c = node("c", 1);
+  const nodes = [a, b, c];
+  const model: GraphModel = {
+    mode: "evidence", layout: "layered", nodes,
+    edges: [{ id: "link", source: a, target: b, weight: 1, reveal: 1, title: "", relation: null }],
+    width: 720, height: 640, caption: "", legend: [], steps: 1,
+  };
+  const points = layoutWalk(model, 720, 640);
+  return { model, layout: { ...points, bends: new Map() } };
+}
+
+test("visual check measures arc clearance and catches an edge through another dot", () => {
+  const { model, layout } = occludedLink();
+  expect(inspectWalk(model, layout).edgeThroughNode).toBe(1);
+  layout.bends.set("link", 0.35);
+  expect(inspectWalk(model, layout).edgeThroughNode).toBe(0);
+  const dot = layout.nodes.get("c")!;
+  const a = layout.nodes.get("a")!;
+  const b = layout.nodes.get("b")!;
+  dot.x = (a.x + b.x) / 2;
+  dot.y = (a.y + b.y) / 2 - (b.x - a.x) * 0.35 / 2;
+  expect(inspectWalk(model, layout).edgeThroughNode).toBe(1);
+});
+
+test("visual check catches overlapping dots and counts same-column links by layout", () => {
+  const { model, layout } = occludedLink();
+  model.edges[0].target.column = model.edges[0].source.column;
+  const a = layout.nodes.get("a")!;
+  layout.nodes.set("c", { ...a, x: a.x + 19 });
+  expect(inspectWalk(model, layout)).toMatchObject({ sameColumn: 1, overlappingNodes: 1 });
+  expect(inspectWalk({ ...model, layout: "force" }, layout).sameColumn).toBe(0);
+});
+
+test("layered layout routes a line around an intervening column on desktop and phone", () => {
+  const { model } = occludedLink();
+  for (const width of [720, 390]) {
+    const layout = layoutWalk(model, width, 640);
+    expect(layout.bends.has("link")).toBe(true);
+    expect(inspectWalk(model, layout)).toEqual({ sameColumn: 0, edgeThroughNode: 0, overlappingNodes: 0 });
+  }
 });

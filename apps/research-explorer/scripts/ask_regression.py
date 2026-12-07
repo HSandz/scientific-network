@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from ask_regression_score import aggregate, score
+from ask_regression_score import aggregate, scorability, score
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
@@ -162,40 +162,58 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--api", type=local_url, help="base URL of a local Navigator API")
+    source.add_argument("--check-scorability", action="store_true", help="report expectation vocabulary counts only")
     source.add_argument("--in-process", action="store_true", help="use the enriched database on 7690")
     source.add_argument("--replay", type=Path, help="re-render and score complete recorded payloads")
     parser.add_argument("--model", default="http://127.0.0.1:8081", type=local_url)
     parser.add_argument("--slots", type=int, choices=(1, 2))
     parser.add_argument("--suite", choices=("dev", "holdout"), required=True)
+    parser.add_argument("--suite-version", choices=("1", "1.1"))
     parser.add_argument("--runs", type=int, default=1)
-    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--holdout-final", action="store_true", help="write holdout details for the final W8 run")
     args = parser.parse_args()
     if args.runs < 1 or (args.suite == "holdout" and args.runs != 1):
         parser.error("choose at least one run, or exactly one for holdout")
     if args.holdout_final and (args.suite != "holdout" or args.replay):
         parser.error("--holdout-final is for a new holdout run")
-    if not args.replay and args.slots is None:
-        parser.error("recording requires the model slot count")
-    args.out = args.out.resolve()
-    if not args.out.is_relative_to(ROOT / "reports" / "runs") or args.out == ROOT / "reports" / "runs":
-        parser.error("the output directory must be under reports/runs")
-    cases_path = SETS / f"{args.suite}-v1.jsonl"
+    version = args.suite_version or ("1.1" if args.suite == "holdout" else "1")
+    cases_path = SETS / f"{args.suite}-v{version}.jsonl"
+    if not cases_path.is_file():
+        parser.error("suite version is unavailable")
     cases = jsonl(cases_path)
     if not cases or len({case["id"] for case in cases}) != len(cases):
         parser.error("expected a nonempty suite with distinct IDs")
+    vocabulary = scorability(cases)
+    if args.check_scorability or vocabulary["unsupported"]:
+        print(json.dumps(vocabulary, indent=2))
+        return int(bool(vocabulary["unsupported"]))
+    if not args.replay and args.slots is None:
+        parser.error("recording requires the model slot count")
+    if args.out is None:
+        parser.error("recording and replay require --out")
+    args.out = args.out.resolve()
+    if not args.out.is_relative_to(ROOT / "reports" / "runs") or args.out == ROOT / "reports" / "runs":
+        parser.error("the output directory must be under reports/runs")
     args.out.mkdir(parents=True, mode=0o700)
     renderer_path = args.out / "render.mjs"
     build_renderer(renderer_path)
     details = args.suite == "dev" or args.holdout_final
+    suite_metadata = {
+        "suite": args.suite, "suite_version": version,
+        "suite_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
+        "scorability": vocabulary,
+    }
     if args.replay:
+        metadata = {**suite_metadata, "source": str(args.replay)}
+        (args.out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
         return 0 if score_recordings(args.replay, cases, args.out, renderer_path, details=details) else 1
     props = get_json(f"{args.model}/props")
     if props.get("total_slots") != args.slots:
         parser.error(f"model reports {props.get('total_slots')} slots, requested {args.slots}")
     metadata = {
         "head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
-        "suite": args.suite, "suite_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
+        **suite_metadata,
         "runs": args.runs, "slots": args.slots, "model": props.get("model_path"),
         "server_context_per_slot": (props.get("default_generation_settings") or {}).get("n_ctx"),
         "source": args.api or "in-process:7690",
