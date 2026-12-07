@@ -36,6 +36,10 @@ from scientific_network.rag.tools import (
 ENTITY_TYPES = ("Method", "Task", "Dataset", "Organization", "Topic", "Researcher", "Venue", "Paper")
 _ID_KINDS = "|".join([*(kind.lower() for kind in ENTITY_TYPES), "research"])
 _ID_RE = re.compile(rf"^(?:{_ID_KINDS}):\S+$")
+ID_ARGUMENT_PATTERN = (
+    r"^(\$step[0-9]+(\.(ids|first_id|paper_ids))?(\[[0-9]+\])?|"
+    rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
+)
 #: Excerpts returned by one text search, and how much of each is kept.
 _MAX_EXCERPTS = 10
 _EXCERPT_CHARS = 420
@@ -506,10 +510,7 @@ def tool_call_schema() -> dict[str, Any]:
         out = {key: value for key, value in spec.items() if key != "id"}
         if spec.get("id") and out["type"] == "string":
             # With an open-ended prefix the decoder can keep generating prose without reaching the colon.
-            out["pattern"] = (
-                r"^(\$step[0-9]+(\.(ids|first_id|paper_ids))?(\[[0-9]+\])?|"
-                rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
-            )
+            out["pattern"] = ID_ARGUMENT_PATTERN
         if "items" in out:
             item = {**out["items"], **({"id": True} if spec.get("id") else {})}
             out["items"] = closed(item)

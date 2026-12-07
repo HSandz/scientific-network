@@ -399,6 +399,39 @@ def test_the_model_cannot_answer_before_anything_was_retrieved(toolset):
     assert "answer" not in actions and "call_tools" in actions
 
 
+@pytest.mark.parametrize("repair", [True, False])
+def test_grouping_gap_gets_one_round_without_downgrading_the_answer(toolset, repair):
+    first = {**decide(RANK_ORGS), "answer_steps": [1], "intent": {"per": ["year"], "entities": []}}
+    second = ({**decide(("series", {"entity_ids": [ORG["beta"]]}), then="continue"), "answer_steps": [2]}
+              if repair else InvalidJSONError("bad corrective reply", 1, 1))
+    result = ask(toolset, "Compare publications by year", first, second)
+    llm = result["_llm"]
+    assert len(llm.decisions()) == 2
+    schema = llm.calls[0]["schema"]["properties"]
+    assert list(schema).index("intent") > list(schema).index("calls")
+    assert set(schema["intent"]["properties"]) == {"per", "entities"}
+    assert "intent" not in llm.calls[1]["schema"]["properties"]
+    assert "missing grouping by year" in llm.decisions()[1]
+    assert result["outcome"] == "answered" and result["agent"]["coverage_round"] is True
+    assert result["answer_steps"] == ([2] if repair else [1])
+    assert ("The selected results do not cover grouping by year." in result["answer"]) is not repair
+
+
+def test_entity_coverage_uses_only_selected_anchors_filters_and_rows(toolset):
+    result = ask(toolset, "Papers by Beta Institute and Gamma Laboratory",
+                 {**decide(find("Gamma Laboratory"),
+                           ("papers", {"filters": {"organization_id": [ORG["beta"]]}})),
+                  "answer_steps": [2], "intent": {"per": [], "entities": [ORG["beta"], "$step1.first_id"]}},
+                 {**decide(action="answer"), "answer_steps": [2]})
+    assert "missing organization:I3" in result["_llm"].decisions()[1]
+    assert result["answer"].endswith("The selected results do not cover Gamma Laboratory.")
+
+
+def test_grouping_does_not_apply_to_paths():
+    step = {"result_kind": "path", "args": {}, "rows": [{"source": ORG["alpha"], "target": ORG["beta"]}]}
+    assert agent.planning.coverage({"per": ["year"]}, [step], {ORG["beta"]}) == (set(), set())
+
+
 def test_the_same_call_is_not_run_twice_and_the_loop_is_bounded(toolset):
     again = decide(RANK_ORGS, then="continue")
     result = ask(toolset, "Which organization publishes most?", *[again] * 20)
