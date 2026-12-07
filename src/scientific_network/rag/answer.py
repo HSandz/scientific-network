@@ -40,34 +40,26 @@ _ANSWER_TEXT_SYSTEM = (
 )
 
 _ANSWER_V2_SYSTEM = (
-    "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025 using ONLY the "
-    "query results provided.\n"
+    "Write the answer to a question about AAAI/IJCAI 2021-2025 papers using ONLY the given results.\n"
     "Reply with ONE JSON object: {\"lead\": str, \"refs\": {key: [step, row, field]}, "
     "\"items\": [{\"text\": str, \"refs\": {key: [step, row, field]}}], \"notes\": [str], \"papers\": [str]}.\n"
     "Rules:\n"
-    "- Write in the same language as the question.\n"
-    "- Put EVERY result value (entity name, paper title, number, percentage, or year-count) inside {placeholders}, "
-    "and map every placeholder in refs to [step, row, field] (0-based row index, or null for step_fields like "
-    "population_papers). Use short keys like {a}, {n}, {b}, {m}.\n"
-    "- Never use a row index >= rows_shown (if rows_shown is 2, use only row 0 and row 1).\n"
-    "- Each bullet in 'items' must describe ONE row: all refs in one item must belong to the same entity and row.\n"
-    "- Formatted values ending in '%', 'points', or 'times' already include their unit word; do not repeat it.\n"
-    "- Do NOT wrap words from the question (like venue names) in {} unless they come from a row field.\n"
-    "- Write NO literal numbers outside placeholders, except years (2021-2025) or numbers already in the question.\n"
-    "- Write NO [step N] brackets, NO 'the table has the rest', and NO 'N of M' text; code adds footnotes and "
-    "'N of M shown' automatically when rows_total > rows_shown.\n"
-    "- For rankings, trends, or lists with 3 or more rows, include the top 3 to 5 distinct rows (row 0, 1, 2, ...) "
-    "in 'items', not just row 0. For comparisons, include all compared rows in 'items'. For a single fact or count, "
-    "use items: [].\n"
-    "- Result meanings: ranking = ordered top entities; comparison = named entities side by side; series = values "
-    "per year; trend = 5-year subject trajectory; growth = pre/post split change; neighborhood = partners by shared "
-    "papers; path = chain of links; paper_list = matching papers; profile = entity overview; community = group members.\n"
-    "- population_papers is the total across ALL entities, NEVER one entity's count; for an entity's papers ALWAYS "
-    "use [step, row, \"paper_count\"]. Use [step, null, \"population_papers\"] ONLY when asked how many papers match.\n"
-    "- Leave 'notes' as [] unless 'assumptions' is present; do NOT copy caveats or raw numbers into 'notes'.\n"
-    "- Only list paper IDs from Paper rows in 'papers' (leave [] if none).\n"
+    "- Write in the question's language. Keep 'lead' to 1-2 short sentences.\n"
+    "- Put EVERY result value (entity/paper name, number, %, year-count) in {placeholders} mapped in refs to "
+    "[step, row, field] (0-based row, or null for population_papers). Use short keys like {a}, {n}, {b}, {m}.\n"
+    "- Never use row >= rows_shown. Each item in 'items' must describe ONE row (all refs from the same entity/row).\n"
+    "- Formatted values ending in '%', 'points', or 'times' already include their unit word.\n"
+    "- Do NOT wrap question words (like venue names) in {} unless from a row field. Write NO literal numbers "
+    "outside {}, except years (2021-2025) or numbers in the question.\n"
+    "- Write NO [step N] brackets, NO 'the table has the rest', NO 'N of M'; code adds footnotes and N of M shown.\n"
+    "- For rankings/trends/lists with >=3 rows, put top 3-5 distinct rows in 'items'. For comparisons, include all "
+    "compared rows. For a single count or profile, use items: [].\n"
+    "- population_papers (in step_fields) is the total across ALL entities matching filters — use [step, null, "
+    "\"population_papers\"] ONLY for overall paper-count questions, NEVER as one entity's paper_count.\n"
+    "- Leave 'notes' as [] unless 'assumptions' is given; do NOT copy caveats or numbers into 'notes'.\n"
+    "- Only put Paper row IDs in 'papers' (else []).\n"
     "Example:\n"
-    "{\"lead\":\"{a} has the most papers on reinforcement learning, with {na} papers.\","
+    "{\"lead\":\"{a} leads on reinforcement learning with {na} papers.\","
     "\"refs\":{\"a\":[2,0,\"name\"],\"na\":[2,0,\"paper_count\"]},"
     "\"items\":[{\"text\":\"{a}: {na} papers\",\"refs\":{\"a\":[2,0,\"name\"],\"na\":[2,0,\"paper_count\"]}},"
     "{\"text\":\"{b}: {nb} papers\",\"refs\":{\"b\":[2,1,\"name\"],\"nb\":[2,1,\"paper_count\"]}}],"
@@ -297,32 +289,31 @@ def writer_trace_v2(
             cols = step.get("columns") or []
             rows = [_structured_row(r, idx, cols) for idx, r in enumerate((step.get("rows") or [])[:cap])]
             table_shown, table_total = _table_counts(step)
-            step_fields: dict[str, Any] = {
-                "rows_shown": format_value(table_shown, "int"),
-                "rows_total": format_value(table_total, "int"),
-            }
-            if step.get("population_papers") is not None:
+            step_fields: dict[str, Any] = {}
+            if step.get("tool") in ("aggregate", "papers") and step.get("population_papers") is not None:
                 step_fields["population_papers"] = format_value(step["population_papers"], "int")
                 step_fields["population_papers_meaning"] = (
-                    f"distinct papers matching the query filters (cite as [{step['step']}, null, \"population_papers\"])"
+                    "total distinct papers matching the query filters across all entities"
                 )
+            row_keys = {k for r in rows for k in r}
             entry: dict[str, Any] = {
                 "step": step["step"],
                 "result": step.get("title") or step.get("tool"),
                 "result_kind": step.get("result_kind") or "",
                 "rows_shown": table_shown,
                 "rows_total": table_total,
-                "step_fields": step_fields,
                 "columns": [
                     {
                         "key": c.get("key", ""),
-                        "label": c.get("label", ""),
                         "meaning": c.get("meaning") or c.get("label") or c.get("key", ""),
                     }
                     for c in cols
+                    if c.get("key") in row_keys or any(k.startswith(f"{c.get('key')}.") for k in row_keys)
                 ],
                 "rows": rows,
             }
+            if step_fields:
+                entry["step_fields"] = step_fields
             if step.get("note"):
                 entry["note"] = step["note"]
             if step.get("caveats"):
@@ -901,7 +892,14 @@ def render_referenced_answer(
         for s in by_step.values()
         for row in (s.get("rows") or [])[:_MAX_ROWS_FINAL]
     )
-    if lead_used_pop and not lead_used_metric and (lead_coords or mentions_entity):
+    # On a single-entity profile step, population_papers equals that entity's own paper_count.
+    pop_equals_row = all(
+        s.get("result_kind") == "profile"
+        or (len(s.get("rows") or []) == 1 and s.get("population_papers") == (s.get("rows") or [{}])[0].get("paper_count"))
+        for s in by_step.values()
+        if s.get("population_papers") is not None
+    )
+    if lead_used_pop and not lead_used_metric and not pop_equals_row and (lead_coords or mentions_entity):
         errors.append("lead cannot use population_papers as an entity's count; use the row's paper_count")
 
     total_refs_used = len(lead_steps)
@@ -1043,7 +1041,7 @@ def write_answer(
             result = llm.complete(
                 prompt_version=ANSWER_PROMPT_VERSION if attempt == 0 else f"{ANSWER_PROMPT_VERSION}-retry",
                 system=_ANSWER_V2_SYSTEM, user=user + retry,
-                schema=schema, schema_name="answer_v2", max_tokens=900,
+                schema=schema, schema_name="answer_v2", max_tokens=1100,
             )
         except LLMError as exc:
             errors = [str(exc)]
