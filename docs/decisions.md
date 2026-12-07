@@ -1721,3 +1721,16 @@ On 7 December, R2 rebuilt from W1 on `ask-w2b`, using `ask-w2` at
 after both presentations failed the execution gate. The W3 port and later
 stages await review. The [R2 checkpoint](work-log/2026-12-06-003-ask-improvement.md)
 records the one-slot results and the restored runtime.
+
+R3 requires a substantive query before the Ask writer can answer. Successful
+name lookups remain available as candidates and the planner can try once more
+within the existing budget. Neo4j and the fixture backend apply direction
+only to directed predicates. The orientation of canonically stored
+`COLLABORATED_WITH` and `COAUTHORED_WITH` pairs has no query meaning.
+
+R3 accepted JSON name matches with separate ID and display fields, then the
+W3 tool port with the W1 decision envelope. The grammar separates growth
+aggregate arguments from ordinary counts and constrains graph ID prefixes.
+The gate admitted the B retry at 38/67 against A′ at 40/67. The three repeats
+each scored 40/67 with identical plans. The [R3 checkpoint](work-log/2026-12-06-003-ask-improvement.md)
+records the dev-only measurements and open follow-up restrictions.

@@ -242,3 +242,45 @@ no frontend code changed. Neo4j was read-only at graph `enriched-cb371912e308`.
 The Qwen3.5-4B model was restored successfully to two 8,192-context slots.
 Next is independent review of a standalone lookup-only answer safeguard
 before another linker trial.
+
+### 2026-12-07T18:28:14+07:00 — R3 checkpoint (completed)
+
+R3 starts at W1 code on `ask-w2b` (`d2fa18e`). Measure the safeguard against the R2 control, followed by linking and W3 only if the preceding step passes. Dev-only evidence is under `reports/runs/WORK-2026-12-06-003/r3/`.
+
+Step S passed at 37/67 with all three no-tool chat replies and zero pre-tool
+refusals, lookup-only answers or cap errors. The `count-2` lookup remained a
+candidate, and `conv-B-1` gained. Neo4j confirmed 220 Zhejiang collaborators,
+stored as 23 outgoing and 197 incoming pairs. All tool directions returned
+the same 220 after the fix. Pytest (894 passed, 1 skipped) and quick (5/5)
+exited 0. S is committed as `9d4aa4d`.
+
+Step A′ passed at 40/67, 66/67 render and 3,338 median tokens with all three
+chat replies and zero safety-gate failures. The JSON name matches keep the ID
+separate from the display name. `comm-1` used the bare ID in both the spot
+check and the full run. Pytest (896 passed, 1 skipped) and quick (5/5) exited
+0. A′ is committed as `8c9bbbf`. The W3 port kept W1's decision fields and uses
+closed ID prefixes in its tool grammar. A targeted preflight passed 77 tests.
+
+The first B run scored 37/67, three below A′. Chat and execution safeguards
+passed and median tokens were 3,221. The bounded retry separates ordinary and
+growth aggregate argument shapes, puts citation ordering before paper filters,
+and describes the scope and title-filter arguments. The decision fields and
+W1 system prompt stay the same.
+
+The B retry met the gate at 38/67, 64/67 render and 3,305 median tokens.
+All three chat cases, pre-tool refusals, lookup-only answers and cap errors
+passed their checks. Pytest (903 passed, 1 skipped) and quick (5/5)
+exited 0. The unchanged source is now running three one-slot dev repeats
+under `r3/b-stability/`, with model restoration queued after the run.
+
+At 2026-12-07T19:21:43+07:00, the repeats had each scored 40/67 and matched
+on all 67 plans. They gained `net-2` and `vi-2` relative to the single B gate
+run. Aggregate results were 120/201 structural, 192/201 render, 9/9 no-tool
+chat replies, and zero pre-tool refusals, lookup-only answers or cap errors.
+Median/p95 were 3.73/13.90 s and 3,262/15,559 tokens. B is committed as
+`b84fdcf`. The unchanged dev runner exited 0 for S, A′, both B attempts
+and the `--runs 3` check. The one-slot runtime used 16,384 context tokens.
+Restore exited 0 with two slots at 8,192 tokens each. The browser tier was
+unrun because no frontend code changed. The scorer and suites stayed
+unchanged. Next is independent review, with dropped follow-up restrictions
+and `net-1` scope selection open for a separate iteration.
