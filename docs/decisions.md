@@ -1762,3 +1762,11 @@ pagination failure. The execution gate now uses the combined count of
 answerable zero-step failures and forbids any case with previous tool
 steps from losing all of them. D and E failed their bounded trials and
 were reverted, leaving C as the accepted runtime.
+
+R7 tested grouping and entity coverage without a row-kind or measure
+sketch. Remaining gaps added a limitation sentence and kept the original
+outcome. Both candidates exceeded the C token allowance, and the retry hit
+the conversation cap. The next trial exposed one typed pagination action
+for the latest ranking, including an aggregate offset. The model also
+chose replay for scope edits, which lost venue and year filters. Both
+trials were reverted. C remains the accepted runtime.

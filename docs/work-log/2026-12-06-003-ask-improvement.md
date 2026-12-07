@@ -395,3 +395,47 @@ per slot, after dev runs at one 16,384-context slot. Next is independent
 review of the retained C runtime and isolated follow-up design.
 The retained tree passed pytest (916 passed, 1 skipped) and quick (5/5),
 both exit 0. The browser tier was unrun because no frontend code changed.
+
+### 2026-12-07T20:52:48+07:00 — R7 checkpoint (completed)
+
+R7 starts from accepted C at `efd74de`. The first trial checks only requested
+axes and entities. A separate trial checks pagination over a prior ranking.
+Dev receipts go in `reports/runs/WORK-2026-12-06-003/r7/`.
+
+The first D′ run at `e06fbd2` scored 41/67 structural with 9/67 corrective
+rounds. `cmp-2` and `multi-1` passed; `sector-1` and `conv-B-3` failed. Its
+4,261 median tokens exceeded C by 21.1%. The bounded retry `3a6fea6` makes
+absent sketch fields optional and checks only graph IDs verified in the
+runtime. It is running against the same C re-score and dev suite.
+
+D′ was reverted in `bccfc10`. The retry at `3a6fea6` also scored 41/67,
+with 44/67 corrective rounds and 6,287 median tokens. `conv-A-5` hit the
+conversation cap. The retry passed `multi-1` and passed `conv-B-3` only
+structurally because its series used one organization and two years.
+`cmp-2` and `sector-1` failed in that retry.
+
+E′ starts on C. The first run at `ef7435a` scored 41/67 and failed
+`conv-A-4` after the prior query returned 50 of 93 rows. The bounded retry
+`cc8ea91` adds an aggregate offset behind the same typed replay action.
+
+E′ retry answered the paging turn but failed its scope assertions. The
+model chose replay for the venue and year changes in `conv-A-2` and
+`conv-A-3`, so `conv-A-4` expanded the unrestricted ranking. Overall it
+scored 39/67. E′ was reverted in `6f1159f`. Both E′ live commands exited
+0 and both gates exited 1. The first D′ live command exited 0, the retry
+exited 1 due to the cap error, and both D′ gates exited 1.
+
+The restored runtime matches `efd74de`. Pytest passed (916 passed,
+1 skipped) and quick passed (5/5), both exit 0. The required final
+three-repeat dev run used `6f1159f` with the original C runtime and the
+unchanged scorer. The browser tier is unrun because
+neither trial changed frontend code.
+C scored 42/67 in each repeat and matched all 67 plans. Aggregate render
+was 192/201 and row kinds matched 147/177. `conv-B-1` was the sole
+structural loss against archived C. `conv-A-4` remained the only
+answerable zero-step failure in each repeat. Final dev and gate exited 0.
+Median/p95 latency was 3.82/13.49 s and tokens were 3,523/13,410.
+All five dev invocations used one 16,384-context slot and read-only Neo4j
+`enriched-cb371912e308`. Restoring `--parallel 2` at 8,192 context per slot
+exited 0. The held-out suite stayed unrun. Next is independent review of
+whether explicit result pagination is preferable to model-selected replay.
