@@ -48,14 +48,15 @@ def _export_step(step: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_prose_eval_items(records: list[dict[str, Any]], *, run: int = 1) -> list[dict[str, Any]]:
+def build_prose_eval_items(records: list[dict[str, Any]], *, run: int = 1,
+                           include_conversations: bool = False) -> list[dict[str, Any]]:
     """Build deterministic evaluator inputs for all non-``conv-`` turns in ``run``."""
     items: list[dict[str, Any]] = []
     for rec in records:
         if int(rec.get("run", 1)) != run:
             continue
         cid = str(rec.get("id") or "")
-        if cid.startswith("conv-"):
+        if cid.startswith("conv-") and not include_conversations:
             continue
         final = rec.get("final") or {}
         entry: dict[str, Any] = {

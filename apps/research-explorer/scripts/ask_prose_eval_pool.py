@@ -40,6 +40,24 @@ def make_pool(bundles, seed):
     return pool, key
 
 
+def make_text_bundles(baseline, candidate):
+    records = {"r9": baseline, "rag-v2": candidate}
+    selected = set()
+    for group in records.values():
+        for row in group:
+            if row["run"] != 1:
+                continue
+            final = row.get("final") or {}
+            steps = set(final.get("answer_steps") or [])
+            if row["id"].startswith("text-") or row["id"] == "entity-2" or any(
+                step.get("step") in steps and step.get("tool") == "search_text"
+                for step in final.get("steps") or []
+            ):
+                selected.add(row["id"])
+    return {name: [item for item in build_prose_eval_items(group, include_conversations=True)
+                   if item["id"] in selected] for name, group in records.items()}
+
+
 def read_verdicts(paths, key):
     result = {}
     for path in paths:
@@ -95,11 +113,12 @@ def unblind(key, a, b):
         system: paired_stats(*([v[grader]["verdict"] for v in cases.values()] for grader in ("a", "b")))
         for system, cases in by_system.items()
     }
-    target = "h2" if "h2" in counts else "h1-retry"
+    target = next(name for name in ("rag-v2", "h2", "h1-retry") if name in counts)
+    tolerance = 0 if target == "rag-v2" else 1
     complete = VERDICTS[0]
     decisions = {}
     for grader in ("a", "b"):
-        minimum = counts["r9"][grader][complete] - 1
+        minimum = counts["r9"][grader][complete] - tolerance
         score = counts[target][grader][complete]
         decisions[grader] = {"minimum": minimum, "score": score, "accepted": score >= minimum}
 
@@ -130,24 +149,34 @@ def main(argv=None):
     third_system = build.add_mutually_exclusive_group(required=True)
     third_system.add_argument("--g1", type=Path)
     third_system.add_argument("--h2", type=Path)
-    build.add_argument("--out", type=Path, required=True)
-    build.add_argument("--seed", type=int, required=True)
-    build.add_argument("--chunk-size", type=int, default=27)
+    text_build = sub.add_parser("build-text")
+    text_build.add_argument("--baseline", type=Path, required=True)
+    text_build.add_argument("--candidate", type=Path, required=True)
+    for builder in (build, text_build):
+        builder.add_argument("--out", type=Path, required=True)
+        builder.add_argument("--seed", type=int, required=True)
+        builder.add_argument("--chunk-size", type=int, default=27)
     score = sub.add_parser("unblind")
     score.add_argument("--key", type=Path, required=True)
     score.add_argument("--a", nargs="+", type=Path, required=True)
     score.add_argument("--b", nargs="+", type=Path, required=True)
     score.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.command == "build":
+    if args.command in ("build", "build-text"):
         if args.chunk_size < 1:
             parser.error("chunk size must be positive")
-        bundles = {}
-        for system in (("r9", "h1-retry", "h2") if args.h2 else SYSTEMS):
-            with getattr(args, system.replace("-", "_")).open(encoding="utf-8") as stream:
-                bundles[system] = build_prose_eval_items([json.loads(line) for line in stream if line.strip()])
-            if len(bundles[system]) != 53:
-                parser.error(f"{system}: expected 53 canonical cases from run 1")
+        def read_payloads(path):
+            with path.open(encoding="utf-8") as stream:
+                return [json.loads(line) for line in stream if line.strip()]
+
+        if args.command == "build-text":
+            bundles = make_text_bundles(read_payloads(args.baseline), read_payloads(args.candidate))
+        else:
+            bundles = {}
+            for system in (("r9", "h1-retry", "h2") if args.h2 else SYSTEMS):
+                bundles[system] = build_prose_eval_items(read_payloads(getattr(args, system.replace("-", "_"))))
+                if len(bundles[system]) != 53:
+                    parser.error(f"{system}: expected 53 canonical cases from run 1")
         pool, key = make_pool(bundles, args.seed)
         blind = args.out / "blind"
         blind.mkdir(parents=True, mode=0o700)

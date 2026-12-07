@@ -65,3 +65,21 @@ def test_h2_pool_reports_both_comparisons(pool_script):
     assert report["decision"]["a"]["score"] == 1
     assert report["changes"] == {}
     assert report["h1_changes"]["case"]["agreement"] == "loss"
+
+
+def test_text_pool_pairs_selected_text_turns_and_requires_no_loss(pool_script):
+    baseline = [{"id": cid, "run": 1, "question": cid, "final": {}}
+                for cid in ("text-1", "conv-example-2", "other")]
+    candidate = [{**row, "final": {"answer_steps": [1], "steps": [{"step": 1, "tool": "search_text"}]}}
+                 if row["id"] == "conv-example-2" else row for row in baseline]
+    bundles = pool_script.make_text_bundles(baseline, candidate)
+    assert all([x["id"] for x in group] == ["text-1", "conv-example-2"] for group in bundles.values())
+    _, key = pool_script.make_pool(bundles, 1401)
+    complete = "correct_and_complete"
+    a = {opaque: {"verdict": complete, "reason": "Grounded."} for opaque in key}
+    b = dict(a)
+    chosen = next(opaque for opaque, info in key.items() if info["system"] == "rag-v2")
+    b[chosen] = {"verdict": "partial", "reason": "Incomplete."}
+    report = pool_script.unblind(key, a, b)
+    assert report["decision"]["a"]["minimum"] == 2
+    assert not report["accepted"]
