@@ -392,6 +392,14 @@ class _Run:
             args, unstated = self._stated_venues(args)
             repairs += unstated
             planned_tool, planned_args = tool, args
+            if self.conditions.active and (self.conditions.author_position or self.conditions.citing_direction):
+                if tool in ("papers", "aggregate"):
+                    flt = dict(args.get("filters") or {})
+                    if not flt.get("organization_id") and not any(str(x).startswith("organization:") for x in (args.get("entity_ids") or [])):
+                        orgs = [eid for eid, info in self.names.items() if info["type"] == "Organization" and eid not in self.same_name]
+                        if len(orgs) == 1:
+                            flt["organization_id"] = orgs
+                            args = {**args, "filters": flt}
             if self.conditions.active:
                 tool, args, rewrites = apply_scope(self.conditions, tool, args)
             else:
@@ -715,6 +723,34 @@ def _reply(run: _Run, question: str, language: str, category: str, text: str, he
     )
 
 
+def _run_condition_fallback(run: _Run, question: str) -> bool:
+    """Execute one deterministic scoped query when an active code-side condition was detected and planning failed."""
+    cond = run.conditions
+    if not cond.active or cond.unsupported:
+        return False
+    if not (
+        cond.grouping == "country" or cond.author_position or cond.team_size is not None
+        or cond.citing_direction or cond.multi_country or cond.co_sector or cond.venue_compare
+    ):
+        return False
+    filters: dict[str, Any] = {}
+    venues = list(dict.fromkeys(m.upper() for m in re.findall(r"\b(AAAI|IJCAI)\b", question, re.I)))
+    if venues:
+        filters["venue"] = venues
+    years = [int(y) for y in re.findall(r"\b(202[1-5])\b", question)]
+    if years:
+        filters["year_min"] = min(years)
+        filters["year_max"] = max(years)
+    orgs = [eid for eid, info in run.names.items() if info["type"] == "Organization" and eid not in run.same_name]
+    if len(orgs) == 1:
+        filters["organization_id"] = orgs
+    elif (cond.author_position or cond.citing_direction) and not orgs:
+        return False
+    by = cond.grouping or "organization"
+    step = run.execute(len(run.steps) + 1, "aggregate", {"by": by, "filters": filters, "limit": 10})
+    return bool(step and step.get("status") == "ok")
+
+
 def stream_ask(
     question: str,
     *,
@@ -837,6 +873,8 @@ def stream_ask(
                 if run.substantive() or run.lookup_only():
                     exhausted = True
                     break
+                if _run_condition_fallback(run, question):
+                    break
                 text = message(language, "not_run")
                 yield from _tokens(text)
                 yield {"event": "done", "data": _payload(
@@ -947,6 +985,8 @@ def stream_ask(
                     "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
                 )
                 continue
+            if action == "decline" and _run_condition_fallback(run, question):
+                break
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")
             yield from _tokens(result["answer"])
@@ -969,6 +1009,8 @@ def stream_ask(
         yield {"event": "disambiguate", "data": result}
         yield {"event": "done", "data": result}
         return
+    if not run.substantive():
+        _run_condition_fallback(run, question)
     if not run.steps:
         text = message(language, "not_run")
         yield from _tokens(text)

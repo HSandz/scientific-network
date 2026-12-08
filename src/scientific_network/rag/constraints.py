@@ -277,6 +277,9 @@ def apply_scope(
     if tool == "papers" and has_paper_condition:
         if conditions.author_position:
             filters["author_position"] = changes["author_position"] = conditions.author_position
+            qt = str(filters.get("query_text") or "")
+            if qt and (_AUTHOR_FIRST.search(qt) or _AUTHOR_LAST.search(qt)):
+                filters.pop("query_text", None)
         if conditions.team_size is not None:
             filters["team_size"] = changes["team_size"] = conditions.team_size
         if conditions.citing_direction:
