@@ -747,7 +747,7 @@ def _run_condition_fallback(run: _Run, question: str) -> bool:
     elif (cond.author_position or cond.citing_direction) and not orgs:
         return False
     by = cond.grouping or "organization"
-    step = run.execute(len(run.steps) + 1, "aggregate", {"by": by, "filters": filters, "limit": 10})
+    step = run.call("aggregate", {"by": by, "filters": filters, "limit": 10})
     return bool(step and step.get("status") == "ok")
 
 
@@ -985,7 +985,7 @@ def stream_ask(
                     "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
                 )
                 continue
-            if action == "decline" and _run_condition_fallback(run, question):
+            if action in ("decline", "clarify") and not run.substantive() and _run_condition_fallback(run, question):
                 break
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")

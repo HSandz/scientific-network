@@ -239,3 +239,52 @@ def test_r24_code_side_executors_on_fixture():
         ("venue:aaai", 1, 2, 0.5),
         ("venue:ijcai", 1, 2, 0.5),
     ]
+
+
+@pytest.mark.parametrize("action", ["decline", "clarify"])
+def test_condition_fallback_recovers_on_decline_or_clarify(action):
+    from types import SimpleNamespace
+    from scientific_network.rag import agent
+    from scientific_network.rag.affiliations import AffiliationIndex
+    from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
+
+    affs = AffiliationIndex(
+        {"organization:A": {"paper:aaai:2024:1"}, "organization:B": {"paper:aaai:2024:1"}},
+    )
+    backend = InMemoryGraphBackend(
+        {
+            "nodes": [
+                {"id": "organization:A", "label": "Organization", "name": "Org A", "properties": {"sector": "academia"}},
+                {"id": "organization:B", "label": "Organization", "name": "Org B", "properties": {"sector": "industry"}},
+                {"id": "venue:aaai", "label": "Venue", "name": "AAAI"},
+                {"id": "paper:aaai:2024:1", "label": "Paper", "name": "P1", "title": "P1", "properties": {"year": 2024, "venue": "AAAI"}},
+            ],
+            "edges": [
+                {"edge_id": "e1", "source_id": "paper:aaai:2024:1", "target_id": "venue:aaai", "relation": "PUBLISHED_IN"},
+            ],
+        },
+        affiliations=affs,
+    )
+    toolset = RAGToolset(backend)
+
+    class FallbackLLM:
+        def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
+            parsed = {
+                "language": "en",
+                "question": "Count the AAAI 2024 papers with affiliations in both academia and industry.",
+                "action": action,
+                "then": "stop",
+                "message": "Not sure.",
+                "answer_steps": [],
+                "calls": [],
+            }
+            return SimpleNamespace(content="{}", parsed=parsed, prompt_tokens=10, completion_tokens=10, cache_hit=False)
+
+    res = agent.run_ask(
+        "Count the AAAI 2024 papers with affiliations in both academia and industry.",
+        toolset=toolset, llm=FallbackLLM(),
+    )
+    assert res["outcome"] == "answered"
+    assert res["steps"][0]["tool"] == "papers"
+    assert res["steps"][0]["population_papers"] == 1
+    assert res["answer"].startswith("1 matching paper")
