@@ -55,8 +55,8 @@ from scientific_network.rag.grounding import (
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
-ANSWER_PROMPT_VERSION = "ask-answer-v1.2"
-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.1"
+ANSWER_PROMPT_VERSION = "ask-answer-v1.3"
+CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.2"
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -76,7 +76,9 @@ _ANSWER_SYSTEM = (
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat.\n"
+    "- State the scope the results cover (the 'result' line: venue, years, filters) when it narrows the question.\n"
+    "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat. "
+    "Coverage notes (lower bounds) are shown under your answer by the app; do not repeat them.\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -96,7 +98,8 @@ _TEXT_ANSWER_SYSTEM = (
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
     "Say what a value measures in plain words.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- Mention a note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set).\n"
+    "- Mention a note or caveat when it changes how to read a number (a restriction, a minimum, an incomplete set). "
+    "Coverage notes (lower bounds) are shown under your answer by the app; do not repeat them.\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
     "should answer have no rows, or did not run, say plainly what is missing.\n"
     "- Never answer from your own knowledge and never guess."
@@ -192,6 +195,10 @@ def writer_trace(
                 entry["population_meaning"] = (
                     "distinct papers matching the query filters (state this when asked how many papers match)"
                 )
+            if step.get("tool") == "papers" and rows:
+                order = (step.get("args") or {}).get("sort") or "citations"
+                entry["order"] = ("most recent first" if order == "recent"
+                                  else "most cited inside the collection first")
             entry["rows_shown"] = rows_shown
             entry["rows_total"] = rows_total
             if rows:
@@ -533,6 +540,41 @@ def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
     return {**trace, "steps": steps}
 
 
+def is_displayed_caveat(note: str) -> bool:
+    """Coverage notes the app shows under every answer that uses them, so the writer need not restate them."""
+    return (note.endswith("Country counts are lower bounds.")
+            or note.endswith("organization counts are lower bounds.")
+            or note.startswith("Includes self-citations"))
+
+
+def displayed_caveats(steps: list[dict[str, Any]]) -> list[str]:
+    """The coverage notes shown under the answer, once each. The country note already states the
+    affiliation coverage, so the plain affiliation note is dropped when both apply."""
+    notes = list(dict.fromkeys(n for s in steps for n in s.get("caveats") or [] if is_displayed_caveat(n)))
+    if any(n.endswith("Country counts are lower bounds.") for n in notes):
+        notes = [n for n in notes if not n.endswith("organization counts are lower bounds.")]
+    return notes
+
+
+def writer_view(trace: dict[str, Any], listed: set[int]) -> dict[str, Any]:
+    """What the writer is sent. Table sizes are left out: the app states them under the answer
+    ("20 of 26 papers shown"), and a writer that never sees them cannot restate them. For a list,
+    the matching total stays as population_papers. Coverage notes shown by the app are left out too."""
+    steps = []
+    for step in trace["steps"]:
+        entry = {k: v for k, v in step.items() if k not in ("rows_shown", "rows_in_prompt")}
+        if step.get("step") in listed:
+            entry.pop("rows_total", None)
+        if entry.get("caveats"):
+            kept = [c for c in entry["caveats"] if not is_displayed_caveat(c)]
+            if kept:
+                entry["caveats"] = kept
+            else:
+                entry.pop("caveats")
+        steps.append(entry)
+    return {**trace, "steps": steps}
+
+
 def _series_items(step: dict[str, Any], language: str) -> list[str]:
     rows = step["rows"]
     first, last = period_bounds_for_step(step)
@@ -651,13 +693,15 @@ def write_answer(
     elif text_only:
         system += "\nSupport excerpt-based synthesis with a specific paper citation from the results."
     if listed:
-        system += ("\nWrite a brief direct answer. The code adds the rows below, so give only the leading finding and "
-                   "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")
+        system += ("\nThe app lists the rows under your answer, so do not name or list them. In one or two sentences "
+                   "give the answer and the scope it covers (venue, years, filters): for a paper list, the matching "
+                   "count (population_papers); for a ranking or series, the leader or main pattern. The rows you see "
+                   "are only the first few, so never describe all of them or how many there are.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     if findings_steps:
         version = "ask-answer-findings-v2.1"
     elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
-        version = "ask-answer-text-v1.3"
+        version = "ask-answer-text-v1.4"
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
     for fstep in findings_steps:
@@ -669,7 +713,7 @@ def write_answer(
     user = f"Question: {question}\n"
     if asked != question:
         user += f"It means: {standalone}\n"
-    writer_input = trace if text_only else compact_trace(trace)
+    writer_input = writer_view(trace if text_only else compact_trace(trace), {s["step"] for s in listed})
     if findings_steps:
         # The writer synthesizes claims. Code displays all typed values and row counts.
         by_step = {step["step"]: step for step in findings_steps}

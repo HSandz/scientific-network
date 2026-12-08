@@ -28,6 +28,7 @@ from typing import Any, Callable, Iterator
 from scientific_network.rag import conversation
 from scientific_network.rag.answer import (
     ANSWER_PROMPT_VERSION,
+    displayed_caveats,
     label_answer_evidence,
     message,
     numbers_in,
@@ -152,17 +153,14 @@ def system_prompt() -> str:
         "then pass its new $stepN.ids to the next query. To change a result, rerun the call with the requested changes.\n"
         "- The collection IS the AAAI and IJCAI papers: filter by venue only when the question names one of the "
         "two and not the other.\n"
-        "Choosing a tool:\n"
-        "- How many papers match → papers(limit=1, filters={...}); its total is the answer.\n"
-        "- Most/top/ranking → aggregate(by=<kind>, limit=N, filters={...}). 'Who' means researchers (by='researcher') unless "
-        "the question asks about institutions, companies or countries. by is one of year, venue, organization, "
-        "researcher, topic, method, task, dataset, country, sector, organization_year, country_year, sector_year, "
-        "country_pair. Top companies or universities: by='organization' with filters.sector.\n"
-        "- Counts per year → aggregate(by='year', filters={...}); one line per organization or country per year → "
-        "organization_year or country_year. Named entities over time → series.\n"
-        "- AAAI vs IJCAI → aggregate(by='venue', filters={..., venue_compare: true}).\n"
-        "- Partners → neighbors; network importance → rank; rising or declining subjects → trend; one entity's overview "
-        "→ profile; what papers say → search_text; themes across the collection → search_communities.\n"
+        "What the tools compute (pick by what the answer needs, not by the wording):\n"
+        "- papers: the papers matching the filters, with their total count.\n"
+        "- aggregate: counts over all matching papers, grouped by 'by' and ordered largest first. entity_ids of "
+        "the grouped kind are separate groups; with by='year' several entity_ids are merged into one total.\n"
+        "- series: per-year values for each listed entity separately.\n"
+        "- neighbors: what is linked to an entity, such as partners ranked by shared papers. rank: network "
+        "measures. trend: subjects' yearly change. profile: one entity's overview.\n"
+        "- search_text: what papers say (examples, no counts). search_communities: research themes (no counts).\n"
         "Example of the form, for 'How many papers of <organization> use <method>?': calls "
         '[{"tool":"find","args":{"text":"<organization>","entity_type":"Organization"}},'
         '{"tool":"find","args":{"text":"<method>","entity_type":"Method"}},'
@@ -373,8 +371,10 @@ class _Run:
 
     # ── running ─────────────────────────────────────────────────────────────
     def call(self, tool: str, raw_args: dict[str, Any]) -> dict[str, Any] | None:
-        """Run one call. Returns its step, or None when it could not be run as written."""
-        self.calls_made += 1
+        """Run one call. Returns its step, or None when it could not be run as written.
+
+        Only calls that reach a tool count toward MAX_CALLS: a call rejected for its arguments is
+        reported back for correction, and rounds stay bounded by MAX_ROUNDS."""
         number = len(self.steps) + 1
         raw_args, repairs = self._whole_results(raw_args)
         depends = self._referenced(raw_args)
@@ -396,6 +396,7 @@ class _Run:
             self.problems.append(f"{tool} with these arguments already ran as step {self.seen_calls[key]}.")
             return None
         self.seen_calls[key] = number
+        self.calls_made += 1
         for _, value in id_arguments(tool, args):
             self.used_ids.append(value)
             if value in self.provider:
@@ -980,12 +981,7 @@ def stream_ask(
         standalone=standalone, assumptions=run.assumptions,
     )
     answer = written["answer"]
-    caveat_notes = dict.fromkeys(
-        note for step in answering for note in step.get("caveats", [])
-        if note.endswith("Country counts are lower bounds.")
-        or note.startswith("Includes self-citations")
-    )
-    for note in caveat_notes:
+    for note in displayed_caveats(answering):
         if note not in answer:
             answer += f"\n\n{note}"
     labels = label_answer_evidence(answer, answering)

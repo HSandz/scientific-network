@@ -408,7 +408,7 @@ def test_r17_grounding_accepts_community_title_and_rejects_subentity_number_attr
     assert "Multi-Agent Pathfinding and Reasoning" in res["answer"]
 
 
-def test_r17_comparison_resolver_splits_titles_with_and_and_flags_unresolved():
+def test_r17_comparison_resolver_uses_planner_sides_and_flags_unresolved():
     l1_reports = [
         {"community_id": "research:L1:0", "network": "research", "level": 1, "paper_count": 3090, "title": "Community L1:0 - Multi-Agent Pathfinding and Reasoning"},
         {"community_id": "research:L1:1", "network": "research", "level": 1, "paper_count": 2965, "title": "Research community L1:1 focuses on efficient systems and trustworthy ML with stable trends in 2024-2025."},
@@ -418,7 +418,8 @@ def test_r17_comparison_resolver_splits_titles_with_and_and_flags_unresolved():
         "research:L1:1": {"community_id": "research:L1:1", "level": 1, "children": [], "top_entities": [{"name": "Efficient machine learning systems"}]},
     }
     res = resolve_comparison_sides(
-        "How do the themes of Multi-Agent Pathfinding and Reasoning and efficient systems and trustworthy ML differ?",
+        "Multi-Agent Pathfinding and Reasoning",
+        compare_with="efficient systems and trustworthy ML",
         l1_reports=l1_reports,
         communities=communities,
     )
@@ -427,13 +428,19 @@ def test_r17_comparison_resolver_splits_titles_with_and_and_flags_unresolved():
     assert all(s["resolved"] for s in res["sides"])
 
     partial = resolve_comparison_sides(
-        "Compare Multi-Agent Pathfinding and Reasoning versus Quantum Biology Hardware.",
+        "Multi-Agent Pathfinding and Reasoning",
+        compare_with="Quantum Biology Hardware",
         l1_reports=l1_reports,
         communities=communities,
     )
     assert partial["is_comparison"] is True
     assert partial["sides"][0]["resolved"] is True
     assert partial["sides"][1]["resolved"] is False
+    # Wording alone never makes a comparison: the planner names the second side.
+    assert resolve_comparison_sides(
+        "Compare Multi-Agent Pathfinding and Reasoning versus Quantum Biology Hardware.",
+        l1_reports=l1_reports, communities=communities,
+    ) == {"is_comparison": False, "sides": []}
 
 
 def test_community_number_labels_and_named_scope():

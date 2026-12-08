@@ -85,3 +85,67 @@ def test_r27_planner_filter_options():
         ("venue:aaai", 1, 2, 0.5),
         ("venue:ijcai", 1, 3, 0.3333),
     ]
+
+
+def test_r28_organization_all_and_researcher_all_mean_papers_written_together():
+    toolset = _fixture_toolset()
+    # A and B share only P1; A alone has P4, B alone has P2 and P5.
+    assert toolset.papers(filters={"organization_all": ["organization:A", "organization:B"]}).ids == ["paper:aaai:2024:1"]
+    assert sorted(toolset.papers(filters={"organization_id": ["organization:A", "organization:B"]}).ids) == [
+        "paper:aaai:2024:1", "paper:aaai:2024:4", "paper:ijcai:2023:2", "paper:ijcai:2024:5"]
+    # Wei Zhang (1) and Alice Lee (3) co-wrote P3 only; the two same-named Wei Zhangs stay separate people.
+    assert toolset.papers(filters={"researcher_all": ["researcher:1", "researcher:3"]}).ids == ["paper:ijcai:2023:3"]
+    assert toolset.papers(filters={"researcher_all": ["researcher:1", "researcher:2"]}).ids == ["paper:aaai:2024:1"]
+    with pytest.raises(Exception, match="declared entity kind"):
+        toolset.papers(filters={"organization_all": ["organization:A", "researcher:1"]})
+
+
+def test_r28_writer_view_hides_table_sizes_and_displayed_coverage_notes():
+    from scientific_network.rag.answer import compact_trace, displayed_caveats, writer_trace, writer_view
+
+    country = "1 of 5 papers have a recorded affiliation with a known country (1 of 4 organizations). Country counts are lower bounds."
+    coverage = "4 of 5 papers have a recorded affiliation, so organization counts are lower bounds."
+    attribution = "A paper counts for an organization only when an author listed it on that paper."
+    rows = [{"id": f"paper:aaai:2024:{i}", "name": f"P{i}", "type": "Paper", "year": 2024, "cite": f"paper:aaai:2024:{i}"}
+            for i in range(1, 21)]
+    step = {"step": 1, "tool": "papers", "args": {"filters": {"country": ["VN"]}}, "status": "ok",
+            "result_kind": "paper_list", "title": "Papers: affiliations in Vietnam", "rows": rows,
+            "row_count": 26, "total_count": 26, "population_papers": 26,
+            "columns": [{"key": "name", "label": "Paper"}, {"key": "year", "label": "Year"}],
+            "caveats": [attribution, coverage, country]}
+    view = writer_view(compact_trace(writer_trace([step], {1})), {1})["steps"][0]
+    assert view["population_papers"] == 26
+    assert not {"rows_shown", "rows_total", "rows_in_prompt"} & set(view)
+    assert view["caveats"] == [attribution]
+    assert view["order"] == "most cited inside the collection first"
+    # The app shows the country note once; it already states the affiliation coverage.
+    assert displayed_caveats([step]) == [country]
+
+
+def test_r28_rejected_calls_do_not_use_up_the_call_budget():
+    toolset = _fixture_toolset()
+
+    class LLM:
+        def __init__(self):
+            self.n = 0
+
+        def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
+            self.n += 1
+            if schema_name != "decision":
+                return SimpleNamespace(content="P1 is the paper [step 9].", parsed=None,
+                                       prompt_tokens=1, completion_tokens=1, cache_hit=False)
+            if self.n == 1:
+                # Four calls with an unknown argument: all rejected before reaching a tool.
+                calls = [{"tool": "papers", "args": {"nope": i}} for i in range(4)]
+                return SimpleNamespace(content="{}", parsed={
+                    "language": "en", "question": "q", "action": "call_tools", "then": "continue",
+                    "message": "", "answer_steps": [], "calls": calls}, prompt_tokens=1, completion_tokens=1, cache_hit=False)
+            assert "You have 8 more calls" in user
+            return SimpleNamespace(content="{}", parsed={
+                "language": "en", "question": "q", "action": "call_tools", "then": "answer", "message": "",
+                "answer_steps": [1], "calls": [{"tool": "papers", "args": {"filters": {"organization_all": ["organization:A", "organization:B"]}}}]},
+                prompt_tokens=1, completion_tokens=1, cache_hit=False)
+
+    res = agent.run_ask("Which papers did Tsinghua University and Org B write together?", toolset=toolset, llm=LLM())
+    assert res["agent"]["tool_calls"] == 1
+    assert res["steps"][-1]["population_papers"] == 1

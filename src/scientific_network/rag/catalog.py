@@ -24,6 +24,7 @@ from scientific_network.rag.tools import (
     ALLOWED_RELATIONS,
     GROUPINGS,
     GROWTH_OPTION_KEYS,
+    ALL_PARTY_FILTERS,
     ALL_SUBJECT_FILTERS,
     SECTORS,
     TREND_CLASSES,
@@ -40,6 +41,8 @@ _ID_RE = re.compile(rf"^(?:{_ID_KINDS}):\S+$")
 #: Excerpts returned by one text search, and how much of each is kept.
 _MAX_EXCERPTS = 10
 _EXCERPT_CHARS = 420
+#: Papers listed when the planner gives no limit: enough to show a small matching set whole.
+PAPERS_DEFAULT_LIMIT = 50
 
 
 @dataclass
@@ -102,7 +105,7 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "multi_country": {"type": "boolean"},
     "co_sector": _list(_s(enum=list(SECTORS))),
     "venue_compare": {"type": "boolean"},
-    **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
+    **{key: _list(_s(), id=True) for key in (*ALL_SUBJECT_FILTERS, *ALL_PARTY_FILTERS)},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
 
@@ -290,7 +293,8 @@ def _path(context: ToolContext, args: dict[str, Any]) -> ToolResult:
 
 
 def _papers(context: ToolContext, args: dict[str, Any]) -> ToolResult:
-    return context.toolset.papers(args.get("filters"), limit=args.get("limit", 20), sort=args.get("sort", "citations"))
+    return context.toolset.papers(args.get("filters"), limit=args.get("limit", PAPERS_DEFAULT_LIMIT),
+                                  sort=args.get("sort", "citations"))
 
 
 def _aggregate(context: ToolContext, args: dict[str, Any], *, found_set: bool = False) -> ToolResult:
@@ -392,11 +396,6 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
     """Hierarchical GraphRAG retrieval: 16 L1 (whole-corpus), <=12 L0 (subject), or 6+6 L0 (comparison), parallelized."""
     compare_with = str(args.get("compare_with") or "").strip() or None
     query_for_cmp = args["query"]
-    if not compare_with and context.question and (
-        re.search(r"\b(?:compare|comparison|differ|difference|differences|versus|vs\.?|contrast)\b", context.question, re.I)
-        and not re.search(r"\b(?:compare|comparison|differ|difference|differences|versus|vs\.?|contrast)\b", args["query"], re.I)
-    ):
-        query_for_cmp = context.question
     subjects = (
         linked_subject_ids(context.toolset.find_mentions(args["query"]))
         or context.found_subjects
@@ -532,15 +531,18 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "aggregate",
-        "Count papers over the COMPLETE matching set, grouped by 'by', ordered largest first. Use for how many, "
-        "most/top, comparisons and breakdowns. metric: paper_count (publications), citations (received from "
-        "papers in this corpus), share (fraction), share_growth or count_growth (change between up to after_year "
+        "Count papers over the COMPLETE matching set, grouped by 'by', ordered largest first. metric: paper_count (publications), citations "
+        "(received from papers in this corpus), share (each group's papers divided by: all papers of that year or "
+        "venue for by=year/venue; the group's own papers for by=organization/researcher with a subject filter; "
+        "otherwise all matching papers), share_growth or count_growth (change between up to after_year "
         "and after it, for by=organization with a subject filter; the split year goes in after_year, never in "
         "year filters; only_increased keeps rises only). Use year filters for ordinary date restrictions. entity_ids "
         "of the same kind as 'by' are the groups whose own papers are counted. A single organization ID here "
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
-        "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
+        "are counted together. by=sector or sector_year groups by affiliation sector (academia, industry, government, "
+        "nonprofit), optionally by year. by=country_pair counts papers co-authored across each pair of countries. "
+        "limit: how many top groups.",
         {"by": _s(enum=list(GROUPINGS)),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
@@ -550,7 +552,9 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "papers",
-        "List papers matching all filters, with the total count. Its ids are every match. sort: citations or recent.",
+        "List papers matching all filters, with the total count of every match (its ids are every match). "
+        "limit: how many to list, only when the question asks for a number of papers (default 50). "
+        "sort: citations (inside the corpus) or recent.",
         {"sort": _s(enum=["citations", "recent"]), "limit": _i(), "filters": _FILTERS}, (), _papers,
     ),
     ToolSpec(
@@ -611,8 +615,8 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "search_communities",
-        "Findings from research community reports: themes across the collection, for one subject, or comparing two "
-        "themes (pass both in query or set compare_with). One call handles comparisons; cannot count or rank. query is English.",
+        "Findings from research community reports: themes across the collection, or for one subject. To compare two "
+        "themes, put one in query and the other in compare_with (one call). Cannot count or rank. query is English.",
         {"query": _s(), "compare_with": _s()}, ("query",), _search_communities,
     ),
     ToolSpec(
@@ -695,7 +699,7 @@ def catalog_text() -> str:
         )
         lines.append(f"- {spec.name}({params})\n  {spec.description}")
     filters = ", ".join(
-        f"{k}: {_type_text(v)}" if k != "venue" else 'venue: "AAAI" or "IJCAI"'
+        f"{k}: {_type_text(v)}" if k != "venue" else 'venue: ["AAAI" or "IJCAI"]'
         for k, v in _FILTER_PROPERTIES.items()
     )
     lines.append(
@@ -703,8 +707,8 @@ def catalog_text() -> str:
         "- venue: AAAI or IJCAI. Without venue both are included; never find() a venue.\n"
         "- year_min/year_max: inclusive bounds. A single year needs BOTH set to it (IJCAI 2023 → year_min 2023, year_max 2023).\n"
         "- country: ISO 3166 two-letter codes of author affiliations (GB for the United Kingdom, US, CN, DE, JP); never find() a country.\n"
-        "- sector: kind of affiliation. Companies, firms, industry labs = industry; universities = academia. "
-        "Never find() a kind of organization.\n"
+        "- sector: kind of affiliation: industry (companies, industry labs), academia (universities), government, "
+        "nonprofit. Never find() a kind of organization.\n"
         "- organization_id/researcher_id: IDs from find. author_position first|last applies to them "
         "(e.g. papers whose first author is from that organization).\n"
         "- team_size: exact number of authors; team_size_min/team_size_max: at least/at most.\n"
@@ -713,6 +717,7 @@ def catalog_text() -> str:
         "- multi_country=true: authors' affiliations span 2 or more countries. co_sector: the paper has affiliations in "
         "every listed sector (e.g. academia and industry).\n"
         "- venue_compare=true with aggregate(by='venue'): counts and shares for both venues side by side.\n"
-        "- *_id lists match any; *_all lists require all in the same paper. query_text matches literal title text."
+        "- *_id lists match any; *_all lists require all in the same paper (organization_all/researcher_all: papers "
+        "they wrote together). query_text matches literal title text."
     )
     return "\n".join(lines)

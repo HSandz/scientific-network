@@ -384,6 +384,15 @@ const ResultTable: React.FC<{ table: StepTable; showOnGraph: ShowOnGraph }> = ({
 
 const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]; flash: { footnote: number; nonce: number } | null; cited: number | null }> = ({ footnotes, resultPaperIds, flash, cited: pointed }) => {
   const cited = useMemo(() => [...new Set(footnotes.flatMap((f) => f.papers))], [footnotes]);
+  // A step's example papers leave out those an earlier footnote already lists.
+  const fresh = useMemo(() => {
+    const listed = new Set<string>();
+    return footnotes.map((f) => {
+      const shown = f.kind === "step" ? f.papers.filter((id) => !listed.has(id)) : f.papers;
+      f.papers.forEach((id) => listed.add(id));
+      return shown;
+    });
+  }, [footnotes]);
   const others = useMemo(() => resultPaperIds.filter((id) => !cited.includes(id)), [resultPaperIds, cited]);
   const papers = usePapers([...cited, ...others.slice(0, 12)]);
   const meta = papers.data || {};
@@ -422,15 +431,15 @@ const EvidencePapers: React.FC<{ footnotes: Footnote[]; resultPaperIds: string[]
         </p>
       ) : (
         <ol className="cites" data-testid="ask-citations">
-          {footnotes.map((f) => (
+          {footnotes.map((f, i) => (
             <li key={f.n} id={`fn-${f.n}`} tabIndex={-1} className={pointed === f.n ? "is-cited" : undefined}>
               <span className="num">{f.n}</span>
               <div>
                 <div className="lab">{f.label}</div>
                 {f.kind === "step" && (
-                  <div className="meta-line">Result table from this step; the Table tab has every row.{f.papers.length ? " Example papers behind it:" : ""}</div>
+                  <div className="meta-line">Result table from this step; the Table tab has every row.{fresh[i].length ? " More papers behind it:" : ""}</div>
                 )}
-                {f.papers.map(paperLine)}
+                {fresh[i].map(paperLine)}
               </div>
             </li>
           ))}

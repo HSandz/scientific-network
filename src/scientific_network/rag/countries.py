@@ -4,7 +4,6 @@ Source: Debian iso-codes iso_3166-1.json (https://salsa.debian.org/iso-codes-tea
 Common display names and English and Vietnamese aliases are listed separately.
 """
 
-from collections.abc import Iterator
 import re
 
 COUNTRY_NAMES = {
@@ -114,9 +113,6 @@ _ALIASES = {
     "czech republic": "CZ", "russia": "RU", "republic of korea": "KR",
     **{name.casefold(): code for code, name in COUNTRY_NAMES.items()},
 }
-_MENTIONS = re.compile(r"(?<!\w)(?:" + "|".join(
-    re.escape(name) for name in sorted(_ALIASES, key=len, reverse=True)
-) + r")(?!\w)", re.IGNORECASE)
 
 
 def country_code(name: str) -> str | None:
@@ -133,28 +129,3 @@ _AMBIGUOUS_CODES = {
     "AI", "ML", "CV", "ID", "OR", "IT", "IN", "IS", "NO", "ME", "DO", "BY", "BE",
     "IR", "QA", "KG", "NL", "IE", "PR", "CL",
 }
-_CODE_MENTION = re.compile(
-    r"(?i:\b(countr(?:y|ies)|quốc gia|from|in|từ|tại|ở)(?:\s*:\s*|\s+)(?:the\s+)?)"
-    r"([A-Z]{2})(?![\w.])"
-)
-_AFTER_CODE = re.compile(r"(?:\s*,\s*|(?i:\s+(?:and|or|và|hoặc)\s+))([A-Z]{2})(?![\w.])")
-_CODE_ADJECTIVE = re.compile(
-    r"\b([A-Z]{2})(?i:\s+(?:affiliations?|organizations?|institutions?|universit(?:y|ies)|authors?|papers?)\b)"
-)
-
-
-def country_mentions(text: str) -> Iterator[tuple[int, str]]:
-    for match in _MENTIONS.finditer(text):
-        yield match.start(), _ALIASES[match.group().casefold()]
-    for match in _CODE_MENTION.finditer(text):
-        explicit = match[1].casefold() in {"country", "countries", "quốc gia"}
-        if match[2] in COUNTRY_NAMES and (explicit or match[2] not in _AMBIGUOUS_CODES):
-            yield match.start(2), match[2]
-            end = match.end()
-            while continuation := _AFTER_CODE.match(text, end):
-                if continuation[1] in COUNTRY_NAMES and (explicit or continuation[1] not in _AMBIGUOUS_CODES):
-                    yield continuation.start(1), continuation[1]
-                end = continuation.end()
-    for match in _CODE_ADJECTIVE.finditer(text):
-        if match[1] in COUNTRY_NAMES and match[1] not in _AMBIGUOUS_CODES:
-            yield match.start(1), match[1]

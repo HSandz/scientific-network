@@ -199,9 +199,11 @@ MAX_COMPARED = 5
 #: Filters that select papers. Anything else is rejected, never silently ignored.
 SECTORS = ("academia", "industry", "government", "nonprofit")
 ALL_SUBJECT_FILTERS = ("topic_all", "method_all", "task_all", "dataset_all")
+#: Papers shared by every listed organization (an author affiliated with each) or every listed researcher.
+ALL_PARTY_FILTERS = ("organization_all", "researcher_all")
 PAPER_FILTER_KEYS: frozenset[str] = frozenset({
     "topic_id", "method_id", "task_id", "dataset_id", "researcher_id", "organization_id",
-    "venue", "year_min", "year_max", "query_text", "sector", "country", *ALL_SUBJECT_FILTERS,
+    "venue", "year_min", "year_max", "query_text", "sector", "country", *ALL_SUBJECT_FILTERS, *ALL_PARTY_FILTERS,
     "author_position", "team_size", "team_size_min", "team_size_max",
     "citing_direction", "multi_country", "co_sector", "venue_compare",
 })
@@ -1030,6 +1032,15 @@ class Neo4jToolBackend(_AttributionMixin):
         if "organization_id" in filters:
             where_parts.append("p.id IN $organization_papers")
             params["organization_papers"] = sorted(self.organization_paper_ids(filters["organization_id"]))
+        if "organization_all" in filters:
+            shared = set.intersection(*(self.organization_paper_ids([o]) for o in filters["organization_all"]))
+            where_parts.append("p.id IN $organization_all_papers")
+            params["organization_all_papers"] = sorted(shared)
+        if "researcher_all" in filters:
+            where_parts.append(
+                "ALL(rid IN $researcher_all WHERE EXISTS { MATCH (a:Researcher)-[:AUTHORED]->(p) WHERE a.id = rid })"
+            )
+            params["researcher_all"] = filters["researcher_all"]
         if "venue" in filters:
             if isinstance(filters["venue"], list):
                 where_parts.append("EXISTS { MATCH (p)-[:PUBLISHED_IN]->(v:Venue) WHERE v.id IN $venue }")
@@ -1495,6 +1506,10 @@ class InMemoryGraphBackend(_AttributionMixin):
             res &= self.linked_paper_ids("researcher", filters["researcher_id"])
         if "organization_id" in filters:
             res &= self.organization_paper_ids(filters["organization_id"])
+        for organization in filters.get("organization_all") or []:
+            res &= self.organization_paper_ids([organization])
+        for researcher in filters.get("researcher_all") or []:
+            res &= self.linked_paper_ids("researcher", [researcher])
         if "team_size" in filters:
             ts = int(filters["team_size"])
             res = {pid for pid in res if (self.nodes[pid].get("properties") or {}).get("official_author_count") == ts}
@@ -2164,7 +2179,7 @@ class RAGToolset:
         ids = self.backend.matching_paper_ids(flt)
         rows = self.backend.paper_rows(ids, sort=sort, limit=lim)
         scope = self._scope_text(flt) or "the whole corpus"
-        uses_organizations = any(key in flt for key in ("organization_id", "sector", "country", "co_sector"))
+        uses_organizations = any(key in flt for key in ("organization_id", "organization_all", "sector", "country", "co_sector"))
         caveats: list[str] = []
         if uses_organizations:
             caveats += self._attribution_caveats()
@@ -2245,7 +2260,7 @@ class RAGToolset:
                 column("denominator", "Year denominator", "int", meaning="all matching papers in that year"),
             ]
         attributed = any(n["label"] == "Organization" for n in nodes) or any(
-            key in flt for key in ("organization_id", "sector", "country")
+            key in flt for key in ("organization_id", "organization_all", "sector", "country")
         )
         return ToolResult(
             tool="series", args={"entity_ids": ids, "measure": measure, "years": years, "filters": flt},
@@ -2434,7 +2449,8 @@ class RAGToolset:
         scope_organizations = flt.get("organization_id") or anchors.get("organization")
         scope_researchers = flt.get("researcher_id") or anchors.get("researcher")
         country_scope = grouping in ("country", "country_pair") or "country" in flt
-        uses_organizations = country_scope or grouping in ("organization", "sector") or bool(scope_organizations) or "sector" in flt
+        uses_organizations = (country_scope or grouping in ("organization", "sector") or bool(scope_organizations)
+                              or "sector" in flt or "organization_all" in flt)
         if uses_organizations:
             basis = ATTRIBUTION_BASIS
             caveats += self._attribution_caveats()

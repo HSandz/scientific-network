@@ -37,29 +37,10 @@ GLOBAL_MAP_SCHEMA: dict[str, Any] = {
     },
 }
 
-_COMPARE_TRIGGER_RE = re.compile(
-    r"\b(?:compare|comparison|differ|difference|differences|versus|vs\.?|contrast|between)\b",
-    re.I,
-)
-_COMPARE_PREFIX_RE = re.compile(
-    r"^(?:how\s+do(?:es)?\s+(?:the\s+)?(?:research\s+)?themes?\s+(?:of|in|between)\s+"
-    r"|compare\s+(?:the\s+)?(?:research\s+)?themes?\s+(?:of|in|between)\s+"
-    r"|what\s+(?:is|are)\s+the\s+(?:main\s+)?differences?\s+(?:between|across)\s+"
-    r"|compare\s+|contrast\s+)",
-    re.I,
-)
-_COMPARE_SUFFIX_RE = re.compile(r"(?:\s+(?:differ|compare)|\s*[?.!])+$", re.I)
-_COMPARE_HARD_SPLIT_RE = re.compile(r"\s+(?:versus|vs\.?|compared\s+(?:to|with))\s+", re.I)
-_COMPARE_SOFT_SPLIT_RE = re.compile(r"\s+(?:and|with)\s+", re.I)
 _STOP_CMP_TOKENS = frozenset({
     "the", "a", "an", "of", "in", "on", "and", "or", "for", "with", "to",
     "research", "community", "communities", "theme", "themes", "topic", "topics", "between",
 })
-_TREND_QUERY_RE = re.compile(
-    r"\b(?:trend|trends|grow|growing|growth|emerge|emerging|fast-growing|shift|shifts|expansion|expand|"
-    r"expanding|rising|declin\w*|change|changes|2021|2022|2023|2024|2025|year|years|trajectory|evolution)\b",
-    re.I,
-)
 
 
 def _short_cid(cid: str) -> str:
@@ -243,29 +224,14 @@ def resolve_comparison_sides(
     embed_fn: Callable[[str], np.ndarray] | None = None,
     threshold: float = 0.38,
 ) -> dict[str, Any]:
-    """Deterministically resolve both comparison sides against L1 report titles and labels (lexical + embedding)."""
+    """Resolve the two sides the planner named (``query`` and ``compare_with``) against L1 report titles
+    and labels (lexical + embedding). Without ``compare_with`` there is no comparison: the planner, not
+    the wording of the question, decides that."""
     explicit = str(compare_with or "").strip()
-    if not explicit and not _COMPARE_TRIGGER_RE.search(query):
+    left_raw = str(query or "").strip().rstrip("?.!").strip()
+    if not explicit or not left_raw:
         return {"is_comparison": False, "sides": []}
-
-    candidate_pairs: list[tuple[str, str]] = []
-    if explicit:
-        left_raw = _COMPARE_SUFFIX_RE.sub("", _COMPARE_PREFIX_RE.sub("", query)).strip()
-        right_raw = _COMPARE_SUFFIX_RE.sub("", _COMPARE_PREFIX_RE.sub("", explicit)).strip()
-        if left_raw and right_raw:
-            candidate_pairs.append((left_raw, right_raw))
-    else:
-        stripped = _COMPARE_SUFFIX_RE.sub("", _COMPARE_PREFIX_RE.sub("", str(query).strip())).strip()
-        hard = _COMPARE_HARD_SPLIT_RE.split(stripped, maxsplit=1)
-        if len(hard) == 2 and hard[0].strip() and hard[1].strip():
-            candidate_pairs.append((hard[0].strip(), hard[1].strip()))
-        else:
-            matches = list(_COMPARE_SOFT_SPLIT_RE.finditer(stripped))
-            for m in matches:
-                left = stripped[: m.start()].strip()
-                right = stripped[m.end() :].strip()
-                if left and right:
-                    candidate_pairs.append((left, right))
+    candidate_pairs: list[tuple[str, str]] = [(left_raw, explicit.rstrip("?.!").strip())]
 
     if not candidate_pairs:
         return {"is_comparison": False, "sides": []}
@@ -591,8 +557,7 @@ def _build_closed_typed_numbers(
         })
 
     by_year = (comm or {}).get("papers_by_year") if isinstance(comm, dict) else None
-    wants_years = bool(_TREND_QUERY_RE.search(query) or _TREND_QUERY_RE.search(claim))
-    if wants_years and isinstance(by_year, dict) and by_year.get("2021") is not None and by_year.get("2025") is not None:
+    if isinstance(by_year, dict) and by_year.get("2021") is not None and by_year.get("2025") is not None:
         y21 = int(by_year["2021"])
         y25 = int(by_year["2025"])
         nums.append({"value": y21, "meaning": "papers in year 2021", "scope": rep_scope, "report": cid})
