@@ -109,6 +109,9 @@ class Scripted:
 
     def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
         self.calls.append({"prompt_version": prompt_version, "system": system, "user": user, "schema": schema})
+        if schema_name == "self_check":
+            parsed = {"answers_question": True, "problem": ""}
+            return LLMResult(json.dumps(parsed), parsed, 10, 10, "stop", False, 1, "in", "out")
         if not self.replies:
             raise LLMError("request failed: scripted model has no more replies")
         value = self.replies.pop(0)
@@ -818,110 +821,64 @@ def test_country_lookup_and_organization_filter_use_country_code(country_toolset
     assert [row["id"] for row in rows] == [ORG["beta"]]
 
 
-def test_code_applies_country_scope_without_changing_planner_decision(country_toolset):
-    model = Scripted(decide(RANK_ORGS))
+def test_planner_uses_country_and_sector_options_directly(country_toolset):
+    model = Scripted(decide(("aggregate", {"by": "country"})))
     result = run_ask("Which countries publish the most papers?", toolset=country_toolset, llm=model)
     assert model.calls[0]["schema"] == agent.decision_schema(False)
     assert model.calls[0]["system"] == agent.system_prompt()
-    assert '"country":' not in json.dumps(model.calls[0]["schema"])
-    assert '"country":' not in model.calls[0]["user"]
+    assert '"country":' in json.dumps(model.calls[0]["schema"])
     step, = result["steps"]
     assert step["args"]["by"] == "country"
-    assert step["scope_rewrites"] == {"by": "country"}
-    assert "grouping by country" in result["answer"]
     assert "Country counts are lower bounds." in result["answer"]
 
 
-def test_lookup_reference_and_detected_sector_reach_executed_filter(country_toolset):
-    model = Scripted(decide(find("Japanese", "Organization"), ("aggregate", {
-        "by": "organization", "entity_ids": ["$step1.ids"],
+def test_country_and_sector_filters_reach_executed_aggregate(country_toolset):
+    model = Scripted(decide(("aggregate", {
+        "by": "organization", "filters": {"country": ["JP"], "sector": ["industry"]},
     })))
     result = run_ask("Rank Japanese companies by publications", toolset=country_toolset, llm=model)
-    assert result["answer_steps"] == [2]
-    assert result["steps"][1]["args"]["filters"] == {"country": ["JP"], "sector": ["industry"]}
-    assert result["steps"][1]["scope_rewrites"] == {"country": ["JP"], "sector": ["industry"]}
-    assert result["steps"][1]["depends_on"] == [1]
-    assert result["steps"][1]["rows"][0]["id"] == ORG["beta"]
+    assert result["answer_steps"] == [1]
+    assert result["steps"][0]["args"]["filters"] == {"country": ["JP"], "sector": ["industry"]}
+    assert result["steps"][0]["rows"][0]["id"] == ORG["beta"]
 
 
-def test_wrong_planned_scope_is_never_presented_as_the_answer(country_toolset):
-    model = Scripted(decide(find("Canada", "Organization"), ("aggregate", {
-        "by": "organization", "entity_ids": ["$step1.ids"],
-    })))
-    result = run_ask("Rank organizations in Japan", toolset=country_toolset, llm=model)
-    assert result["steps"][1]["args"]["filters"] == {"country": ["CA"]}
+def test_self_check_rejects_wrong_planned_scope_when_unfixed(country_toolset):
+    class RejectWrongScope:
+        def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
+            if schema_name == "self_check":
+                parsed = {"answers_question": False, "problem": "Asked for Japan, executed Canada."}
+                return LLMResult(json.dumps(parsed), parsed, 10, 10, "stop", False, 1, "in", "out")
+            if schema_name == "decision":
+                parsed = decide(("aggregate", {"by": "organization", "filters": {"country": ["CA"]}}))
+                return LLMResult(json.dumps(parsed), parsed, 10, 10, "stop", False, 1, "in", "out")
+            return LLMResult("fallback", None, 10, 10, "stop", False, 1, "in", "out")
+
+    result = run_ask("Rank organizations in Japan", toolset=country_toolset, llm=RejectWrongScope())
     assert result["outcome"] == "unsupported"
+    assert result["stopped_reason"] == "self_check_failed"
     assert not result["answer_steps"]
-    assert len(model.calls) == 1
 
 
-def test_unsupported_scope_prevents_substitution_even_if_model_would_claim_it(country_toolset):
-    model = Scripted(decide(RANK_ORGS), "The ranking counted only papers with a corresponding author from Japan.")
-    result = run_ask("Rank organizations by papers with a corresponding author from Japan",
-                     toolset=country_toolset, llm=model)
-    assert "can't" in result["answer"] and "corresponding author" in result["answer"]
-    assert result["outcome"] == "unsupported"
-    assert result["steps"] == result["answer_steps"] == []
-    assert len(model.decisions()) == 1
-
-
-def test_country_population_total_uses_count_shape_and_leads_with_total(country_toolset):
-    model = Scripted(decide(find("Japan", "Organization"), ("aggregate", {
-        "by": "organization", "entity_ids": ["$step1.ids"], "filters": {"year_min": 2024, "year_max": 2024},
+def test_country_population_total_with_papers_tool(country_toolset):
+    model = Scripted(decide(("papers", {
+        "limit": 1, "filters": {"country": ["JP"], "year_min": 2024, "year_max": 2024},
     })))
     result = run_ask("How many 2024 papers have an affiliation in Japan?", toolset=country_toolset, llm=model)
-    step = result["steps"][1]
+    step, = result["steps"]
     assert step["tool"] == "papers"
-    assert step["scope_rewrites"] == {"country": ["JP"], "output": "paper_total"}
     assert step["population_papers"] == 3
-    assert result["answer"].startswith("3 matching papers")
-    assert len(model.calls) == 1
-
-
-def test_generic_sector_lookup_does_not_anchor_to_a_named_company(country_toolset):
-    model = Scripted(decide(find("company", "Organization"), ("aggregate", {
-        "by": "organization", "entity_ids": ["$step1.ids"],
-    })))
-    result = run_ask("Rank companies by their publications", toolset=country_toolset, llm=model)
-    assert result["steps"][0]["rows"][0]["id"] == "sector:industry"
-    step = result["steps"][1]
-    assert step["args"]["entity_ids"] == []
-    assert step["args"]["filters"] == {"sector": ["industry"]}
-    assert step["rows"][0]["id"] == ORG["beta"]
 
 
 def test_country_rank_keeps_unknown_sector_affiliations(country_toolset):
     country_toolset.backend.nodes[ORG["gamma"]]["properties"].pop("sector")
-    model = Scripted(decide(("aggregate", {"by": "organization", "filters": {
-        "sector": ["academia", "industry", "government", "nonprofit"],
-    }})))
+    model = Scripted(decide(("aggregate", {"by": "organization", "filters": {"country": ["JP"]}})))
     result = run_ask("Rank the three organizations in Japan", toolset=country_toolset, llm=model)
     assert result["steps"][0]["args"]["filters"] == {"country": ["JP"]}
-    assert result["steps"][0]["scope_rewrites"]["all_sectors_removed"]
     assert {row["id"] for row in result["steps"][0]["rows"]} == {ORG["beta"], ORG["gamma"]}
 
 
-def test_applied_scope_reaches_writer_and_stays_out_of_later_planner_calls(country_toolset):
-    model = Scripted(
-        decide(RANK_ORGS, then="continue"),
-        decide(action="answer", question="Rank organizations in Japan"),
-        "Shared Name leads [step 1].",
-    )
-    result = run_ask("Rank organizations in Japan", toolset=country_toolset, llm=model)
-    assert result["steps"][0]["args"]["filters"] == {"country": ["JP"]}
-    assert '"country":' not in model.decisions()[1]
-    remembered = conversation.result_context(result)
-    assert remembered["calls"][0]["args"]["by"] == "organization"
-    assert "country" not in remembered["calls"][0]["args"].get("filters", {})
-    assert "The results use affiliations in Japan." in model.calls[2]["user"]
-
-
-def test_sector_row_eligibility_changes_only_for_an_explicit_sector(country_toolset):
+def test_sector_filter_restricts_organization_rows_automatically(country_toolset):
     ranking = ("aggregate", {"by": "organization", "filters": {"sector": ["industry"]}})
-    followup = run_ask("Show the next results", toolset=country_toolset, llm=Scripted(decide(ranking)))
-    assert ORG["alpha"] in {row["id"] for row in followup["steps"][0]["rows"]}
-    assert "scope_rewrites" not in followup["steps"][0]
-
-    explicit = run_ask("Rank the companies", toolset=country_toolset, llm=Scripted(decide(ranking)))
-    assert [row["id"] for row in explicit["steps"][0]["rows"]] == [ORG["beta"]]
-    assert explicit["steps"][0]["scope_rewrites"] == {"sector": ["industry"]}
+    result = run_ask("Rank companies by their publications", toolset=country_toolset, llm=Scripted(decide(ranking)))
+    assert ORG["alpha"] not in {row["id"] for row in result["steps"][0]["rows"]}
+    assert ORG["beta"] in {row["id"] for row in result["steps"][0]["rows"]}

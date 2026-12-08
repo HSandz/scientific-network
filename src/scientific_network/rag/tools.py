@@ -28,7 +28,6 @@ from pydantic import BaseModel, Field
 
 from scientific_network.enrich.load5 import ENRICHED_BOLT_PORT
 from scientific_network.rag.affiliations import ATTRIBUTION_BASIS, ATTRIBUTION_NOTE, CORE_PAPERS, AffiliationIndex
-from scientific_network.rag.constraints import sector_term
 from scientific_network.rag.countries import COUNTRY_NAMES, country_code
 from scientific_network.rag.graph_evidence import (
     edge_dict,
@@ -203,7 +202,8 @@ ALL_SUBJECT_FILTERS = ("topic_all", "method_all", "task_all", "dataset_all")
 PAPER_FILTER_KEYS: frozenset[str] = frozenset({
     "topic_id", "method_id", "task_id", "dataset_id", "researcher_id", "organization_id",
     "venue", "year_min", "year_max", "query_text", "sector", "country", *ALL_SUBJECT_FILTERS,
-    "author_position", "team_size", "citing_direction", "multi_country", "co_sector", "venue_compare",
+    "author_position", "team_size", "team_size_min", "team_size_max",
+    "citing_direction", "multi_country", "co_sector", "venue_compare",
 })
 SUBJECT_FILTER_KEYS: tuple[str, ...] = ("topic_id", "method_id", "task_id", "dataset_id", "query_text", *ALL_SUBJECT_FILTERS)
 GROWTH_OPTION_KEYS: tuple[str, ...] = (
@@ -386,9 +386,9 @@ def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
                 raise UnsupportedRequest(f"{key} requires IDs of its declared entity kind.")
             out[key] = list(dict.fromkeys(values))
         elif key == "country":
-            codes = [v.removeprefix("country:").upper() for v in _as_list(value)]
+            codes = [country_code(v) or v.removeprefix("country:").upper() for v in _as_list(value)]
             if not codes or any(code not in COUNTRY_NAMES for code in codes):
-                raise UnsupportedRequest("country requires ISO alpha-2 codes from the collection.")
+                raise UnsupportedRequest("country requires ISO alpha-2 codes or country names from the collection.")
             out[key] = list(dict.fromkeys(codes))
         elif key == "sector":
             sectors = [v.strip().lower() for v in _as_list(value)]
@@ -406,13 +406,13 @@ def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
             if pos not in ("first", "last"):
                 raise UnsupportedRequest(f"author_position must be 'first' or 'last', not {value!r}.")
             out[key] = pos
-        elif key == "team_size":
+        elif key in ("team_size", "team_size_min", "team_size_max"):
             out[key] = int(value)
         elif key == "citing_direction":
             direction = str(value).strip().lower()
-            if direction != "incoming":
-                raise UnsupportedRequest(f"citing_direction must be 'incoming', not {value!r}.")
-            out[key] = direction
+            if direction not in ("incoming", "cited_by"):
+                raise UnsupportedRequest(f"citing_direction must be 'incoming' or 'cited_by', not {value!r}.")
+            out[key] = "incoming"
         elif key == "multi_country":
             out[key] = bool(value)
         elif key == "co_sector":
@@ -453,6 +453,10 @@ def describe_scope(filters: dict[str, Any], names: dict[str, str] | None = None)
             parts.append(f"{value} author")
         elif key == "team_size":
             parts.append(f"team size {value}")
+        elif key == "team_size_min":
+            parts.append(f"at least {value} authors")
+        elif key == "team_size_max":
+            parts.append(f"at most {value} authors")
         elif key == "citing_direction":
             parts.append("incoming citing papers")
         elif key == "multi_country":
@@ -1033,6 +1037,12 @@ class Neo4jToolBackend(_AttributionMixin):
         if "team_size" in filters:
             where_parts.append("toInteger(p.official_author_count) = $team_size")
             params["team_size"] = int(filters["team_size"])
+        if "team_size_min" in filters:
+            where_parts.append("toInteger(p.official_author_count) >= $team_size_min")
+            params["team_size_min"] = int(filters["team_size_min"])
+        if "team_size_max" in filters:
+            where_parts.append("toInteger(p.official_author_count) <= $team_size_max")
+            params["team_size_max"] = int(filters["team_size_max"])
         if filters.get("multi_country"):
             where_parts.append("p.id IN $multi_country_papers")
             params["multi_country_papers"] = sorted(
@@ -1068,13 +1078,19 @@ class Neo4jToolBackend(_AttributionMixin):
                     "RETURN p.id AS pid, collect(DISTINCT r.id) AS rids"
                 )
             rows = self.run_read(pos_cypher, {"pids": pids})
+            wanted_rids = set(filters["researcher_id"]) if "researcher_id" in filters else None
             if "organization_id" in filters:
                 at_org = self.attribution().researchers_at(filters["organization_id"], pids)
                 paper_rids: dict[str, set[str]] = defaultdict(set)
                 for rid, rpids in at_org.items():
                     for pid in rpids:
                         paper_rids[pid].add(rid)
-                pids = sorted(row["pid"] for row in rows if paper_rids.get(row["pid"], set()).intersection(row["rids"]))
+                pids = sorted(
+                    row["pid"] for row in rows
+                    if (paper_rids.get(row["pid"], set()) & (set(row["rids"]) if wanted_rids is None else (set(row["rids"]) & wanted_rids)))
+                )
+            elif wanted_rids is not None:
+                pids = sorted(row["pid"] for row in rows if wanted_rids.intersection(row["rids"]))
             else:
                 pids = sorted(row["pid"] for row in rows if row["rids"])
         if filters.get("citing_direction") == "incoming":
@@ -1480,6 +1496,12 @@ class InMemoryGraphBackend(_AttributionMixin):
         if "team_size" in filters:
             ts = int(filters["team_size"])
             res = {pid for pid in res if (self.nodes[pid].get("properties") or {}).get("official_author_count") == ts}
+        if "team_size_min" in filters:
+            ts_min = int(filters["team_size_min"])
+            res = {pid for pid in res if int((self.nodes[pid].get("properties") or {}).get("official_author_count") or 0) >= ts_min}
+        if "team_size_max" in filters:
+            ts_max = int(filters["team_size_max"])
+            res = {pid for pid in res if 0 < int((self.nodes[pid].get("properties") or {}).get("official_author_count") or 0) <= ts_max}
         if filters.get("multi_country"):
             res &= {p for papers in self.country_paper_groups(None, {}, pairs=True).values() for p in papers}
         if "co_sector" in filters:
@@ -1493,6 +1515,7 @@ class InMemoryGraphBackend(_AttributionMixin):
         )
         if "author_position" in filters and pids:
             pos_mode = filters["author_position"]
+            wanted_rids = set(filters["researcher_id"]) if "researcher_id" in filters else None
             paper_rids: dict[str, set[str]] | None = None
             if "organization_id" in filters:
                 at_org = self.attribution().researchers_at(filters["organization_id"], pids)
@@ -1511,6 +1534,8 @@ class InMemoryGraphBackend(_AttributionMixin):
                     continue
                 target_pos = 1 if pos_mode == "first" else max(pos for _, pos in authored)
                 rids = {rid for rid, pos in authored if pos == target_pos}
+                if wanted_rids is not None:
+                    rids &= wanted_rids
                 if paper_rids is not None:
                     if paper_rids.get(pid, set()).intersection(rids):
                         matched_pids.append(pid)
@@ -1739,15 +1764,6 @@ class RAGToolset:
         if entity_type == "Country":
             return ToolResult(tool="find", args={"text": text, "entity_type": entity_type}, empty=True,
                               note="No country code matches that name.", result_kind="entity")
-        if entity_type in (None, "Organization") and (sector := sector_term(text)):
-            ref = f"sector:{sector}"
-            return ToolResult(
-                tool="find", args={"text": text, "entity_type": entity_type},
-                title=f"Affiliation sector {sector}",
-                rows=[{"id": ref, "name": sector, "type": "Sector", "label": "Sector"}],
-                ids=[ref], source_kind="graph", result_kind="entity", total_count=1,
-                note=f"This is an affiliation sector. Use {sector} in filters.sector.",
-            )
         _validate_label(entity_type)
         lim = max(1, min(int(limit), 25))
         variants = _stem_variants(text)
@@ -2396,7 +2412,7 @@ class RAGToolset:
                 total_count=len(cmp_rows),
                 population_papers=sum(r["paper_count"] for r in cmp_rows),
             )
-        organization_filters = flt if restrict_sector_rows or "country" in flt else {}
+        organization_filters = flt if (restrict_sector_rows or "country" in flt or (grouping == "organization" and "sector" in flt)) else {}
         if growth:
             if grouping != "organization":
                 raise UnsupportedRequest("Growth of a method, topic, task or dataset is answered by the trend tool.")
