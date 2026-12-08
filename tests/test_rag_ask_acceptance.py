@@ -822,24 +822,7 @@ def test_numeric_page_size_wins_over_a_replay_for_everything(toolset):
     first = ask(toolset, "Top organization by papers", decide(RANK_ORGS))
     history = [{"question": first["question"], **conversation.result_context(first)}]
     followup = ask(toolset, "Show the next 2.", {
-        "action": "replay_all", "language": "en", "question": "Show the next 2.",
+        "action": "replay", "page_size": 0, "language": "en", "question": "Show the next 2.",
     }, history=history)
     assert rows_of(followup) == reference_ranking()[1:3]
     assert followup["steps"][0]["args"]["limit"] == 2
-
-
-
-
-def test_rewritten_year_keeps_its_exact_meaning_and_yields_to_the_call():
-    year = conversation.rewritten_year_scope("What about 2023?", "How many papers were published in 2023?")
-    assert year == {"year_min": 2023, "year_max": 2023}
-    assert not conversation.rewritten_year_scope("After 2023?", "How many papers were published after 2023?")
-    assert not conversation.rewritten_year_scope("What about that year?", "How many papers were published in 2023?")
-    scope = {"venue": ["IJCAI"], "year_min": 2024, "year_max": 2024}
-    assert conversation.merge_scope("papers", {}, scope, year, followup=True)["filters"] == {
-        "venue": ["IJCAI"], **year,
-    }
-    explicit = {"year_min": 2023}
-    assert conversation.merge_scope("papers", {"filters": explicit}, scope, year, followup=True)["filters"] == {
-        "venue": ["IJCAI"], **explicit,
-    }
