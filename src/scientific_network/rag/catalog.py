@@ -93,6 +93,7 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "year_max": _i(),
     "query_text": _s(),
     "sector": _list(_s(enum=list(SECTORS))),
+    "country": _list(_s()),
     **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
@@ -246,7 +247,7 @@ def _find(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     chosen = context.chosen.get(args["text"].strip().lower())
     asked = args.get("entity_type")
     result = context.toolset.find(asked, args["text"], limit=8)
-    if result.empty and asked:
+    if result.empty and asked and asked != "Country":
         anywhere = context.toolset.find(None, args["text"], limit=8)
         if not anywhere.empty:
             result = anywhere.model_copy(update={
@@ -518,8 +519,8 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "Look up ONE named entity to get its ID. text is a proper name, translated to English if needed; never a "
         "kind of thing such as 'university', 'researcher' or 'paper' (to rank all of a kind, use aggregate by "
         "that kind with no entity_ids). Set entity_type only when sure: a research idea may be a Method, Task, Dataset or Topic. "
-        "Rows are the best matches, best first. Several researchers can share a name.",
-        {"text": _s(), "entity_type": _s(enum=list(ENTITY_TYPES))}, ("text",), _find,
+        "Rows are the best matches, best first. Several researchers can share a name. Country lookups give a code for filters.country.",
+        {"text": _s(), "entity_type": _s(enum=[*ENTITY_TYPES, "Country"])}, ("text",), _find,
     ),
     ToolSpec(
         "aggregate",
@@ -531,7 +532,9 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "of the same kind as 'by' are the groups whose own papers are counted. A single organization ID here "
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
-        "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
+        "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. "
+        "Use country for country ranks, country_year for annual country counts, country_pair for countries sharing papers. "
+        "Use organization with filters.country to rank organizations of a country. limit: how many top groups.",
         {"by": _s(enum=list(GROUPINGS)),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
@@ -693,7 +696,8 @@ def catalog_text() -> str:
         f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
         "For example dataset_id means any listed dataset, dataset_all requires them all in the same paper. "
         "Other *_all filters work the same way. sector limits organizational affiliations: academia includes universities; "
-        "industry covers companies. query_text filters literal title text. "
+        "industry covers companies. country takes ISO alpha-2 codes and applies to the paper's recorded affiliations. "
+        "query_text filters literal title text. "
         "Give only the filters the question needs; without venue both venues are included."
     )
     return "\n".join(lines)

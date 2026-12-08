@@ -46,6 +46,8 @@ from scientific_network.rag.catalog import (
     rewrite_ids,
     tool_call_schema,
 )
+from scientific_network.rag.constraints import SCOPE_INSTRUCTION, SCOPE_SCHEMA, UNSUPPORTED, uncovered
+from scientific_network.rag.countries import COUNTRY_NAMES, country_code, country_mentions
 from scientific_network.rag.linking import SUBJECT_LABELS, linked_subject_ids
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
@@ -98,9 +100,9 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False, first: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved and not reconsidering:
+    if retrieved and not reconsidering and not first:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
@@ -196,12 +198,17 @@ class _Run:
         self.said = ""
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
+        self.countries: set[str] = set()
 
     def mention_context(self, question: str) -> str:
         records = []
         hits = self.context.toolset.find_mentions(question)
         self.context.text_subjects = linked_subject_ids(hits)
+        unlinked = question
         for hit in hits:
+            if country_code(hit["text"]):
+                continue
+            unlinked = re.sub(re.escape(hit["text"]), " ", unlinked, flags=re.IGNORECASE)
             matches = []
             for row in hit["candidates"][:3]:
                 entity_id = row["id"]
@@ -214,6 +221,10 @@ class _Run:
                     self.same_name[entity_id] = (hit["text"], hit["candidates"])
                 matches.append({"id": entity_id, "name": row["name"], "type": row["label"]})
             records.append({"mention": hit["text"], "matches": matches})
+        for text, code in country_mentions(unlinked):
+            if code in COUNTRY_NAMES and code not in self.countries:
+                self.countries.add(code)
+                records.append({"mention": text, "matches": [{"name": COUNTRY_NAMES[code], "filters": {"country": [code]}}]})
         return json.dumps(records, ensure_ascii=False, separators=(",", ":")) if records else ""
 
     # ── references and checks ───────────────────────────────────────────────
@@ -721,6 +732,8 @@ def stream_ask(
     feedback = ""
     rounds = 0
     declared_steps = None
+    scope: dict[str, Any] = {}
+    coverage_retried = False
 
     def can_continue() -> bool:
         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
@@ -734,6 +747,29 @@ def stream_ask(
             "Name lookups only resolve entities. Use the matched IDs and call the query that answers the question."
         )
         return True
+
+    def missing(proposed: list[int] | None) -> list[str]:
+        selected = conversation.select_answer_steps(run.steps, proposed)
+        if not selected:
+            selected = [step for step in run.steps if step["status"] == "empty" and step["tool"] != "find"][-1:]
+        return uncovered(scope, [run.results[step["step"] - 1] for step in selected])
+
+    def retry_coverage(proposed: list[int] | None) -> bool:
+        nonlocal coverage_retried, feedback
+        if coverage_retried or not can_continue() or not (gaps := missing(proposed)):
+            return False
+        coverage_retried = True
+        feedback = "The selected calls did not " + "; ".join(gaps) + ". Run a query that applies the full requested scope."
+        return True
+
+    def limitation(items: list[str]):
+        text = "Ask can't " + "; ".join(items) + ". No result is shown for that request."
+        yield from _tokens(text)
+        yield {"event": "done", "data": _payload(
+            run, question=question, language=language, answer=text, answer_steps=[], intent=scope,
+            outcome="unsupported", stopped_reason="unsupported",
+            agent={"rounds": rounds, "tool_calls": run.calls_made, "coverage_round": coverage_retried},
+        )}
 
     def _coalesce_calls(raw_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
         comm_indices = [
@@ -794,8 +830,9 @@ def stream_ask(
         t_plan = time.monotonic()
         try:
             decided = llm.complete(
-                prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
+                prompt_version=f"{AGENT_PROMPT_VERSION}-evidence",
+                system=system + (SCOPE_INSTRUCTION if rounds == 1 else ""), user="\n\n".join(parts),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, first=rounds == 1),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
@@ -814,6 +851,12 @@ def stream_ask(
             standalone = _standalone(question, decided["question"], earlier)
             context.question = standalone or question
             run.said = f"{question}\n{standalone}\n{earlier}"
+            scope = dict(decided.get("scope") or {})
+            if run.countries and "country" not in scope:
+                scope["country"] = sorted(run.countries)
+            if unsupported := [UNSUPPORTED[key] for key in scope.get("unsupported", []) if key in UNSUPPORTED]:
+                yield from limitation([f"restrict by {item}" for item in unsupported])
+                return
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
         action, calls = decided["action"], list(decided["calls"])
@@ -877,6 +920,8 @@ def stream_ask(
             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
                 declared_steps = decided.get("answer_steps")
+                if retry_coverage(declared_steps):
+                    continue
                 break
             if decided["then"] == "answer" and run.lookup_only():
                 if retry_after_lookup():
@@ -905,6 +950,11 @@ def stream_ask(
                     "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
                 )
                 continue
+            if scope and (gaps := missing(None)):
+                if retry_coverage(None):
+                    continue
+                yield from limitation(gaps)
+                return
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")
             yield from _tokens(result["answer"])
@@ -919,7 +969,13 @@ def stream_ask(
             continue
         if action == "answer":
             declared_steps = decided.get("answer_steps")
+        if retry_coverage(declared_steps):
+            continue
         break
+
+    if gaps := missing(declared_steps):
+        yield from limitation(gaps)
+        return
 
     same_name = run.unresolved_name()
     if same_name and not run.substantive():
@@ -968,7 +1024,7 @@ def stream_ask(
     failed = next((s["step"] for s in run.steps if s["status"] != "ok"), None)
     final = _payload(
         run, question=question, language=language, mode=shown_mode, outcome=outcome,
-        answer_steps=[s["step"] for s in answering],
+        answer_steps=[s["step"] for s in answering], intent=scope,
         stopped_reason={"answered": None, "partial": "partial", "empty": "empty_step", "not_found": "empty_step",
                         "unsupported": "unsupported", "error": "tool_error"}[outcome],
         stopped_at_step=None if outcome == "answered" else failed,
@@ -982,6 +1038,7 @@ def stream_ask(
         agent={
             "rounds": rounds,
             "tool_calls": run.calls_made,
+            "coverage_round": coverage_retried,
             "writer_attempts": written["attempts"],
             "writer_tokens": written.get("writer_tokens", 0),
             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
