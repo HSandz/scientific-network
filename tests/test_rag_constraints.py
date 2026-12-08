@@ -183,3 +183,37 @@ def test_r29_an_entity_listed_twice_is_returned_for_correction():
     assert any("twice" in user for user in seen[1:])
     assert res["agent"]["tool_calls"] == 1
     assert {row["id"] for row in res["steps"][-1]["rows"]} == {"organization:A", "organization:B"}
+
+
+def test_r29_unscoped_citation_filter_and_one_record_per_party():
+    toolset = _fixture_toolset()
+    with pytest.raises(Exception, match="cited papers"):
+        toolset.papers(filters={"citing_direction": "incoming"})
+    assert set(toolset.find("Organization", "Org").ids) >= {"organization:B", "organization:C"}
+    seen = []
+
+    class LLM:
+        def __init__(self):
+            self.n = 0
+
+        def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
+            if schema_name != "decision":
+                return SimpleNamespace(content="Tsinghua University and Org B wrote P1 [step 4].", parsed=None,
+                                       prompt_tokens=1, completion_tokens=1, cache_hit=False)
+            self.n += 1
+            seen.append(user)
+            if self.n == 1:
+                calls = [{"tool": "find", "args": {"text": "Tsinghua University", "entity_type": "Organization"}},
+                         {"tool": "find", "args": {"text": "Org", "entity_type": "Organization"}}]
+                then = "continue"
+            else:
+                party = ["organization:B", "organization:C"] if self.n == 2 else ["organization:B"]
+                calls = [{"tool": "papers", "args": {"filters": {"organization_all": ["organization:A", *party]}}}]
+                then = "answer"
+            return SimpleNamespace(content="{}", parsed={
+                "language": "en", "question": "q", "action": "call_tools", "then": then, "message": "",
+                "answer_steps": [3], "calls": calls}, prompt_tokens=1, completion_tokens=1, cache_hit=False)
+
+    res = agent.run_ask("Which papers did Tsinghua University and Org write together?", toolset=toolset, llm=LLM())
+    assert any("one party" in user for user in seen[2:])
+    assert res["steps"][-1]["population_papers"] == 1

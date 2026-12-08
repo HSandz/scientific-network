@@ -430,6 +430,9 @@ def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
             out[key] = int(value)
         else:
             out[key] = str(value).strip()
+    if out.get("citing_direction") and len(out) == 1:
+        raise UnsupportedRequest("citing_direction='incoming' needs other filters naming the cited papers, "
+                                 "such as organization_id, researcher_id or a subject.")
     return out
 
 

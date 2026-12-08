@@ -305,6 +305,21 @@ class _Run:
                 raise UnsupportedRequest(f"{parameter} needs a graph ID, but {value!r} is a name. Use find first.")
             if value not in self.allowed_ids:
                 raise UnsupportedRequest(f"{value!r} was not returned by any tool or the conversation. Use find first.")
+        filters = args.get("filters") or {}
+        for key in ("organization_all", "researcher_all"):
+            # Records one name lookup returned are one party, so an all-of filter can hold only one of them.
+            by_lookup: dict[int, list[str]] = defaultdict(list)
+            values_listed = filters.get(key) or []
+            for value in [values_listed] if isinstance(values_listed, str) else values_listed:
+                number = self.provider.get(value)
+                if number and number <= len(self.results) and getattr(self.results[number - 1], "tool", "") == "find":
+                    by_lookup[number].append(value)
+            for number, values in by_lookup.items():
+                if len(values) > 1:
+                    names = ", ".join(self.names.get(v, {}).get("name", v) for v in values)
+                    raise UnsupportedRequest(
+                        f"{key} lists {names}, all found for one name in step {number}: they are one party, "
+                        "and every listed entity must be on the same paper. List one ID per party.")
         for _, value in ids:
             if value in self.same_name and value not in self.context.chosen.values() and value not in self.known:
                 raise _Ambiguous(*self.same_name[value])
