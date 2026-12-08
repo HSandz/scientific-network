@@ -832,3 +832,32 @@ manifest verification passed. Model restoration exited 0 and verified
 two slots with 8,192 context each. `main` stayed at `3557ee9`. No live
 held-out, QA test, paid OpenRouter or deployment run. W5.5 remains the
 proposed R16 scope.
+
+### 2026-12-08T07:08:03+07:00 — R15 retry grading completed; Ask stays on rag-v1 (completed)
+
+Verified `r15/retry-prose.sha256` (8/8 OK) and graded the frozen 80-item
+retry pool in `r15/text-guided-retry-prose-resumed/` using six fresh,
+blinded `research` subagents (Evaluator A and Evaluator B, 3 chunks each,
+shared `rubric.txt` and `schema.json` only, never opening `private/`).
+Pooled AI-assessed agreement was **75/80 (93.75%, κ=0.8846)**:
+- **`rag-v1`:** Evaluator A `25/40` (`11` partial, `4` incorrect),
+  Evaluator B `25/40` (`11` partial, `4` incorrect); agreement `38/40`
+  (`κ=0.9045`).
+- **`adopted` (`e9ae248` guided retry):** Evaluator A `22/40` (`13`
+  partial, `5` incorrect), Evaluator B `25/40` (`10` partial, `5`
+  incorrect); agreement `37/40` (`κ=0.8659`).
+
+Under the R15 rule (`adopted >= rag-v1 - 2` per evaluator -> `>= 23`
+required for both), Evaluator A (`22 < 23`) **failed** (`accepted: false`,
+`checks: {a: false, b: true}`). Ask stays on `rag-v1` (`bb4a19c`); the
+conditional `--runs 3` dev run was skipped. Both evaluators agreed on
+six gains (`text-1`, `text-3`, `retrieval-26` Atari, `retrieval-28`
+WebQSP, `retrieval-32` VOC, `retrieval-35` ModelNet40; plus
+`retrieval-27` partial recovery) and seven losses (`text-2`,
+`retrieval-01`, `retrieval-02`, `retrieval-15`, `retrieval-25`,
+`retrieval-31`, `retrieval-34`). In `text-2` (*"hallucination in
+language models"*), `find_mentions` linked `"language models"` to
+`method:Q3621696` (`Large Language Models (LLMs)`) without linking
+`"hallucination"`, scoping the search to off-topic KG-embedding LLM
+papers before writer fallback dumped `Language Models as Knowledge
+Embeddings [paper:ijcai:2022:318]`. Next: R16 W5.5 global map-reduce.
