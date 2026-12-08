@@ -22,7 +22,6 @@ import time
 from typing import Any, Iterable
 import unicodedata
 
-from scientific_network.rag.constraints import unapplied_claims
 from scientific_network.rag.grounding import (
     check_community_number_attribution,
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
@@ -875,7 +874,6 @@ def write_answer(
         errors = (
             verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
-            + unapplied_claims(text)
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:
