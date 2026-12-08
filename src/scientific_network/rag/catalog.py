@@ -253,7 +253,7 @@ def _find(context: ToolContext, args: dict[str, Any]) -> ToolResult:
             result = anywhere.model_copy(update={
                 "note": f"No {asked} is named {args['text']!r}; the rows are matches of other kinds. {anywhere.note}",
             })
-    if chosen:
+    if chosen and not any(row.get("type") in {"Country", "Sector"} for row in result.rows):
         rows = [r for r in result.rows if r["id"] == chosen] or [
             {**n, "type": n["label"]} for n in context.toolset.backend.get_nodes_by_ids([chosen])
         ]

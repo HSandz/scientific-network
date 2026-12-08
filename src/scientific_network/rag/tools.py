@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from scientific_network.enrich.load5 import ENRICHED_BOLT_PORT
 from scientific_network.rag.affiliations import ATTRIBUTION_BASIS, ATTRIBUTION_NOTE, CORE_PAPERS, AffiliationIndex
+from scientific_network.rag.constraints import sector_term
 from scientific_network.rag.countries import COUNTRY_NAMES, country_code
 from scientific_network.rag.graph_evidence import (
     edge_dict,
@@ -1607,6 +1608,15 @@ class RAGToolset:
         if entity_type == "Country":
             return ToolResult(tool="find", args={"text": text, "entity_type": entity_type}, empty=True,
                               note="No country code matches that name.", result_kind="entity")
+        if entity_type in (None, "Organization") and (sector := sector_term(text)):
+            ref = f"sector:{sector}"
+            return ToolResult(
+                tool="find", args={"text": text, "entity_type": entity_type},
+                title=f"Affiliation sector {sector}",
+                rows=[{"id": ref, "name": sector, "type": "Sector", "label": "Sector"}],
+                ids=[ref], source_kind="graph", result_kind="entity", total_count=1,
+                note=f"This is an affiliation sector. Use {sector} in filters.sector.",
+            )
         _validate_label(entity_type)
         lim = max(1, min(int(limit), 25))
         variants = _stem_variants(text)

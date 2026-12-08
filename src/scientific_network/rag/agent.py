@@ -31,6 +31,7 @@ from scientific_network.rag.answer import (
     label_answer_evidence,
     message,
     numbers_in,
+    render_results,
     unsupported_numbers,
     write_answer,
     display_row,
@@ -991,10 +992,16 @@ def stream_ask(
     for step in answering:
         step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    written = write_answer(
-        question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, assumptions=run.assumptions,
-    )
+    if run.conditions.paper_total and len(answering) == 1 and answering[0]["tool"] == "papers":
+        written = {
+            "answer": render_results(answering, finals, language),
+            "source": "results", "attempts": 0, "errors": [], "prompt_version": None,
+        }
+    else:
+        written = write_answer(
+            question, answering or queries, llm, final_numbers=finals, language=language,
+            standalone=standalone, assumptions=run.assumptions,
+        )
     answer = written["answer"]
     if scope := scope_sentence(answering, language):
         answer += f"\n\n{scope}"

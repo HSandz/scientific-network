@@ -53,3 +53,10 @@ def test_unapplied_condition_claim_is_rejected():
     assert unapplied_claims("We counted only papers with a first author from France.")
     assert not unapplied_claims("We can't count papers with a first author from France.")
     assert not unapplied_claims("These papers have the most citations.")
+
+
+def test_quantified_kind_and_country_population_are_distinct():
+    assert detect_conditions("Rank the five countries with the most publications.").grouping == "country"
+    assert detect_conditions("How many conference papers have an affiliation in Japan?").paper_total
+    assert not detect_conditions("Which three organizations in Japan have the most papers?").paper_total
+    assert not detect_conditions("How many papers per year came from Japan?").paper_total

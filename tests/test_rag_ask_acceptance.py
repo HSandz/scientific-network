@@ -857,3 +857,39 @@ def test_unsupported_scope_prevents_substitution_even_if_model_would_claim_it(co
     assert "can't" in result["answer"] and "first author" in result["answer"]
     assert result["outcome"] == "unsupported"
     assert result["steps"] == result["answer_steps"] == model.calls == []
+
+
+def test_country_population_total_uses_count_shape_and_leads_with_total(country_toolset):
+    model = Scripted(decide(find("Japan", "Organization"), ("aggregate", {
+        "by": "organization", "entity_ids": ["$step1.ids"], "filters": {"year_min": 2024, "year_max": 2024},
+    })))
+    result = run_ask("How many 2024 papers have an affiliation in Japan?", toolset=country_toolset, llm=model)
+    step = result["steps"][1]
+    assert step["tool"] == "papers"
+    assert step["scope_rewrites"] == {"country": ["JP"], "output": "paper_total"}
+    assert step["population_papers"] == 3
+    assert result["answer"].startswith("3 matching papers")
+    assert len(model.calls) == 1
+
+
+def test_generic_sector_lookup_does_not_anchor_to_a_named_company(country_toolset):
+    model = Scripted(decide(find("company", "Organization"), ("aggregate", {
+        "by": "organization", "entity_ids": ["$step1.ids"],
+    })))
+    result = run_ask("Rank companies by their publications", toolset=country_toolset, llm=model)
+    assert result["steps"][0]["rows"][0]["id"] == "sector:industry"
+    step = result["steps"][1]
+    assert step["args"]["entity_ids"] == []
+    assert step["args"]["filters"] == {"sector": ["industry"]}
+    assert step["rows"][0]["id"] == ORG["beta"]
+
+
+def test_country_rank_keeps_unknown_sector_affiliations(country_toolset):
+    country_toolset.backend.nodes[ORG["gamma"]]["properties"].pop("sector")
+    model = Scripted(decide(("aggregate", {"by": "organization", "filters": {
+        "sector": ["academia", "industry", "government", "nonprofit"],
+    }})))
+    result = run_ask("Rank the three organizations in Japan", toolset=country_toolset, llm=model)
+    assert result["steps"][0]["args"]["filters"] == {"country": ["JP"]}
+    assert result["steps"][0]["scope_rewrites"]["all_sectors_removed"]
+    assert {row["id"] for row in result["steps"][0]["rows"]} == {ORG["beta"], ORG["gamma"]}

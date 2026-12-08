@@ -39,23 +39,28 @@ _UNSUPPORTED = {
 }
 
 _SECTORS = {
-    "academia": _pattern(r"universit(?:y|ies)|academic(?:s| institutions?)?|academia|đại học|học thuật"),
+    "academia": _pattern(r"universit(?:y|ies)|unis?|academic(?:s| institutions?)?|academia|đại học|học thuật"),
     "industry": _pattern(r"compan(?:y|ies)|corporations?|industry|industrial|công ty|doanh nghiệp|công nghiệp"),
     "government": _pattern(r"governments?|governmental|chính phủ|cơ quan nhà nước"),
     "nonprofit": _pattern(r"non[- ]?profits?|phi lợi nhuận"),
 }
 
+_QUANTITY = r"(?:(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) )?"
 _COUNTRY_GROUP = _pattern(
-    r"(?:which|what|rank|list|leading|top(?: \d+)?) (?:the )?countr(?:y|ies)|"
+    rf"(?:which|what|rank|list|leading|top) (?:the )?{_QUANTITY}countr(?:y|ies)|"
     r"(?:by|per|among|across) countr(?:y|ies)|country (?:ranking|breakdown|pairs)|"
     r"(?:những|các) quốc gia nào|quốc gia nào|(?:theo|mỗi|xếp hạng) quốc gia"
 )
 _ANNUAL = _pattern(r"per year|by year|year[ -]by[ -]year|each year|annual(?:ly)?|yearly|theo năm|mỗi năm|hằng năm")
 _ORG_TARGET = _pattern(
-    r"(?:which|what|rank|list|leading|top(?: \d+)?) (?:the )?(?:[\w-]+ )?"
+    rf"(?:which|what|rank|list|leading|top|each) (?:the )?{_QUANTITY}(?:[\w-]+ )?"
     r"(?:organizations?|institutions?|universit(?:y|ies)|compan(?:y|ies))|"
     r"(?:organizations?|institutions?|universit(?:y|ies)|compan(?:y|ies)) (?:in|of|from)|"
     r"(?:tổ chức|trường đại học|công ty) (?:nào|ở|tại|của)"
+)
+_PAPER_TOTAL = _pattern(
+    r"(?:how many|count(?: the)?|(?:total )?number of|total(?: of)?) (?:[\w-]+ ){0,6}papers?|"
+    r"papers? (?:total|in total)|(?:bao nhiêu|tổng số|đếm) bài báo"
 )
 _PARTNERS = _pattern(r"collaborat\w*|partner\w*|shared papers|co-?author\w*|hợp tác|cộng tác|đồng tác giả")
 _VIETNAMESE = _pattern(r"nào|hãy|bao nhiêu|bài báo|tác giả|quốc gia|công ty|nhiều nhất")
@@ -66,6 +71,7 @@ class Conditions:
     countries: tuple[str, ...]
     sectors: tuple[str, ...]
     grouping: str | None
+    paper_total: bool
     unsupported: tuple[str, ...]
     language: str
 
@@ -83,16 +89,18 @@ def detect_conditions(question: str, known_names: tuple[str, ...] = ()) -> Condi
         (match.start(), sector) for sector, pattern in _SECTORS.items() if (match := pattern.search(text))
     )
     sectors = tuple(sector for _, sector in sector_matches)
-    countries_requested = bool(_COUNTRY_GROUP.search(text) and not _ORG_TARGET.search(text))
+    organizations_requested = bool(_ORG_TARGET.search(text))
+    countries_requested = bool(_COUNTRY_GROUP.search(text) and not organizations_requested)
     grouping = None
     if countries_requested and _PARTNERS.search(text):
         grouping = "country_pair"
-    elif _ANNUAL.search(text) and (countries_requested or countries and not _ORG_TARGET.search(text)):
+    elif _ANNUAL.search(text) and (countries_requested or countries and not organizations_requested):
         grouping = "country_year"
     elif countries_requested:
         grouping = "country"
     return Conditions(
         countries, sectors, grouping,
+        bool(countries and not grouping and not organizations_requested and _PAPER_TOTAL.search(text)),
         tuple(condition for condition, pattern in _UNSUPPORTED.items() if pattern.search(text)),
         "vi" if _VIETNAMESE.search(text) else "en",
     )
@@ -112,6 +120,11 @@ def limitation_text(conditions: Conditions) -> str:
     return f"Ask không thể lọc theo {labels}." if vi else f"Ask can't restrict by {labels}."
 
 
+def sector_term(text: str) -> str | None:
+    """Recognize an exact sector class lookup without matching a named organization."""
+    return next((sector for sector, pattern in _SECTORS.items() if pattern.fullmatch(text)), None)
+
+
 _PAPER_TOOLS = {"aggregate", "papers", "series", "neighbors"}
 _COUNTRY_GROUPINGS = {"country", "country_year", "country_pair"}
 
@@ -127,15 +140,34 @@ def apply_scope(
     args = dict(args)
     grouping = conditions.grouping
     ids = args.get("entity_ids") or args.get("node_id") or []
-    lookup_codes = [value[8:] for value in ids if value.startswith("country:")]
-    for key in list(filters):
-        values = filters[key]
-        if key.endswith("_id") and all(value.startswith("country:") for value in values):
-            lookup_codes.extend(value[8:] for value in filters.pop(key))
-    if lookup_codes and not filters.get("country"):
-        filters["country"] = changes["country"] = list(dict.fromkeys(lookup_codes))
-    if lookup_codes and tool == "aggregate":
-        args["entity_ids"] = [value for value in ids if not value.startswith("country:")]
+    lookups: dict[str, list[str]] = {"country": [], "sector": []}
+
+    def take_scope_ids(values: list[str]) -> list[str]:
+        graph_ids = []
+        for value in values:
+            kind, _, code = value.partition(":")
+            if kind in lookups and code:
+                lookups[kind].append(code)
+            else:
+                graph_ids.append(value)
+        return graph_ids
+
+    graph_ids = take_scope_ids(ids)
+    for key in [key for key in filters if key.endswith("_id")]:
+        remaining = take_scope_ids(filters[key])
+        if remaining:
+            filters[key] = remaining
+        else:
+            del filters[key]
+    for key, values in lookups.items():
+        if values and not filters.get(key):
+            filters[key] = changes[key] = list(dict.fromkeys(values))
+    if tool == "aggregate" and ids != graph_ids:
+        args["entity_ids"] = graph_ids
+    if conditions.countries and not conditions.sectors and set(filters.get("sector", ())) == set(_SECTORS):
+        # Selecting all known categories would still exclude affiliations with an unknown sector.
+        del filters["sector"]
+        changes["all_sectors_removed"] = True
     if tool == "trend" and grouping == "country_year" and country_code(args["subject_or_kind"]):
         period = args.get("period")
         if period and len(period) == 2:
@@ -143,20 +175,26 @@ def apply_scope(
             filters.setdefault("year_max", period[1])
         tool, args = "aggregate", {"by": grouping, "limit": args.get("limit", 10)}
         changes["by"] = grouping
-    if tool == "series" and lookup_codes and len(lookup_codes) == len(ids) and args.get("measure") != "share":
+    if tool == "series" and lookups["country"] and ids and not graph_ids and args.get("measure") != "share":
         years = args.get("years")
         if years:
             filters.setdefault("year_min", years[0])
             filters.setdefault("year_max", years[1])
         tool, args = "aggregate", {"by": "country_year"}
         changes["by"] = "country_year"
-    if tool == "neighbors" and grouping == "country_pair" and ids and len(lookup_codes) == len(ids):
+    if tool == "neighbors" and grouping == "country_pair" and lookups["country"] and ids and not graph_ids:
         tool, args = "aggregate", {"by": grouping, "limit": args.get("limit", 10)}
         changes["by"] = grouping
     if tool == "aggregate" and grouping and args["by"] in {"organization", "organization_year", "year"}:
         group = "country_year" if args["by"] == "organization_year" and grouping == "country" else grouping
         if args["by"] != group:
             args["by"] = changes["by"] = group
+    if (
+        tool == "aggregate" and conditions.paper_total and not graph_ids
+        and args["by"] in {"organization", "year"} and args.get("metric", "paper_count") == "paper_count"
+    ):
+        tool, args = "papers", {"limit": 1}
+        changes["output"] = "paper_total"
     if tool in _PAPER_TOOLS:
         for key, value in conditions.filters.items():
             if not filters.get(key):
@@ -183,6 +221,8 @@ def scope_sentence(steps: list[dict[str, Any]], language: str) -> str:
     by = {"country": "country", "country_year": "country and year", "country_pair": "country pair"}
     changes = [step["scope_rewrites"] for step in steps if step.get("scope_rewrites")]
     countries = list(dict.fromkeys(COUNTRY_NAMES[code] for change in changes for code in change.get("country", [])))
+    paper_total = any(change.get("output") == "paper_total" for change in changes)
+    all_sectors = any(change.get("all_sectors_removed") for change in changes)
     sectors = list(dict.fromkeys(sector for change in changes for sector in change.get("sector", [])))
     groups = list(dict.fromkeys(by[change["by"]] for change in changes if change.get("by") in _COUNTRY_GROUPINGS))
     if language == "vi":
@@ -190,12 +230,16 @@ def scope_sentence(steps: list[dict[str, Any]], language: str) -> str:
             *(["cơ quan ở " + ", ".join(countries)] if countries else []),
             *(["khu vực " + ", ".join(sectors)] if sectors else []),
             *(["nhóm theo " + ", ".join(groups)] if groups else []),
+            *(["tổng số bài báo phù hợp"] if paper_total else []),
+            *(["cả cơ quan chưa rõ khu vực"] if all_sectors else []),
         ]
         return "Phạm vi áp dụng gồm " + ", ".join(parts) + "." if parts else ""
     parts = [
         *(["affiliations in " + ", ".join(countries)] if countries else []),
         *(["affiliation sector " + ", ".join(sectors)] if sectors else []),
         *(["grouping by " + ", ".join(groups)] if groups else []),
+        *(["the total matching paper count"] if paper_total else []),
+        *(["affiliations of unknown sector too"] if all_sectors else []),
     ]
     return "The results use " + ", ".join(parts) + "." if parts else ""
 
