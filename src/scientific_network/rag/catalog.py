@@ -719,6 +719,7 @@ def catalog_text() -> str:
         "every listed sector (e.g. academia and industry).\n"
         "- venue_compare=true with aggregate(by='venue'): counts and shares for both venues side by side.\n"
         "- *_id lists match any; *_all lists require all in the same paper (organization_all/researcher_all: papers "
-        "they wrote together). query_text matches literal title text."
+        "they wrote together; list one ID per party, the main record when a name has several). query_text matches "
+        "literal title text."
     )
     return "\n".join(lines)
