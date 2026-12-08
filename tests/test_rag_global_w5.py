@@ -441,7 +441,7 @@ def test_community_number_labels_and_named_scope():
         "result_kind": "findings",
         "rows": [
             {"community_id": "research:L1:0", "title": "Multi-Agent Pathfinding and Reasoning",
-             "numbers": [{"value": 764}, {"value": 10}]},
+             "numbers": [{"value": 764}, {"value": 10}, {"value": 1}]},
             {"community_id": "research:L1:10",
              "title": "Causal inference and counterfactual reasoning dominate research in 2024-2025",
              "numbers": [{"value": 341}, {"value": 0}]},
@@ -477,3 +477,5 @@ def test_community_number_rejects_task_count_even_alongside_owner():
         "while the computer vision community L1:3 shows a total of 866 papers.", steps,
     )
     assert check("In community L1:5, diffusion models had 1,190 papers.", steps)
+    assert check("Community L1:5 has 1,190 papers on diffusion models.", steps)
+    assert check("Generative modeling research in China (L1:99) has 1,190 papers.", steps)

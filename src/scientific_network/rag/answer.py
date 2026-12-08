@@ -790,12 +790,11 @@ def write_answer(
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
     if findings_steps:
-        system += (
-            "\n- Code renders every community item with its exact title, scope, claim and typed numbers below. "
-            "Write ONLY a short synthesis (two or three plain sentences, never a bullet list or re-listing items): "
-            "state the leading pattern, at most one comparison, and any caveat or unresolved limit. "
-            "Leave exact community counts to the items. Answer in words, describing the evidence and how it differs "
-            "across the communities asked about."
+        system = (
+            "Answer the question in its language in two plain sentences using only the community findings. "
+            "Lead with the main pattern or contrast and state any evidence limit that affects the answer. "
+            "Use the findings' terms. Give no counts, numbered lists or headings: the exact values and scope "
+            "are shown below the answer. End each result sentence with its [step N] reference."
         )
     elif text_only and any(s.get("tool") == "search_communities" for s in steps):
         system += (
@@ -810,7 +809,7 @@ def write_answer(
                    "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     if findings_steps:
-        version = "ask-answer-findings-v2"
+        version = "ask-answer-findings-v2.1"
     elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
         version = "ask-answer-text-v1.2"
     additions = [line for step in listed for line in render_step_items(step, language)]
@@ -818,13 +817,26 @@ def write_answer(
     for fstep in findings_steps:
         additions.extend(render_findings_items(fstep, language))
         additions.extend(findings_count_footer(fstep, language))
-    max_toks = 260 if findings_steps and not any(s.get("tool") == "search_text" for s in steps) else 700
+    max_toks = 140 if findings_steps and not any(s.get("tool") == "search_text" for s in steps) else 700
 
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
     user = f"Question: {question}\n"
     if asked != question:
         user += f"It means: {standalone}\n"
-    user += f"Results:\n{json.dumps(trace if text_only else compact_trace(trace), ensure_ascii=False, separators=(',', ':'))}"
+    writer_input = trace if text_only else compact_trace(trace)
+    if findings_steps:
+        # The writer synthesizes claims. Code displays all typed values and row counts.
+        by_step = {step["step"]: step for step in findings_steps}
+        writer_input = {**writer_input, "steps": [
+            {
+                "step": entry["step"], "scope": entry.get("result"), "caveats": entry.get("caveats"),
+                "findings": [
+                    [row.get("title"), row.get("claim")] for row in by_step[entry["step"]].get("rows") or []
+                ],
+                "unresolved": (by_step[entry["step"]].get("details") or {}).get("unresolved_sides"),
+            } if entry["step"] in by_step else entry for entry in writer_input["steps"]
+        ]}
+    user += f"Results:\n{json.dumps(writer_input, ensure_ascii=False, separators=(',', ':'))}"
     base_tokens = int(llm.tokens) if hasattr(llm, "tokens") and isinstance(llm.tokens, int) else 0
     fallback_tokens = 0
     errors: list[str] = []

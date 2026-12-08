@@ -505,7 +505,8 @@ def check_sentence_entity_numbers(
 
 COMMUNITY_ID_RE = re.compile(r"\b(?:research:)?L[01]:\d+\b", re.I)
 _COMMUNITY_LEVEL_RE = re.compile(r"\bLevel[- ]?[01]\b", re.I)
-_YEAR_RE = re.compile(r"\b20[0-9]{2}\b(?![.,]\d|\s+(?:papers?|entities|citations?)\b)", re.I)
+_ORDINAL_RE = re.compile(r"\b\d+(?:st|nd|rd|th)\b", re.I)
+_YEAR_RE = re.compile(r"\b(?:19|20)[0-9]{2}\b(?![.,]\d|\s+(?:papers?|entities|citations?)\b)", re.I)
 _COMPARE_CLAUSE_RE = re.compile(
     r";|\b(?:while|whereas|compared (?:to|with)|followed by)\b"
     r"|(?<= papers),|(?<= entities),|[.!?](?=\s|$)", re.I
@@ -528,7 +529,7 @@ def _finding_rows(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def mask_community_context(text: str) -> str:
     """Community IDs and hierarchy levels are labels, independent of the counts a writer claims."""
-    return _COMMUNITY_LEVEL_RE.sub(" ", COMMUNITY_ID_RE.sub(" ", text))
+    return _ORDINAL_RE.sub(" ", _COMMUNITY_LEVEL_RE.sub(" ", COMMUNITY_ID_RE.sub(" ", text)))
 
 
 def is_finding_title(name: str, steps: list[dict[str, Any]]) -> bool:
@@ -545,7 +546,9 @@ def _community_mentions(
     ids = {m.group().casefold().removeprefix("research:") for m in COMMUNITY_ID_RE.finditer(text)}
     explicit = {i for i, r in enumerate(rows) if str(r["community_id"]).casefold().removeprefix("research:") in ids}
     phrase = f" {norm(mask_community_context(text))} "
-    named = explicit or {i for i, title in enumerate(titles) if title and f" {title} " in phrase}
+    if ids:
+        return explicit
+    named = {i for i, title in enumerate(titles) if title and f" {title} " in phrase}
     if named:
         return named
     return {
@@ -592,13 +595,24 @@ def check_community_number_attribution(answer: str, steps: list[dict[str, Any]])
                 if not values:
                     continue
                 prefix = f" {norm(cleaned[:match.start()])} "
-                # A task may be discussed alongside its community, but it cannot be the
-                # subject of the community count. Protect names that are themselves titles.
-                sub = next((entity for entity in sorted(sub_entities, key=len, reverse=True)
-                            if not any(titles[i] == entity or (explicit_ids and f" {entity} " in f" {titles[i]} ") for i in named)
-                            and re.search(rf" {re.escape(entity)} (?:\w+ ){{0,2}}"
-                                          r"(?:with|has|had|contains?|at|totaling|for|from) $", prefix)
-                            and not re.search(rf" {re.escape(entity)} (?:research )?communit", prefix)), None)
+                suffix = f"{norm(cleaned[match.end():])} "
+                # Discussing a task beside its community's total is fine. Assigning the
+                # total directly to that task is only valid when it names the community.
+                sub = next((
+                    entity for entity in sorted(sub_entities, key=len, reverse=True)
+                    if not any(
+                        titles[i] == entity or (explicit_ids and f" {entity} " in f" {titles[i]} ")
+                        for i in named
+                    )
+                    and (
+                        (
+                            re.search(rf" {re.escape(entity)} (?:\w+ ){{0,2}}"
+                                      r"(?:with|has|had|contains?|at|totaling|for|from) $", prefix)
+                            and not re.search(rf" {re.escape(entity)} (?:research )?communit", prefix)
+                        )
+                        or re.match(rf"papers? (?:on|using|about|for) {re.escape(entity)} ", suffix)
+                    )
+                ), None)
                 value = f"{min(values):g}"
                 if sub:
                     errors.append(f"community number {value} cannot be attributed to sub-entity '{sub}'")
