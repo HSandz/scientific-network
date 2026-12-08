@@ -16,8 +16,9 @@ from pathlib import Path
 import re
 from typing import Any, Callable
 
-from scientific_network.rag.llm import LLMError
+from scientific_network.rag.llm import LLMError, detect_local_slots
 from scientific_network.rag.graph_evidence import papers_and_subjects_graph
+from scientific_network.rag.linking import linked_subject_ids
 from scientific_network.rag.retrieval import local_search, map_community_findings
 from scientific_network.rag.tools import (
     ALLOWED_RELATIONS,
@@ -52,6 +53,8 @@ class ToolContext:
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json")
     #: Names the person already chose among several people: lower-cased name -> ID.
     chosen: dict[str, str] = field(default_factory=dict)
+    text_subjects: tuple[str, ...] = ()
+    found_subjects: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -367,29 +370,88 @@ def _search_text(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     )
 
 
+def _context_slots(llm: Any) -> int:
+    raw = getattr(llm, "_llm", llm)
+    base_url = getattr(getattr(raw, "config", None), "base_url", None)
+    if isinstance(base_url, str) and base_url:
+        return detect_local_slots(base_url)
+    return 1
+
+
 def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResult:
-    """Corpus-wide GraphRAG retrieval: the map pass over community reports."""
+    """Hierarchical GraphRAG retrieval: all L1 reports (whole-corpus) or L0 children (subject), mapped in parallel."""
+    subjects = (
+        linked_subject_ids(context.toolset.find_mentions(args["query"]))
+        or context.found_subjects
+        or context.text_subjects
+    )
+    workers = _context_slots(context.llm)
     mapped = map_community_findings(
-        args["query"], llm=context.llm, reports_path=context.reports_path,
-        vector_store=context.vector_store, embed_fn=context.embed_fn,
+        args["query"],
+        llm=context.llm,
+        reports_path=context.reports_path,
+        vector_store=context.vector_store,
+        embed_fn=context.embed_fn,
+        subject_ids=subjects,
+        max_workers=workers,
     )
     stats = mapped["map_stats"]
     if stats["batches"] and not stats["succeeded"]:
         raise LLMError("request failed: no part of the community summary could be generated")
-    rows = [{"claim": p["claim"], "paper_ids": p["paper_ids"]} for p in mapped["points"]]
+    rows = [
+        {
+            "community_id": p.get("community_id", ""),
+            "scope": p.get("scope", ""),
+            "claim": p["claim"],
+            "numbers": p.get("numbers") or [],
+            "paper_ids": p["paper_ids"],
+        }
+        for p in mapped["points"]
+    ]
     paper_ids = list(dict.fromkeys(pid for r in rows for pid in r["paper_ids"]))[:40]
     nodes, edges = papers_and_subjects_graph(context.toolset.backend, paper_ids)
-    caveats = ["These claims were extracted by the language model from AI-generated community reports."]
+    caveats = [
+        "These claims were extracted by the language model from AI-generated community reports.",
+        "Any number in a claim applies only to the cited community's scope and typed meaning, not a separate entity or topic count.",
+    ]
     if stats["failed"]:
         caveats.append(f"{stats['failed']} of {stats['batches']} groups of reports could not be read.")
+    mode = mapped.get("selection_mode") or "all_l1"
+    if mode == "all_l1":
+        note = f"Findings across all {len(mapped['reports_used'])} Level-1 research community reports. Each number is scoped to its community."
+    elif mode == "subject_l0":
+        note = f"Findings across {len(mapped['reports_used'])} Level-0 child community reports under the matching Level-1 communities. Each number is scoped to its community."
+    else:
+        note = f"Findings from {len(mapped['reports_used'])} community reports. Each number is scoped to its community."
     return ToolResult(
-        tool="search_communities", args=args, title=f"Community findings: {_one_line(args['query'], 80)}",
-        columns=[column("claim", "Finding (AI-generated)")],
-        rows=rows, ids=mapped["reports_used"], paper_ids=paper_ids,
-        subgraph_nodes=nodes, subgraph_edges=edges, source_kind="global_search", empty=not rows,
-        note=f"Findings from {len(mapped['reports_used'])} community reports closest to the question.",
-        result_kind="findings", caveats=caveats,
-        details={"reports_used": mapped["reports_used"]},
+        tool="search_communities",
+        args=args,
+        title=f"Community findings: {_one_line(args['query'], 80)}",
+        columns=[
+            column("scope", "Community scope", meaning="community ID and report scope the finding applies to"),
+            column("claim", "Finding (AI-generated)"),
+            column("numbers", "Typed numbers", meaning="numbers grounded in the community report with their typed meaning and scope"),
+        ],
+        rows=rows,
+        ids=mapped["reports_used"],
+        paper_ids=paper_ids,
+        subgraph_nodes=nodes,
+        subgraph_edges=edges,
+        source_kind="global_search",
+        empty=not rows,
+        note=note,
+        result_kind="findings",
+        caveats=caveats,
+        details={
+            "reports_used": mapped["reports_used"],
+            "selection_mode": mode,
+            "matched_l1_ids": mapped.get("matched_l1_ids") or [],
+            "l1_coverage": mapped.get("l1_coverage"),
+            "linked_subject_ids": list(subjects),
+            "workers": mapped.get("workers", 1),
+            "parallel": mapped.get("parallel", False),
+            "map_stats": stats,
+        },
     )
 
 

@@ -16,6 +16,7 @@ can be counted against ``TOKEN_LIMIT``.
 from __future__ import annotations
 
 import json
+import threading
 from typing import Any, Iterator
 
 from scientific_network.rag.catalog import TOOLS, id_arguments, prepare_args
@@ -45,6 +46,7 @@ class MeteredLLM:
 
     def __init__(self, llm: Any) -> None:
         self._llm = llm
+        self._lock = threading.Lock()
         self.tokens = 0
 
     def __getattr__(self, name: str) -> Any:
@@ -54,10 +56,12 @@ class MeteredLLM:
         try:
             result = self._llm.complete(**kwargs)
         except InvalidJSONError as exc:
-            self.tokens += exc.prompt_tokens + exc.completion_tokens
+            with self._lock:
+                self.tokens += exc.prompt_tokens + exc.completion_tokens
             raise
         if not result.cache_hit:
-            self.tokens += result.prompt_tokens + result.completion_tokens
+            with self._lock:
+                self.tokens += result.prompt_tokens + result.completion_tokens
         return result
 
 

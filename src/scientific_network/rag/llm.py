@@ -12,9 +12,41 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import threading
 import time
+from urllib.parse import urlparse
 
 import httpx
+
+_SLOT_CACHE_LOCK = threading.Lock()
+_SLOT_CACHE: dict[str, tuple[float, int]] = {}
+_SLOT_CACHE_TTL_S = 5.0
+
+
+def detect_local_slots(base_url: str, *, default: int = 2) -> int:
+    """Return llama.cpp total_slots for loopback endpoints (cached briefly, clamped 1..4)."""
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").lower()
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        return max(1, min(4, default))
+    root = f"{parsed.scheme}://{parsed.netloc}"
+    now = time.monotonic()
+    with _SLOT_CACHE_LOCK:
+        cached = _SLOT_CACHE.get(root)
+        if cached and now - cached[0] < _SLOT_CACHE_TTL_S:
+            return cached[1]
+    slots = max(1, min(4, default))
+    try:
+        resp = httpx.get(f"{root}/props", timeout=1.5)
+        if resp.status_code == 200:
+            raw = resp.json().get("total_slots")
+            if isinstance(raw, int) and raw >= 1:
+                slots = max(1, min(4, raw))
+    except httpx.HTTPError:
+        pass
+    with _SLOT_CACHE_LOCK:
+        _SLOT_CACHE[root] = (now, slots)
+    return slots
 
 
 class LLMError(RuntimeError):
@@ -122,6 +154,7 @@ def validate_schema(value: object, schema: dict, path: str = "$") -> list[str]:
 class LLMClient:
     def __init__(self, config: LLMConfig, *, transport: httpx.BaseTransport | None = None):
         self.config = config
+        self._log_lock = threading.Lock()
         headers = {"Content-Type": "application/json"}
         if config.api_key_env:
             key = os.environ.get(config.api_key_env)
@@ -167,9 +200,10 @@ class LLMClient:
     def _log(self, record: dict) -> None:
         if self.config.log_path is None:
             return
-        self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
-        with self.config.log_path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
+        with self._log_lock:
+            self.config.log_path.parent.mkdir(parents=True, exist_ok=True)
+            with self.config.log_path.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, sort_keys=True, ensure_ascii=False) + "\n")
 
     def _post(self, body: dict) -> dict:
         try:
@@ -238,7 +272,7 @@ class LLMClient:
                            False, attempts, input_hash, sha256_text(raw))
         if cache_path is not None:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = cache_path.with_suffix(".tmp")
+            tmp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
             tmp.write_text(json.dumps({"key": key, "model": self.config.model, "revision": self.config.revision,
                                        "prompt_version": prompt_version,
                                        "result": {**result.__dict__, "cache_hit": False}},

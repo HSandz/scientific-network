@@ -151,7 +151,15 @@ def format_value(value: Any, fmt: str) -> str | None:
     if value is None:
         return "undefined"
     if isinstance(value, (list, tuple)):
-        return "; ".join(str(v) for v in value[:3]) or None
+        parts: list[str] = []
+        for item in value[:3]:
+            if isinstance(item, dict) and "value" in item and "meaning" in item:
+                num_txt = format_value(item["value"], "number") or str(item["value"])
+                scope = item.get("scope") or item.get("report") or ""
+                parts.append(f"{num_txt} ({item['meaning']}, {scope})" if scope else f"{num_txt} ({item['meaning']})")
+            else:
+                parts.append(str(item))
+        return "; ".join(parts) or None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return str(value)
     if fmt in ("share", "share_change"):

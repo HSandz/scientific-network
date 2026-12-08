@@ -23,7 +23,7 @@ import unicodedata
 
 from scientific_network.rag.grounding import (
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
-    period_bounds_for_step, step_allowed_numbers, step_row_blobs, step_totals_numbers,
+    format_value, period_bounds_for_step, step_allowed_numbers, step_row_blobs, step_totals_numbers,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
@@ -146,26 +146,6 @@ def message(language: str, key: str) -> str:
 
 
 # ── what the writer reads ───────────────────────────────────────────────────
-
-def format_value(value: Any, fmt: str) -> str | None:
-    """A cell as a person reads it. None is shown as undefined, never as zero."""
-    if value is None:
-        return "undefined"
-    if isinstance(value, (list, tuple)):
-        return "; ".join(str(v) for v in value[:3]) or None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return str(value)
-    if fmt in ("share", "share_change"):
-        percent = value * 100
-        digits = f"{percent:.1f}" if percent == 0 or abs(percent) >= 0.095 else f"{percent:.2g}"
-        if fmt == "share":
-            return f"{digits}%"
-        return f"{'+' if percent > 0 else ''}{digits} points"
-    if fmt == "times":
-        return f"{value:.1f} times"
-    if isinstance(value, float) and not value.is_integer():
-        return f"{value:.0f}" if abs(value) >= 1000 else f"{value:.4g}"
-    return str(int(value))
 
 
 def display_row(row: dict[str, Any], columns: list[dict[str, str]]) -> dict[str, Any]:
@@ -713,6 +693,12 @@ def write_answer(
     trace = writer_trace(steps, final_numbers, assumptions=assumptions, text_only=text_only)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
+    if text_only and any(s.get("tool") == "search_communities" for s in steps):
+        system += (
+            "\n- Keep each finding within its stated community scope, and report every number strictly with its typed "
+            "meaning and community scope from Typed numbers (never state a community paper count as a topic count or "
+            "corpus total)."
+        )
     if listed:
         system += ("\nWrite a brief direct answer. The code adds the rows below, so give only the leading finding and "
                    "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")

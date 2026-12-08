@@ -46,6 +46,7 @@ from scientific_network.rag.catalog import (
     rewrite_ids,
     tool_call_schema,
 )
+from scientific_network.rag.linking import SUBJECT_LABELS, linked_subject_ids
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
 
@@ -198,7 +199,9 @@ class _Run:
 
     def mention_context(self, question: str) -> str:
         records = []
-        for hit in self.context.toolset.find_mentions(question):
+        hits = self.context.toolset.find_mentions(question)
+        self.context.text_subjects = linked_subject_ids(hits)
+        for hit in hits:
             matches = []
             for row in hit["candidates"][:3]:
                 entity_id = row["id"]
@@ -392,6 +395,15 @@ class _Run:
             return self._record(number, tool, args, depends, "error", "The query could not be run.")
         if repairs:
             result.note = " ".join([*repairs, result.note]).strip()
+        if (
+            tool == "find"
+            and not result.ambiguous
+            and len(result.rows) == 1
+            and result.rows[0].get("type") in SUBJECT_LABELS
+        ):
+            self.context.found_subjects = tuple(
+                dict.fromkeys((*self.context.found_subjects, result.rows[0]["id"]))
+            )
         consumed = self._consumed_sets(tool, args, depends)
         if consumed:
             usage = " ".join(f"{item['argument']} used all {item['count']} IDs from step {item['step']}." for item in consumed)
