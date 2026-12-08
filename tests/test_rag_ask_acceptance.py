@@ -794,3 +794,29 @@ def test_replay_keeps_scope_and_returns_later_rows_through_the_ask_loop(toolset)
     assert step["tool"] == "aggregate" and step["args"]["filters"] == {"venue": ["AAAI"]}
     assert rows_of(second) == reference_ranking(venue="aaai")[1:3]
     assert step["details"]["page_start"] == 1
+
+
+def test_previous_row_reference_and_explicit_scope_override(toolset):
+    first = ask(toolset, "Top organizations for AAAI graph neural networks", decide(
+        ("aggregate", {"by": "organization", "limit": 3,
+                       "filters": {"venue": ["AAAI"], "method_id": [GNN]}}),
+    ))
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    selection = first["steps"][0]["rows"][1]["id"]
+    follow = ask(toolset, "Which papers did the second organization publish at IJCAI?", {
+        **decide(("papers", {"filters": {"venue": ["IJCAI"], "organization_id": ["$row2"]}})),
+        "keep_scope": True,
+    }, history=history)
+    step = follow["steps"][0]
+    assert step["args"]["filters"] == {"venue": ["IJCAI"], "method_id": [GNN], "organization_id": [selection]}
+    assert "Kept earlier restrictions: method_id." in step["note"]
+
+
+def test_replay_all_returns_the_rest_of_the_population(toolset):
+    first = ask(toolset, "Which organizations have the most papers?", decide(RANK_ORGS))
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    decision = {**decide(action="replay_all"), "keep_scope": True}
+    second = ask(toolset, "Can I see the full list?", decision, history=history)
+    assert rows_of(second) == reference_ranking()[1:]
+    step = second["steps"][-1]
+    assert step["details"]["page_end"] == step["total_count"] == len(reference_ranking())

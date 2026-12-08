@@ -21,7 +21,7 @@ from typing import Any, Iterator
 
 from scientific_network.rag.catalog import TOOLS, id_arguments, prepare_args
 from scientific_network.rag.llm import InvalidJSONError
-from scientific_network.rag.tools import UnsupportedRequest, normalize_filters
+from scientific_network.rag.tools import AGGREGATE_PAGE_MAX, SUBJECT_FILTER_KEYS, UnsupportedRequest, normalize_filters, split_entity_ids
 
 TOKEN_LIMIT = 50_000
 # A new question is accepted only while this much is left. It is a margin above the largest
@@ -39,7 +39,7 @@ HISTORY_CALL_CHARS = 320
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
 _FILTER_KEYS = ("venue", "year_min", "year_max")
-PAGE_TOOLS = {"aggregate": 250, "rank": 50, "papers": 200, "neighbors": 250, "trend": 100}
+PAGE_TOOLS = {"aggregate": AGGREGATE_PAGE_MAX, "rank": 50, "papers": 200, "neighbors": 250, "trend": 100}
 PAGE_KINDS = {"ranking", "paper_list", "neighborhood", "trend"}
 PAGE_MAX = 200
 
@@ -89,6 +89,37 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
                 args[f"{key}_count"] = raw[f"{key}_count"]
                 args.pop(key, None)
         yield tool, args
+
+
+def applied_filters(history: list[dict[str, Any]]) -> dict[str, Any]:
+    """Reuse paper restrictions from the last actual answer, including aggregate anchors."""
+    calls = list(_history_calls(history[-1])) if history else []
+    if not calls:
+        return {}
+    tool, args = calls[-1]
+    filters = normalize_filters(args.get("filters"))
+    for key in SUBJECT_FILTER_KEYS:
+        # A requirement for all of a singleton and membership in that singleton are equivalent.
+        if key.endswith("_all") and len(filters.get(key) or []) == 1 and f"{key[:-4]}_id" not in filters:
+            filters[f"{key[:-4]}_id"] = filters.pop(key)
+    if tool == "aggregate":
+        grouped = str(args.get("by") or "").removesuffix("_year")
+        for kind, ids in split_entity_ids(args.get("entity_ids") or []).items():
+            key = f"{kind}_id"
+            if kind != grouped and key in (*SUBJECT_FILTER_KEYS, "organization_id", "researcher_id"):
+                if key not in filters and f"{kind}_all" not in filters:
+                    filters[key] = ids
+    return filters
+
+
+def keep_applied_filters(args: dict[str, Any], previous: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """The model chooses to reuse scope. Explicit replacements and removals win."""
+    explicit = args.get("filters") if isinstance(args.get("filters"), dict) else {}
+    inherited = {
+        key: value for key, value in previous.items()
+        if all(k not in explicit for k in (key, key.removesuffix("_id") + "_all", key.removesuffix("_all") + "_id"))
+    }
+    return {**args, "filters": {**inherited, **explicit}}, list(inherited)
 
 
 def ranking_page(history: list[dict[str, Any]]) -> tuple[str, dict[str, Any], int, int] | None:
