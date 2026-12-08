@@ -1590,3 +1590,21 @@ frozen expected rows, not a human annotation.
   the local database is the enriched graph, not v4; fails identically without
   these changes). Preflight (`r25/preflight.sh`) passed all gates (12.00 GiB
   free, contract `e4797f1a…`, 51/51 artifacts).
+
+### R28 release (2026-12-08T23:16:18+07:00)
+
+- Pushed `ask-w5` `6d52c45` to `main` (fast-forward from `3b5b748`) and
+  `ask-w5`. GitHub Actions: Offline checks success (run 48101664353), Deploy
+  Azure API success (run 48101663738, `AZURE_API_DEPLOYMENT_VERIFIED`). VM runs
+  `scientific-network-api:sha-6d52c45…` (healthy); public `/api/health` ok,
+  `enriched-cb371912e308` verified, 50,144 nodes / 242,048 edges. Pages unchanged
+  (no frontend changes), HTTP 200.
+- Production smoke (`r25/smoke.py` in the API container, 9B via
+  PrimeIntellect flex): 5/5 pass, 23,559 tokens. CAS 576; IJCAI 2023 Japan 16
+  (rules release gave 45); IJCAI companies Tencent 63 / Alibaba 54 / Huawei 40;
+  Tsinghua first author 243 (rules release gave 10,670); `hello` chat reply
+  with no tool steps. The first run stopped before `hello` on the script's
+  budget reserve; `hello` was rerun alone.
+- Receipt: [`docs/reference/navigator-ask-r28-production-2026-12-08.json`](../reference/navigator-ask-r28-production-2026-12-08.json).
+- Next: conversation follow-ups (weakest measured area); ambiguous-name
+  comparisons (Tencent vs Alibaba) and per-year multi-method comparison.

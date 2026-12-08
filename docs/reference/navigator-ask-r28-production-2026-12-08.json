@@ -1,0 +1,119 @@
+{
+  "recorded_at": "2026-12-08T23:16:18+07:00",
+  "work_id": "WORK-2026-12-06-003",
+  "decisions": [
+    "D049 (R28)"
+  ],
+  "source_commit": "6d52c45383eddb64d319f8e9752796ae7edd1925",
+  "api": {
+    "image": "scientific-network-api:sha-6d52c45383eddb64d319f8e9752796ae7edd1925",
+    "vm_image_id": "sha256:623c9668ffe998fa9ab32e91ef83a17286a7333c920f58b0953ffa38fc1c0057",
+    "image_store_id": "sha256:a2a4396f66919958a31ce334738170ef32c08d1954f073eeb5276d1f9c51731c",
+    "actions_run": "https://github.com/HSandz/scientific-network/actions/runs/48101663738",
+    "actions_status": "success",
+    "offline_checks_run": "https://github.com/HSandz/scientific-network/actions/runs/48101664353",
+    "offline_checks_status": "success",
+    "verified_at": "2026-12-08T16:12:42.588143+00:00",
+    "artifact_dir": "/opt/scientific-network/artifacts/explorer-20261110-v2",
+    "public_health": {
+      "status": "ok",
+      "graph_version": "enriched-cb371912e308",
+      "database_verified": true,
+      "total_nodes": 50144,
+      "total_edges": 242048
+    }
+  },
+  "frontend": {
+    "url": "https://scientific-network-explorer.pages.dev",
+    "changed": false,
+    "http_status": 200
+  },
+  "preflight": {
+    "free_disk_gib": 12.0,
+    "runtime_contract": "e4797f1ab6728d66f5860f173cc4cea30790c12618b6267fe53ff2b63a0261f9",
+    "navigator_artifacts": "51/51",
+    "result": "pass"
+  },
+  "smoke": {
+    "mode": "Production Docker image, ASGI /api/ask in the VM (r25/smoke.py)",
+    "provider": "PrimeIntellect",
+    "service_tier": "flex",
+    "model": "qwen/qwen3.5-9b",
+    "tokens": 23559,
+    "blocking_failures": 0,
+    "note": "First run stopped before chat_hello on the script's budget reserve (2,799 tokens spent on that attempt); chat_hello rerun alone.",
+    "checks": [
+      {
+        "id": "top_org",
+        "question": "Which organization has the most publications?",
+        "ok": true,
+        "tokens": 3448,
+        "got": {
+          "top": "Chinese Academy of Sciences",
+          "papers": 576
+        }
+      },
+      {
+        "id": "ijcai_2023_japan",
+        "question": "How many IJCAI 2023 papers have authors from Japan?",
+        "ok": true,
+        "tokens": 3963,
+        "got": {
+          "population_papers": [
+            16,
+            16
+          ]
+        }
+      },
+      {
+        "id": "ijcai_companies",
+        "question": "Which companies published the most at IJCAI?",
+        "ok": true,
+        "tokens": 3650,
+        "got": {
+          "top3": [
+            [
+              "organization:I2250653659",
+              63
+            ],
+            [
+              "organization:I45928872",
+              54
+            ],
+            [
+              "organization:I2250955327",
+              40
+            ]
+          ],
+          "sector_filtered": true
+        }
+      },
+      {
+        "id": "tsinghua_first_author",
+        "question": "How many papers did Tsinghua University publish with a Tsinghua first author?",
+        "ok": true,
+        "tokens": 4013,
+        "got": {
+          "population_papers": [
+            243
+          ]
+        }
+      },
+      {
+        "id": "chat_hello",
+        "question": "hello",
+        "ok": true,
+        "tokens": 5686,
+        "got": {
+          "tool_steps": 0,
+          "outcome": null
+        }
+      }
+    ]
+  },
+  "rollback": {
+    "performed": false,
+    "previous_image": "scientific-network-api:sha-3b5b748a9a95f22bea1acb8954efffb08e4fb3fd",
+    "ci_snapshot": ".env.rollback-20261208T161215Z-3trnfg"
+  }
+}
