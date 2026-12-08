@@ -1997,3 +1997,12 @@ blind AI-assessed complete counts were 9/27 and 8/27 for R17 and 10/27 and
 10/27 for R18 (pooled κ 0.927). Incorrect counts went from 0 and 0 to 2 and
 3. The registered prose rule and both dev gates passed. Local text retrieval
 continues to use `rag-v1`. See the [R18 log](work-log/2026-12-06-003-ask-improvement.md).
+
+**2026-12-08 — W7 remains open after R18.** The frozen `conv-dev-v1` suite
+(`1dc98a4`) rose from 5/18 passing follow-ups to 10/18 in both W7 attempts.
+The bounded retry added support for the full remaining ranking and four of
+five ordinal references. It also treated two requests for the next ten as
+requests for the entire remainder. Its existing dev score fell to 47/67
+from 48/67 and `conv-A-5` lost all tool steps. Both W7 commits were reverted.
+The accepted R18 global writer and the conversation suite and replay tooling
+remain on `ask-w5`. The frozen dialogue evidence is retained for review.

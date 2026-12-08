@@ -1028,3 +1028,37 @@ raw labels, 3,446/12,708 median/p95 tokens). Global recordings used 2 slots,
 dev used 1. Focused pytest: 8 passed. Full pytest: 995 passed, 1 skipped (0).
 `make test-quick`: 5/5 (0). Evidence: `r18/a-retry-decision.json`,
 `r18/a-retry-gate.json`, `r18/replay/` and `r18/a-retry-prose/`.
+
+### R18 close-out (2026-12-08T14:14:15+07:00)
+
+The accepted global writer has two scope errors agreed by both blind
+evaluators (AI-assessed). `gdev2-corpus-1` mistook community themes for
+corpus-wide dominance and `gdev2-cmp-3` generalized a single child
+community's finding. One evaluator also marked `gdev-corpus-3` incorrect
+for overstating the pace of multi-agent pathfinding growth.
+
+**W7 reverted.** `r18/w7-base-conv`, `w7-conv`, and `w7-retry-conv` record
+5/18, 10/18 and 10/18 passing follow-ups and respectively 4.431, 4.311 and
+4.821 s median latency. Paging was 0/7, 6/7 and 4/7. Ordinals were 3/5,
+2/5 and 4/5. The retry paged through the full 300-row subject ranking
+but two requests for ten rows replayed the entire remainder. The tied
+fixture's latest citation ranking had a unique second entry. In the
+paper-scope fixture the scorer missed the equivalent singleton
+`method_all` filter; the executed query also stayed a ranking of
+organizations. Those frozen assertions stand. Offline replays reproduced
+all three summaries byte-for-byte.
+
+Dev on `7440969` passed both gates (50/67 structural, 65/67 render).
+`conv-A-4` continued the ranking, and `conv-C-3` queried papers by the
+earlier authors. On `488918e`, dev was 47/67 structural and 65/67 render.
+`conv-A-3` dropped the year and `conv-A-5` ran no tool, failing the
+no-lost-step rule. The `conv-C-3` gain held. The writer gate passed on both.
+Both combined W7 gates exited 1. Reverts `1975168` and `6fd68c7` restore
+the accepted Part A runtime; the ×3 run was skipped under the gate.
+
+`make test-browser` exited 0 (3/3 steps, 97 Playwright tests) on the W7
+trial. Final `uv run pytest -q` exited 0 (995 passed, 1 skipped) and
+`make test-quick` exited 0 (5/5). The model was restored to 2 slots ×
+8,192 context (exit 0). Exact commands and exits are in `r18/commands.txt`.
+`main` and `origin/main` are both `04b1461`. W8 awaits approval for the
+one-time QA test run, demo cache v4 and the paid 9B regression.
