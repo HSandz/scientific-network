@@ -1952,3 +1952,36 @@ closing repeats (`r16/closing` ×3, 1 slot) passed both mechanical and writer ga
 misattributions / false claims / list misses, `6/201` fallbacks). Single-GPU
 bandwidth sharing keeps 2-slot global median at ~21.7 s (vs the plan's 8–10 s
 target). See [R15/R16 log](work-log/2026-12-06-003-ask-improvement.md).
+
+**2026-12-08 — Reviewer correction to R16 coverage claim:** In R16,
+`l1_coverage = 1.000` measured only input reports read by the map step. Because
+R16 capped each batch of 8 at 4 claims, at most 8 communities (of 16 L1) reached
+the writer, yielding `findings_coverage = 0.500` on whole-corpus queries and
+`answer_coverage = 0.250` on `v1` (`0.1562` on `v2`). Prose graders also
+flagged stripped scopes, community paper totals attached to sub-entities, and
+loose second `search_communities` comparison queries. Additionally, the two
+`collab-2` fallbacks per `r16/closing` run were valid grounding rejections where
+the writer attached `5` to the wrong researcher (`Yixin Liu`).
+
+On 8 December 2026, R17 implemented and adopted global-search completeness and
+grounding fixes on `ask-w5` (`2dd6497`, bounded v1 retry `f03e045`) after
+freezing the 12-question `global-dev-v2` confirmation set (`01119f4`,
+`cf7f96dc6228...`, seed `1702`) and adding `findings_coverage`,
+`answer_coverage`, and `stage_timings_s` to `ask_global_eval.py` (`19c4b34`).
+R17 switches map to a compact 1-item-per-report schema (`GLOBAL_MAP_V5_SCHEMA`,
+keeping up to 16 L1 and top 12 L0 reports), renders every surviving community in
+code with clean titles and closed-set typed numbers from report/community fields,
+checks prose sentences against sub-entity number misattribution
+(`check_community_number_attribution`), and resolves two-sided comparisons
+deterministically against L1 titles and top entities. Across 2-slot `v1` / `v2`
+benchmarks, whole-corpus `findings_coverage` and `answer_coverage` rose to
+**1.000** (`0.9720` / `0.8889` across all global turns), median latency fell to
+**14.927 s** (`v1`, target `<= 15 s` met) and **17.868 s** (`v2`; `15.548 s`
+combined vs `23.147 s` for `w55`), and blinded **AI-assessed** `correct_and_complete`
+counts (54 items, 96.30% agreement, `κ=0.9301`) rose from **2/27 & 2/27** (`0/12
+& 0/12` on `v2`) to **22/27 & 20/27** (**9/12 & 9/12** on `v2`, `κ=1.0`). All
+three live `r17/closing` repeats (1 slot) passed both gates (`48/67 × 3`
+structural, `64/67 × 3` render, `67/67` same-plan, `0` raw labels /
+misattributions / false claims / list misses, `9/201` fallbacks). One footer
+detail remains open: `findings_count_footer` reported mapped `side_counts`
+rather than post-filter returned row counts on `gdev2-cmp-1..3`.

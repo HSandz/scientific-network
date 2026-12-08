@@ -908,3 +908,76 @@ Restored local model to **2 slots × 8,192 ctx** (`r16/model-restored.json`, exi
 `uv run pytest -q` passed (**989 passed, 1 skipped**, exit 0) and `make test-quick`
 passed (**5/5**, exit 0). `main` untouched at `3557ee9`; no push, paid run, or
 `qa-eval-v1` test run.
+
+### 2026-12-08T10:59:42+07:00 — R17 global search completeness, typed grounding, and confirmation benchmark (completed)
+
+Reviewer merged R16 (`main` fast-forwarded to `226fd28`) and noted that R16's
+two `collab-2` closing fallbacks per run occurred when the grounding check
+correctly rejected a value misattributed to `Yixin Liu (5)` (`< 5%`), while
+exposing four R16 global defects (`l1_coverage 1.000` measured input reports
+only: 4-claim batch caps left whole-corpus `findings_coverage = 0.500` and
+`answer_coverage = 0.250`; dropped scopes; count conflation; loose
+comparison queries).
+
+Before any R17 runtime code commit:
+- Froze the 12-question `global-dev-v2` confirmation set (`01119f4`,
+  `2026-12-08T08:09:53+07:00`, seed `1702`, 4 whole-corpus, 4 single-subject,
+  4 L1 comparisons disjoint from v1; `sha256:
+  cf7f96dc6228cfd4b7d407f475597477f3273335ede32e8287eda960ceaf7863`).
+- Extended `ask_global_eval.py` (`19c4b34`, unit-tested in
+  `tests/test_global_eval_metrics.py`) with `findings_coverage`,
+  `answer_coverage`, `stage_timings_s`, `rescore`, `--suite v1|v2`, and
+  multi-suite blind pooling/scoring. Rescored `w55` v1 and recorded `w55` on
+  `v2` (2 slots × 8,192 ctx) at `226fd28`.
+
+Implemented R17 on `ask-w5` (`2dd6497`, followed by one bounded retry `f03e045`
+tuned strictly on `v1` after initial `r17-v1` exposed redundant
+`community_report` calls, stripped `"differ"` context in planner queries,
+dropped L0 children in `subject_l0`/`comparison_l0`, and prose count copying):
+- **1-per-report compact map (`retrieval.py`):** `GLOBAL_MAP_V5_SCHEMA` with
+  closed enum short IDs, `relevant: bool`, and `< 120`-char claim; keeps up to
+  16 L1 (with silent-drop recovery) and top 12 L0 children with honest
+  candidate counts (`total_candidates`).
+- **Code-rendered findings & closed typed numbers (`answer.py`, `grounding.py`):**
+  every surviving community rendered cleanly by code (`clean_community_title`,
+  scope, `"1,702 papers in the community"` closed-set typed text from
+  `paper_count`/`size`/`papers_by_year`, claim, honest `"N of M"` footer matching
+  caveats, `0` raw labels); short synthesis prose (`max_tokens=260`) checked by
+  `check_community_number_attribution` (rejecting community counts attached to
+  sub-entities).
+- **Deterministic two-sided comparisons & stage telemetry (`retrieval.py`,
+  `catalog.py`, `agent.py`):** lexical + embedding L1 resolver handles `"and"` in
+  titles (`6 + 6` L0 children) and flags unresolved sides without substitution;
+  `stage_timings_s` records planner, map batches, reduce (`0.0`), writer, and
+  other tools.
+
+Measured (`w55` vs R17 `f03e045`, 2 slots × 8,192 ctx, `v1` n=15 / `v2` n=12):
+- **`v1`:** `findings_coverage` `0.500 -> 1.000` whole / `0.6732 -> 0.9720` all;
+  `answer_coverage` `0.250 -> 1.000` whole / `0.2130 -> 0.9720` all; median
+  latency `21.685 -> 14.927 s` (p95 `45.669 -> 26.149 s`; stage medians: planner
+  `3.912 s`, map `5.165 s`, reduce `0.0 s`, writer `3.162 s`); fallbacks `0 -> 6`.
+- **`v2`:** `findings_coverage` `0.500 -> 1.000` whole / `0.6235 -> 0.8820` all;
+  `answer_coverage` `0.1562 -> 1.000` whole / `0.2277 -> 0.8889` all; median
+  latency `23.273 -> 17.868 s` (p95 `40.333 -> 28.428 s`; stage medians: planner
+  `5.493 s`, map `5.716 s`, reduce `0.0 s`, writer `5.079 s`); fallbacks `2 -> 10`.
+- **Pooled blind AI-assessed prose (`r17/global-prose`, 54 items, 4 isolated
+  `research` subagents run 2 at a time, agreement 52/54 = 96.30%, κ=0.9301):**
+  combined `w55` **2/27 & 2/27** (`23` partial, `2` incorrect; `κ=1.0`) vs
+  `r17` **22/27 & 20/27** (`5/7` partial, `0` incorrect; `κ=0.7874`);
+  `v1` **2/15 & 2/15** vs **13/15 & 11/15**; `v2` **0/12 & 0/12** (`11`
+  partial, `1` incorrect) vs **9/12 & 9/12** (`3` partial, `0` incorrect; `κ=1.0`).
+  Minor remaining partial in `gdev2-cmp-1..3`: `findings_count_footer` reported
+  mapped `side_counts` rather than post-filter returned row counts per side.
+
+All 5 pre-registered adoption checks passed (`r17/dev-r17` 1-slot gate exited
+0 at `48/67` structural, `-2.46%` tokens, `3` fallbacks). **Adopted** and
+closed with `--runs 3` (`r17/closing`, 1 slot vs `r16/closing`, all 3 passed
+general + writer gates): **144/201** (`48/67 × 3`, `71.64%`) structural,
+**192/201** (`64/67 × 3`) render, **147/177** (`83.05%`) row-kind,
+**67/67 (`1.0`)** same-plan, median/p95 latency **5.3166 / 15.5253 s**,
+median/p95 tokens **3,466 / 12,699** (`-1.9%`, writer share `19.59%`, median
+`826`), **9/201 (`4.48%`, 3/run)** fallbacks, and **0** raw labels,
+misattributions, false claims, non-answer-step numbers, or list misses. Restored
+2 slots × `8,192` ctx (`r17/model-restored.json`), `uv run pytest -q` passed
+(**993 passed, 1 skipped**, exit 0), and `make test-quick` passed (**5/5**,
+exit 0). `main` untouched at `226fd28`; no push, paid run, or `qa-eval-v1` run.
