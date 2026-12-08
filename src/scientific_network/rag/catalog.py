@@ -310,7 +310,7 @@ def _profile(context: ToolContext, args: dict[str, Any]) -> ToolResult:
 
 def _series(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     return context.toolset.series(args["entity_ids"], args.get("measure", "paper_count"),
-                                  args.get("years"), args.get("filters"))
+                                  None, args.get("filters"))
 
 
 def _rank(context: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -588,9 +588,9 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "series",
-        "One row per entity per year, for all the entities in ONE call. Share divides by all matching papers in that year. years is [first, last]; omit it for all of 2021-2025.",
+        "One row per entity per year, every year 2021-2025, for all the entities in ONE call. Share divides by all matching papers in that year. To limit the years use filters.year_min/year_max.",
         {"entity_ids": _list(_s(), id=True), "measure": _s(enum=["paper_count", "share"]),
-         "years": _list(_i(), minItems=2, maxItems=2), "filters": _FILTERS},
+         "filters": _FILTERS},
         ("entity_ids",), _series,
     ),
     ToolSpec(
@@ -701,7 +701,7 @@ def catalog_text() -> str:
     lines.append(
         f"filters is {{{filters}}}. Every filter given must hold; several IDs under one key mean any of them.\n"
         "- venue: AAAI or IJCAI. Without venue both are included; never find() a venue.\n"
-        "- year_min/year_max: for one year set both to that year; for 'since Y' set only year_min.\n"
+        "- year_min/year_max: inclusive bounds. A single year needs BOTH set to it (IJCAI 2023 → year_min 2023, year_max 2023).\n"
         "- country: ISO 3166 two-letter codes of author affiliations (GB for the United Kingdom, US, CN, DE, JP); never find() a country.\n"
         "- sector: kind of affiliation. Companies, firms, industry labs = industry; universities = academia. "
         "Never find() a kind of organization.\n"

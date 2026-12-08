@@ -104,6 +104,9 @@ _TEXT_ANSWER_SYSTEM = (
 
 _MAX_ROWS_FINAL = 10
 _MAX_ROWS_EARLIER = 4
+# Per-entity yearly rows: the writer needs every entity's rows to compare them (8 entities x 5 years).
+_MAX_ROWS_SERIES = 40
+_PER_ENTITY_KINDS = {"series", "comparison"}
 _MAX_TRACE_CHARS = 9000
 
 MESSAGES: dict[str, dict[str, str]] = {
@@ -157,6 +160,8 @@ def writer_trace(
             cap = findings_cap if is_findings else (
                 final_rows if (not final_numbers or step["step"] in final_numbers) else earlier_rows
             )
+            if step.get("result_kind") in _PER_ENTITY_KINDS and cap == final_rows:
+                cap = max(cap, _MAX_ROWS_SERIES)
             cols = step.get("columns") or []
             table_rows = step.get("rows") or []
             rows_shown = len(table_rows)
@@ -518,7 +523,7 @@ def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
         if labels:
             entry["columns"] = [c["label"] if re.search(r"\d", c["meaning"]) else c["meaning"] for c in cols] + labels[len(cols):]
             rows = step.get("rows") or []
-            if step.get("result_kind") in _LIST_KINDS and len(rows) > 5:
+            if step.get("result_kind") in _LIST_KINDS - _PER_ENTITY_KINDS and len(rows) > 5:
                 rows = rows[:5]
                 entry["rows_in_prompt"] = len(rows)
             entry["rows"] = [" | ".join(str(row.get(key) or "–") for key in labels) for row in rows]
