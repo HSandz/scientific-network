@@ -2072,3 +2072,56 @@ one pool and evaluator family. `global-dev-v2` was exposed before the R18
 retry, so future global work needs a fresh confirmation set. The metric
 and benchmark-version changes above limit direct W0/W1 comparisons with
 later dev results.
+
+**2026-12-08 — W8 release evidence.** All measurements use the
+`fc7ef31` runtime. The local 4B dev comparator recorded 48/67 structural
+passes, 64/67 render passes, 0 writer fallbacks and 0 misattributions.
+The single production-model diagnostic completed 67 dev turns with
+47 structural passes, 67 render passes, 2.481/4.809 s median/p95 and
+3,745/6,140 median/p95 turn tokens. The public endpoint list selected
+`primeintellect/flex` at US$0.039/M input, US$0.057/M output and
+US$0.035/M cached input. All 157 responses confirmed Prime Intellect,
+flex and `qwen/qwen3.5-9b`. The provider billed US$0.010274846 for
+250,460 prompt and 21,738 completion tokens, within the 350,000-token
+cap. All 87 schema responses passed local validation. There were no
+parse failures or schema repairs. The general gate failed because
+`edge-1` answered from corpus scope without querying it. The writer gate
+failed at 7/67 fallbacks, driven by rejected out-of-row names, numbers and
+step references. Neither finding established a necessary runtime change.
+The 9.65B model remains production-only.
+
+The literal `holdout-v1` preflight refused its 18 obsolete `is_core`
+assertions before inference. The single live run used the same 40
+questions in the same order with the already-versioned `holdout-v1.1`
+correction. Its aggregate structural result is 12/40 (30.0%).
+Per-question payloads were kept blind.
+
+Cache v4 records seven demos and passes JSON and SSE cache checks
+under the frozen loader's staged lookup name. The tracked v3 cache
+is byte-identical. The local artifact export has 51 manifest entries
+and 53,473,838 payload bytes, including the affiliation index v2 and
+the active `rag-v1` vector store. R21 needs the coordinated section 5
+rollout and must stage v4 under the frozen cache lookup name with
+matching artifact hashes.
+
+The one-time **Ask v2 (post-evaluation revision)** run covered all 69 kept
+`qa-eval-v1` test questions with the local 4B, one slot and the LLM cache
+disabled. It reused the S4 adapter and scored with `36f0a65`. Factual
+mean was 0.4405 [0.3362, 0.5432] against the frozen 0.4273
+[0.3132, 0.5403], with hop means 0.8597/0.3680/0.2030 against
+0.4190/0.2532/0.6466. Mean factual/global latency was 7.401/10.240 s
+against 9.780/20.778 s. The v2 automatic faithfulness flag was 69/69
+against 60/69. It reflects the current checked output or code fallback
+contract, so it cannot establish semantic accuracy. The frozen v1 run
+had some cache reuse. These test results did not inform changes to Ask.
+
+For the new candidate, independent fresh GPT-6.2-Sol medium contexts
+applied the frozen citation and pairwise rubrics, with a fresh same-model
+adjudicator. They judged 0/25 supported citations (Wilson 95% CI
+[0.0000, 0.1332]) and 61 wins, 1 tie and 28 losses in 90 global
+appearances (29/45 position-consistent wins). Candidate-only A/B κ was
+0.2147 for citations and 0.8931 for global pairs. Frozen v1 reported
+9/25 supported, 47 wins, 14 ties and 29 losses, and 22/45 consistent
+wins. The v1 and v2 figures are AI-assessed from different evaluator
+batches and families. They are descriptive and do not establish a
+change in prose quality. The v1 artifacts are unchanged.

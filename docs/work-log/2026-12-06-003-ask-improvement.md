@@ -1132,3 +1132,46 @@ The original held-out vocabulary preflight reported 18 unsupported
 question fields and order match the existing corrected `holdout-v1.1`.
 The single local held-out recording uses those 40 questions with the
 corrected assertions and aggregate-only reporting. The course test follows.
+
+### R20 close-out (2026-12-08T16:30:21+07:00)
+
+W8 evidence is complete on `ask-w5`. D049, spec §6.2–§6.4 and the
+data dictionary describe the frozen Ask pipeline. The W8.2 audit reused
+the existing schema, argument normalization, reference, layout,
+supersession and same-name cases. The abandoned coverage sketch remains
+out of the runtime. Added text abstention, distinct neighbour support and
+the community evidence view case. Final pytest: 999 passed, 1 skipped
+(0). Quick: 5/5 (0). Browser: 3/3 with 97 browser tests (0). Live: 1/1 (0)
+with the existing local port edits kept out of branch history.
+
+Demo v4 has seven entries, SHA-256
+`5cc86c1098e5f0f113afaa63ad25b4aa3cd40f6d92bf6060617de5b5e3267a1d`.
+Recording, staged cache checks, v3 and v4 hashes and bundle export
+exited 0. The frozen loader chooses the v3 basename, so stage v4 under
+that name for R21 and verify the new manifest. The local export
+contains 53,473,838 payload bytes across 51 entries and no `chunks.json`.
+
+Endpoint lookup, meter tests, the paid recording and receipt accounting
+exited 0. The 9B gate exited 1: 47/67 structural against 48/67 on 4B,
+one lost tool trace and 7/67 writer fallbacks. Writer retries numbered
+11 and schema repairs 0. There were no recorded raw labels,
+misattributions or false table-size claims. `r20/dev-9b` includes the
+per-question accounting. Key-prefix grep exited 1 (no match), before
+and after the recording.
+
+The unchanged 40 held-out questions scored 12/40 with the v1.1
+assertions (exit 0). The original unsupported-vocabulary preflight
+exited 1 and made no live calls. The course benchmark then ran exactly
+once. Capture, frozen scoring, packet generation, blinded grading and
+aggregation all exited 0. The 69-turn Ask v2 result is 0.4405 factual
+mean across 54 factual items, 69/69 automatic faithfulness, 0/25
+AI-assessed citation support and 61/1/28 global wins/ties/losses
+(AI-assessed). See `r20/qa-work/ask-v2-summary.json` for evaluator
+provenance. Same-model A/B/C grading differs from frozen v1's evaluator
+family and batch. The course test did not inform any tuning.
+
+The model returned to 2 slots × 8,192 context (0). Exact commands and
+exit codes are in `r20/commands.txt`. The runtime and frozen
+benchmark files match `fc7ef31`; `main` and `origin/main` stayed at
+that commit. R21 is the reviewer's coordinated rollout. Review the
+9B gate failures and run the section 5 smoke tests before activation.
