@@ -193,7 +193,6 @@ CORPUS_YEARS = (2021, 2025)
 CONTEXT_SIZE = 5
 #: Up to this many named entities are a comparison; more are a set taken from an earlier step.
 MAX_COMPARED = 5
-AGGREGATE_PAGE_MAX = 500
 
 #: Filters that select papers. Anything else is rejected, never silently ignored.
 SECTORS = ("academia", "industry", "government", "nonprofit")
@@ -2060,7 +2059,6 @@ class RAGToolset:
         filters: dict[str, Any] | None = None,
         limit: int = 20,
         found_set: bool = False,
-        replaying: bool = False,
     ) -> ToolResult:
         """``found_set`` marks ``entity_ids`` as everything a relationship search returned: a set
         to narrow, so a member with nothing to count is not a result. Otherwise naming a few
@@ -2086,7 +2084,7 @@ class RAGToolset:
         split_note = ""
         if growth:
             flt, options, split_note = _split_year_from_filters(flt, options)
-        lim = max(1, min(int(limit), AGGREGATE_PAGE_MAX if replaying else 250))
+        lim = max(1, min(int(limit), 250))
         args = {"entity_ids": list(entity_ids or [])[:50], "by": by, "metric": metric_key,
                 "filters": {**flt, **options}, "limit": lim}
         if entity_ids and len(entity_ids) > 50:

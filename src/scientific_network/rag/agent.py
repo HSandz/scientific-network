@@ -79,8 +79,6 @@ _ROLE_FACTS = ("rank", "value", "metric", "metric_label")
 _FIXED_IDS = frozenset({"venue:aaai", "venue:ijcai"})
 _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?$")
 
-_ROW_REF = re.compile(r"^\$row([1-9]|10)$")
-
 DECISION_SCHEMA: dict[str, Any] = {
     "type": "object",
     "required": ["language", "question", "action", "calls", "then", "message", "answer_steps"],
@@ -111,14 +109,11 @@ def decision_schema(retrieved: bool, *, reconsidering: bool = False, page: bool 
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
     fields = {**properties, "action": {"type": "string", "enum": actions}}
     if page:
-        actions.extend(("replay", "replay_all"))
+        actions.append("replay")
         fields["page_size"] = {"type": "integer", "minimum": 1, "maximum": conversation.PAGE_MAX}
-    schema = {**DECISION_SCHEMA, "properties": fields}
     if history:
-        fields["calls"] = {**fields["calls"], "items": tool_call_schema(history=True)}
-        fields["keep_scope"] = {"type": "boolean"}
-        schema["required"] = [*schema["required"], "keep_scope"]
-    return schema
+        fields["position"] = {"type": "integer", "minimum": 1, "maximum": conversation.HISTORY_MAX_RESULTS}
+    return {**DECISION_SCHEMA, "properties": fields}
 
 
 def system_prompt() -> str:
@@ -224,7 +219,6 @@ class _Run:
         self.said = ""
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
-        self.positions: set[int] = set()
 
     def mention_context(self, question: str) -> str:
         records = []
@@ -258,13 +252,6 @@ class _Run:
 
     def _resolve(self, value: Any) -> Any:
         if isinstance(value, str):
-            if row := _ROW_REF.fullmatch(value):
-                position = int(row[1])
-                referent = conversation.tied_position(self.history, position, self.known)
-                if not referent or referent[0] not in self.known:
-                    raise UnsupportedRequest(f"There is no listed graph entity at position {position}.")
-                self.positions.add(position)
-                return referent[0]
             found = _REF_RE.match(value)
             if not found:
                 return value
@@ -389,16 +376,11 @@ class _Run:
     # ── running ─────────────────────────────────────────────────────────────
     def call(
         self, tool: str, raw_args: dict[str, Any], *, page_start: int | None = None,
-        carry: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Run one call. Returns its step, or None when it could not be run as written."""
         self.calls_made += 1
         number = len(self.steps) + 1
         raw_args, repairs = self._whole_results(raw_args) if page_start is None else (raw_args, [])
-        if carry and tool in TOOLS and "filters" in TOOLS[tool].params:
-            raw_args, inherited = conversation.keep_applied_filters(raw_args, carry)
-            if inherited:
-                repairs.append("Kept earlier restrictions: " + ", ".join(inherited) + ".")
         depends = self._referenced(raw_args)
         try:
             try:
@@ -424,10 +406,8 @@ class _Run:
             if value in self.provider:
                 depends.add(self.provider[value])
         try:
-            found_set = tool == "aggregate" and self._is_found_set(raw_args.get("entity_ids"))
-            if tool == "aggregate" and (found_set or page_start is not None):
-                result = TOOLS[tool].run(self.context, args, found_set=found_set,
-                                         replaying=page_start is not None)  # type: ignore[call-arg]
+            if tool == "aggregate" and self._is_found_set(raw_args.get("entity_ids")):
+                result = TOOLS[tool].run(self.context, args, found_set=True)  # type: ignore[call-arg]
             else:
                 result = TOOLS[tool].run(self.context, args)
         except UnsupportedRequest as exc:
@@ -765,7 +745,7 @@ def stream_ask(
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     page = conversation.ranking_page(history) if not forced else None
-    previous_filters = conversation.applied_filters(history)
+    position = None
     nudged = exhausted = last_round_failed = False
     reconsidered = retried_name = False
     feedback = ""
@@ -828,17 +808,13 @@ def stream_ask(
             "in your calls, changing or dropping only what the new message changes."
         ] if earlier else []
         if earlier:
-            parts.append(
-                "For an ordinal, use an ID reference to the latest listed result. An ID argument of $row4 "
-                "means the fourth item. To find a paper's authors, use neighbors on the paper with incoming AUTHORED. "
-                "Set keep_scope=true to carry earlier restrictions into the new query. Replace restrictions explicitly "
-                "in filters, or give an empty list for a list filter to drop. Set keep_scope=false for an independent question."
-            )
+            parts.append("For an ordinal reference, choose the latest displayed item at that position, "
+                         "use its ID in the query, and set position to the displayed position.")
         if can_replay:
             parts.append(
                 "To continue the latest list without changing its scope, use action='replay' and no calls. "
                 "Example: a request for the next eight rows uses page_size=8. "
-                "Use action='replay_all' for the rest of the list at once. Omit page_size for the next ten."
+                "For all remaining rows use page_size=200. Omit page_size for the next ten."
             )
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
@@ -858,7 +834,7 @@ def stream_ask(
         t_plan = time.monotonic()
         try:
             decided = llm.complete(
-                prompt_version=f"{AGENT_PROMPT_VERSION}-w7.1" if earlier else f"{AGENT_PROMPT_VERSION}-evidence",
+                prompt_version=f"{AGENT_PROMPT_VERSION}-w7" if earlier else f"{AGENT_PROMPT_VERSION}-evidence",
                 system=system, user="\n\n".join(parts),
                 schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps,
                                        page=can_replay, history=bool(earlier)),
@@ -883,15 +859,15 @@ def stream_ask(
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
         action, calls = decided["action"], list(decided["calls"])
-        carry = previous_filters if decided.get("keep_scope") is True else None
+        requested_position = decided.get("position")
+        if type(requested_position) is int and 1 <= requested_position <= conversation.HISTORY_MAX_RESULTS:
+            position = requested_position
         page_start = None
-        if action in ("replay", "replay_all") and can_replay:
+        if action == "replay" and can_replay:
             tool, args, page_start, total = page
             size = decided.get("page_size")
             size = min(conversation.PAGE_MAX, max(1, size)) if type(size) is int else 10
-            wanted = total if action == "replay_all" else page_start + size
-            limit = min(wanted, total, conversation.PAGE_TOOLS[tool])
-            carry = None
+            limit = min(total, page_start + size, conversation.PAGE_TOOLS[tool])
             calls = [{"tool": tool, "args": {**args, "limit": limit}}]
             action, decided["then"], decided["answer_steps"] = "call_tools", "answer", []
         if forced and rounds == 1 and action in ("call_tools", "answer"):
@@ -915,7 +891,7 @@ def stream_ask(
                     break
                 t_tool = time.monotonic()
                 try:
-                    step = run.call(call["tool"], call["args"], page_start=page_start, carry=carry)
+                    step = run.call(call["tool"], call["args"], page_start=page_start)
                 except _Ambiguous as found:
                     other_tools_s += max(0.0, time.monotonic() - t_tool)
                     ambiguous = found
@@ -1034,10 +1010,7 @@ def stream_ask(
         question, answering or queries, llm, final_numbers=finals, language=language,
         standalone=standalone, assumptions=run.assumptions,
     )
-    for position in sorted(run.positions):
-        referent = conversation.tied_position(history, position, run.known)
-        if referent is None:
-            continue
+    if position and (referent := conversation.tied_position(history, position, run.known)):
         target, names = referent
         if len(names) > 1 and any(
             value == target for step in answering for _, value in id_arguments(step["tool"], step["args"])
