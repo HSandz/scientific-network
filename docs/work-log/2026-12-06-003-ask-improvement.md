@@ -1551,3 +1551,42 @@ self-check on local 4B (1 slot), then reverted after failing the A/B gate:
   `e831e26` retained), removed `/tmp/ask-r24-baseline`, restored 2 slots ×
   8,192 context; `uv run pytest -q` (`1,035 passed, 1 skipped`) and
   `make test-quick` (`5/5`) passed. Work stays local on `ask-w5`.
+
+### R28 checkpoint (2026-12-08T23:59:00+07:00)
+
+User decision (2026-12-08): no rule-based question parsing (no regex or word
+lists that interpret phrasing); the planner reads graph options directly.
+Tested on hosted 9B (OpenRouter `qwen/qwen3.5-9b`, `primeintellect/flex`,
+every call served there; driver `reports/runs/WORK-2026-12-06-003/r28-9b/or_capability.py`).
+"AI-assessed" below is the reviewing agent's reading of each answer against the
+frozen expected rows, not a human annotation.
+- Rules (A, `fe7f169` runtime) vs no-rules (B0, `cbf6e6a` without self-check):
+  paraphrase subset (12 of `capability-paraphrase-v1`) A 6/12, B0 9/12
+  AI-assessed (mechanical 6 vs 7); `capability-confirm-v5` (first use) A 9/12,
+  B0 9/12 AI-assessed (mechanical 9 vs 5); `dev-v1.1` first 15 structural A 11,
+  B0 10.
+- Prompt and tool audit (`1899334`, `6ff8fd1`): removed `constraints.py` and the
+  self-check; planner prompt gains a tool-choice section and one line per filter
+  (sector words, ISO country codes, author position, citing direction,
+  inclusive year bounds); "who" means researchers; `answer_steps` in the reply
+  shape; `community_report` source corrected; `citing_direction=cited_by` alias
+  removed (it silently meant `incoming`); clearer filter labels for the writer;
+  duplicate writer rule merged. Two bugs found by checking the context passed to
+  the model: `series.years` was grammar-capped at two items (per-year requests
+  cut to 2021–2022) and the writer saw only the first 5 rows of a series, hiding
+  the second entity of a comparison. Fixed: `series` takes years from filters;
+  the writer gets every series row (up to 40). Direct tool calls confirmed the
+  tools return the expected values (e.g. AAAI 2022 companies 33/31/26).
+- Candidate on 9B: `confirm-v5` 11/12 AI-assessed (mechanical 10/12, at
+  `1899334`; no longer a clean held-out set: its answers informed the audit);
+  paraphrase subset 11/12 AI-assessed (mechanical 9/12, at `6ff8fd1`);
+  `dev-v1.1` first 15 structural 13/15 (`6ff8fd1`).
+- Known limitation: "Tencent vs Alibaba" (Alibaba matches 4 organizations)
+  still compares only Tencent; "Transformer, diffusion, LLMs per year" sums the
+  three in one aggregate instead of one series.
+- Tokens: about 917k in total for R25 smoke through R28 (R28 runs about 600k).
+- Checks: `uv run pytest -q` 1,007 passed, 1 skipped; `make test-quick` 5/5;
+  `backend/tests` 93 passed, 1 failed (`test_live_health_and_exact_release_inventory`:
+  the local database is the enriched graph, not v4; fails identically without
+  these changes). Preflight (`r25/preflight.sh`) passed all gates (12.00 GiB
+  free, contract `e4797f1a…`, 51/51 artifacts).

@@ -2326,3 +2326,17 @@ were reverted to `fe7f169` at `5e181ab` (frozen suites `e831e26` retained).
 The 4B model struggles to both select among the expanded filter schema and
 judge executed plans without false positives; `capability-confirm-v5` was not
 run.
+
+**2026-12-08 — R28: model-driven planning without word lists or self-check, adopted on hosted 9B.**
+The user rejected rule-based question parsing as naive and narrow. On the
+production model (Qwen3.5-9B, OpenRouter Prime Intellect flex) removing the
+word-list detectors (`constraints.py`) did not lose accuracy (paraphrase subset
+6/12 rules vs 9/12, confirm-v5 9/12 vs 9/12, AI-assessed), unlike on local 4B
+(R27). A prompt and tool audit then structured the planner prompt (tool choice,
+one line per filter), removed the misleading `cited_by` alias, and fixed two
+context bugs (two-item `series.years`; writer saw 5 of a series' rows). The
+audited version scored 11/12 on confirm-v5 (no longer clean), 11/12 on the
+paraphrase subset (AI-assessed) and 13/15 structural on the first 15 dev
+questions, against 9, 6 and 11 for the rules version, and was released.
+Code still verifies facts (IDs, filters, grounding); it no longer interprets
+question wording. Course evidence on 4B (`qa-eval-v1`) is unchanged.

@@ -14,6 +14,7 @@
 - [x] **D049 Ask improvement evidence:** W8 measured the frozen runtime. R19 closed W7 at 16/18 follow-ups with a failed dev gate. Ask local search uses `rag-v1`.
 - [x] **D046 + D047 + D049 release:** R21 deployed affiliation index v2 and demo cache v4. [Production receipt](reference/navigator-ask-v2-production-2026-12-08.json)
 - [x] **R24 Ask remaining capability dimensions (`ask-w5` `a64ba08`):** code-side executors for `author_position`, `team_size`, `citing_direction`, `multi_country`, `co_sector`, and `venue_compare`; offline parity 0 diffs (`dev`, `conversation`, `global`); live `cap-dev-v2` 49/52 (0 sub), `confirm-v4` 11/12 (0 sub), `dev-v1.1` 48/67 (`pass_gate: true`, 5.2487 s median).
+- [x] **R28 Ask without rule-based parsing:** released from `ask-w5` (see work log R28 checkpoint and production receipt).
 - [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md)): some 29 Nov acceptance checks still fail (item 3).
 - [x] **GitHub data release:** [`data-v1`](https://github.com/HSandz/scientific-network/releases/tag/data-v1) is public.
 - [ ] **Zenodo data deposit:** [draft](https://zenodo.org/uploads/24746940) has manifest and reserved DOI; archive transfer pending.
@@ -21,7 +22,7 @@
 
 ## Open items and next step
 
-1. **Ask evidence (`ask-w5`, D049):** R24 (`bf55851`, paired dev `4.885 s` +1.7%, `50/67`) and R25a release preparation (`3b5b748`) are on `main`; R27 model-driven + self-check candidate failed the 4B `paraphrase-v1` A/B (`7/30` vs `10/30`) and runtime reverted to `fe7f169` (`5e181ab`, keeping frozen `paraphrase-v1` and `confirm-v5` suites at `e831e26`). Reviewer owns next direction.
+1. **Ask R28 (D049):** model-driven planner without word lists or self-check (user decision), prompt and tool audit, two context bugs fixed (`series` years, writer rows). Hosted 9B AI-assessed: confirm-v5 11/12, paraphrase subset 11/12, dev first 15 structural 13/15 (rules: 9, 6, 11). Known gaps: ambiguous-name comparisons (Tencent vs Alibaba), multi-method per-year comparison. Next: conversation follow-ups (weakest area).
 2. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 3. **Prompt files need separate approval to commit.**
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
@@ -29,4 +30,4 @@
 
 ## Local run notes
 
-R24 passed `uv run pytest -q` (1,035 passed, 1 skipped) and `make test-quick` (5/5). Two 8,192-token slots were restored. See [test commands](../apps/research-explorer/README.md).
+R28 passed `uv run pytest -q` (1,007 passed, 1 skipped) and `make test-quick` (5/5). Two 8,192-token slots are configured locally. See [test commands](../apps/research-explorer/README.md).
