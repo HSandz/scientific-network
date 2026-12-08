@@ -291,7 +291,7 @@ def _aggregate(context: ToolContext, args: dict[str, Any], *, found_set: bool = 
             filters[key] = args[key]
     return context.toolset.aggregate(
         args.get("entity_ids"), by=args["by"], metric=args.get("metric", "paper_count"), filters=filters,
-        limit=args.get("limit", 10), found_set=found_set,
+        limit=args.get("limit", 10), found_set=found_set, restrict_sector_rows=args.get("restrict_sector_rows", False),
     )
 
 
@@ -532,7 +532,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
         "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
-        {"by": _s(enum=list(GROUPINGS)),
+        {"by": _s(enum=[kind for kind in GROUPINGS if kind not in {"country", "country_year", "country_pair"}]),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
          "after_year": _i(), "only_increased": {"type": "boolean"},
