@@ -98,22 +98,16 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False, page: bool = False, history: bool = False) -> dict[str, Any]:
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
     """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
-    if retrieved and not (reconsidering or page or history):
+    if retrieved and not reconsidering:
         return DECISION_SCHEMA
     properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    fields = {**properties, "action": {"type": "string", "enum": actions}}
-    if page:
-        actions.append("replay")
-        fields["page_size"] = {"type": "integer", "minimum": 1, "maximum": conversation.PAGE_MAX}
-    if history:
-        fields["position"] = {"type": "integer", "minimum": 1, "maximum": conversation.HISTORY_MAX_RESULTS}
-    return {**DECISION_SCHEMA, "properties": fields}
+    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -171,23 +165,6 @@ class _Ambiguous(Exception):
         super().__init__(mention)
         self.mention = mention
         self.candidates = candidates
-
-
-def _page_result(result: ToolResult, start: int) -> ToolResult:
-    """Keep only the next rows of the rerun, and evidence belonging to those rows."""
-    rows = result.rows[start:]
-    ids = {row["id"] for row in rows if row.get("id")}
-    papers = {p for row in rows for p in row.get("paper_ids") or []} | {i for i in ids if i.startswith("paper:")}
-    end = start + len(rows)
-    # ponytail: paging reuses a bounded prefix query. Native offsets can lift the tool caps.
-    return result.model_copy(update={
-        "rows": rows, "context_rows": [], "ids": [r["id"] for r in rows if r.get("id")],
-        "paper_ids": sorted(papers)[:100], "evidence_ids": [],
-        "subgraph_nodes": [], "subgraph_edges": [], "empty": not rows,
-        "details": {**result.details, "page_start": start, "page_end": end},
-        "note": f"Continued the previous query from position {start + 1} through {end}."
-                if rows else "The previous query has no further rows within the supported limit.",
-    })
 
 
 class _Run:
@@ -374,13 +351,11 @@ class _Run:
         return {**args, "filters": kept}, [f"The venue filter {dropped} was not applied: no message names it."]
 
     # ── running ─────────────────────────────────────────────────────────────
-    def call(
-        self, tool: str, raw_args: dict[str, Any], *, page_start: int | None = None,
-    ) -> dict[str, Any] | None:
+    def call(self, tool: str, raw_args: dict[str, Any]) -> dict[str, Any] | None:
         """Run one call. Returns its step, or None when it could not be run as written."""
         self.calls_made += 1
         number = len(self.steps) + 1
-        raw_args, repairs = self._whole_results(raw_args) if page_start is None else (raw_args, [])
+        raw_args, repairs = self._whole_results(raw_args)
         depends = self._referenced(raw_args)
         try:
             try:
@@ -389,9 +364,8 @@ class _Run:
                 return self._record(number, tool, raw_args, depends, "skipped",
                                     f"Not run, because step {missing.args[0]} returned nothing.")
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
-            if page_start is None:
-                args, unstated = self._stated_venues(args)
-                repairs += unstated
+            args, unstated = self._stated_venues(args)
+            repairs += unstated
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
             self.problems.append(f"{tool} {json.dumps(raw_args, ensure_ascii=False)[:300]} was not run: {problem}")
@@ -419,8 +393,6 @@ class _Run:
         except Exception:
             logger.exception("tool %s failed", tool)
             return self._record(number, tool, args, depends, "error", "The query could not be run.")
-        if page_start is not None:
-            result = _page_result(result, page_start)
         if repairs:
             result.note = " ".join([*repairs, result.note]).strip()
         if (
@@ -464,7 +436,7 @@ class _Run:
         if result is not None:
             step.update(
                 row_count=len(result.rows),
-                rows=result.rows if "page_start" in result.details else result.rows[:TRACE_ROWS],
+                rows=result.rows[:TRACE_ROWS],
                 paper_ids=result.paper_ids[:TRACE_IDS],
                 evidence_ids=result.evidence_ids[:TRACE_EVIDENCE],
                 source_kind=result.source_kind,
@@ -744,8 +716,6 @@ def stream_ask(
     mentions = run.mention_context(question)
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
-    page = conversation.ranking_page(history) if not forced else None
-    position = None
     nudged = exhausted = last_round_failed = False
     reconsidered = retried_name = False
     feedback = ""
@@ -802,20 +772,10 @@ def stream_ask(
     while True:
         rounds += 1
         retrying = bool(feedback)
-        can_replay = page is not None and not run.steps
         parts = [
             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
             "in your calls, changing or dropping only what the new message changes."
         ] if earlier else []
-        if earlier:
-            parts.append("For an ordinal reference, choose the latest displayed item at that position, "
-                         "use its ID in the query, and set position to the displayed position.")
-        if can_replay:
-            parts.append(
-                "To continue the latest list without changing its scope, use action='replay' and no calls. "
-                "Example: a request for the next eight rows uses page_size=8. "
-                "For all remaining rows use page_size=200. Omit page_size for the next ten."
-            )
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
         parts.append(f"Message: {question}")
@@ -834,10 +794,8 @@ def stream_ask(
         t_plan = time.monotonic()
         try:
             decided = llm.complete(
-                prompt_version=f"{AGENT_PROMPT_VERSION}-w7" if earlier else f"{AGENT_PROMPT_VERSION}-evidence",
-                system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps,
-                                       page=can_replay, history=bool(earlier)),
+                prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
@@ -859,17 +817,6 @@ def stream_ask(
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
         action, calls = decided["action"], list(decided["calls"])
-        requested_position = decided.get("position")
-        if type(requested_position) is int and 1 <= requested_position <= conversation.HISTORY_MAX_RESULTS:
-            position = requested_position
-        page_start = None
-        if action == "replay" and can_replay:
-            tool, args, page_start, total = page
-            size = decided.get("page_size")
-            size = min(conversation.PAGE_MAX, max(1, size)) if type(size) is int else 10
-            limit = min(total, page_start + size, conversation.PAGE_TOOLS[tool])
-            calls = [{"tool": tool, "args": {**args, "limit": limit}}]
-            action, decided["then"], decided["answer_steps"] = "call_tools", "answer", []
         if forced and rounds == 1 and action in ("call_tools", "answer"):
             if not any(c["tool"] == forced for c in calls):
                 calls = [{"tool": forced, "args": {"query": standalone}}, *calls]
@@ -891,7 +838,7 @@ def stream_ask(
                     break
                 t_tool = time.monotonic()
                 try:
-                    step = run.call(call["tool"], call["args"], page_start=page_start)
+                    step = run.call(call["tool"], call["args"])
                 except _Ambiguous as found:
                     other_tools_s += max(0.0, time.monotonic() - t_tool)
                     ambiguous = found
@@ -1010,13 +957,6 @@ def stream_ask(
         question, answering or queries, llm, final_numbers=finals, language=language,
         standalone=standalone, assumptions=run.assumptions,
     )
-    if position and (referent := conversation.tied_position(history, position, run.known)):
-        target, names = referent
-        if len(names) > 1 and any(
-            value == target for step in answering for _, value in id_arguments(step["tool"], step["args"])
-        ):
-            tie_note = "Đồng hạng" if language == "vi" else "Tied at the referenced rank"
-            written["answer"] += f"\n{tie_note}: {', '.join(names)}."
     labels = label_answer_evidence(written["answer"], answering)
     nodes, edges = run.graph(answering)
     paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
