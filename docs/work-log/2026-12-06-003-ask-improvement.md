@@ -1274,3 +1274,48 @@ one skip (0), and quick passed 5/5 (0). The model returned to two
 8,192-token slots (0). The frozen capability suites, mechanical
 scorer and measurement receipts remain; exact commands and exits are
 in `r22/commands.txt`. All work stayed local.
+
+### R22b checkpoint (2026-12-08)
+
+`f9cce21` froze 12 new confirmation questions with seed 409227 before
+the runtime trial. The suite SHA-256 is
+`76b04ef9c5abe6a7693ff17679477116e86a88b989cfe00c52cbf584fca13419`.
+Development and the first confirmation remain byte-identical. The
+development comparator is 2/36 and 10 substitutions. A fresh one-slot
+dialogue baseline passed 6/18.
+
+`fbbf760` used a bilingual code-side detector and kept the planner
+grammar and ordinary system prompt byte-identical. It reused country
+queries over recorded affiliations, with 13,181/13,617 papers and
+2,047/2,312 organizations covered. It passed 26/36 capability questions
+with zero substitutions, 47/67 standard dev and both standard gates,
+at 4.6991 s (+2.06%). Dialogue fell to 5/18. `paper-scope-2` kept
+venue and year but selected an organization aggregate for a paper list.
+
+The bounded retry `b88a78b` corrected country count shape, recognized
+quantified country requests and kept generic sector lookups from
+anchoring to a named organization. It passed 32/36 capability questions
+with zero substitutions. All four misses were country rankings.
+Standard dev and dialogue measurement are recorded under `r22b/`.
+
+The retry passed standard dev at 48/67 (render 64/67, row kind 49/59,
+one zero-tool answerable turn, zero lost tool traces). General and
+writer gates exited 0. Median was 4.6597 s (+1.20%) and 3,471 tokens.
+Both trials gained `rank-org-2` by applying academia to the correct
+topic. The retry also gained `informal-1` with academia. Both lost
+`conv-A-3` (corrected query left partial) and `multi-1` (used the full
+collaborator set but filtered on Tsinghua instead of the requested subject).
+
+The retry again passed 5/18 dialogue follow-ups. `paper-scope-2` used
+`method_all` for the same method ID, which the frozen subject check omits,
+and returned an aggregate for a paper-list request. The confirmation
+ran exactly once on `b88a78b` and passed at 9/12 with zero substitutions.
+The final decision command exited 1 because dialogue was below 6/18.
+
+`7c8f046` restored `src/` byte-for-byte to `db38a21`. Both suite captures,
+the fresh dialogue baseline, the single confirmation and ordinary planner
+parity all exited 0. Candidate pytest passed 1,026 with one skip (0).
+The candidate browser tier passed 3/3, including 97 Playwright checks (0).
+After the revert, pytest passed 999 with one skip (0), and quick passed
+5/5 (0). The local model returned to two 8,192-token slots (0).
+Exact commands and results are in `r22b/commands.txt`. The work stayed local.

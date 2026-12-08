@@ -2190,3 +2190,25 @@ The one final-candidate confirmation was 4/12 with one substitution,
 below the 9/12 and zero-substitution requirements. Runtime returns to
 `ef15686`; both frozen suites, the generator and the mechanical
 evaluation are retained. No deployment followed this experiment.
+
+**2026-12-08 — R22b reverted under the conversation gate.** `f9cce21`
+froze `capability-confirm-v2` with 12 new questions, seed 409227 and
+independent read-only Cypher expectations. Its SHA-256 is
+`76b04ef9c5abe6a7693ff17679477116e86a88b989cfe00c52cbf584fca13419`.
+`capability-dev-v1` stays frozen. The trial used an English and Vietnamese
+lexicon, a sourced ISO 3166-1 table, code-side scope writes, and explicit
+declines for unsupported conditions. Country counts and canonical pairs used
+distinct papers linked through recorded author–paper–organization affiliations.
+The planner grammar and ordinary system prompt stayed byte-identical.
+
+The first trial and retry passed 26/36 and 32/36 on capability development,
+against 2/36. Substitutions fell from 10 to zero in both. The retry passed
+the single confirmation at 9/12 with zero substitutions. Country rankings
+still failed all four development cases and the confirmation case. Standard
+dev scored 47/67 and 48/67 against 48/67. Both general and writer gates passed,
+with zero misattributions and fallbacks. Median latency rose by 2.06% and
+1.20%, below the 10% cap. Both trials passed 5/18 dialogue follow-ups against a
+fresh 6/18. `paper-scope-2` selected an organization ranking for a paper-list
+request. The same subject also appeared as `method_all`, which the frozen
+`keep_subject` check does not recognize. `7c8f046` restores the runtime
+byte-for-byte to `db38a21`. The generator, suites and measurements remain.
