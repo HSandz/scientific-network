@@ -22,7 +22,6 @@ import time
 from typing import Any, Iterable
 import unicodedata
 
-from scientific_network.rag.constraints import scope_sentence, unapplied_claims
 from scientific_network.rag.grounding import (
     check_community_number_attribution,
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
@@ -210,8 +209,6 @@ def writer_trace(
             for key in ("note", "caveats"):
                 if step.get(key):
                     entry[key] = step[key]
-            if scope := scope_sentence([step], "en"):
-                entry["applied_scope"] = scope
             if step.get("details", {}).get("summary"):
                 entry["summary"] = step["details"]["summary"]
             if not text_only and step.get("population_papers") is not None and step.get("result_kind") != "profile":
@@ -786,7 +783,6 @@ def write_answer(
     """The model's answer if it passes the checks (one retry), else a per-kind summary."""
     t_start = time.monotonic()
     steps = [s for s in steps if not final_numbers or s["step"] in final_numbers]
-    scope_rewritten = any(step.get("scope_rewrites") for step in steps)
     text_only = bool(steps) and all(s.get("tool") in _TEXT_TOOLS for s in steps)
     listed = [s for s in steps if is_list_step(s)]
     findings_steps = [s for s in steps if is_findings_step(s)]
@@ -878,7 +874,6 @@ def write_answer(
         errors = (
             verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
-            + (unapplied_claims(text) if scope_rewritten else [])
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:

@@ -313,9 +313,8 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         "metric": last.get("metric_label") or None,
         "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (str, int))},
         "calls": [
-            {"tool": call["tool"], "args": {k: v for k, v in call["args"].items() if v not in (None, "", [], {})}}
+            {"tool": s["tool"], "args": {k: v for k, v in (s.get("args") or {}).items() if v not in (None, "", [], {})}}
             for s in (finals if declared is not None else steps)
             if s.get("status", "ok") == "ok" and s.get("tool") != "find"
-            for call in (s.get("planned_call") or {"tool": s["tool"], "args": s.get("args") or {}},)
         ][-HISTORY_MAX_CALLS:],
     }
