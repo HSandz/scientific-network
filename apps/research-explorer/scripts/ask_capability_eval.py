@@ -41,9 +41,17 @@ def assess(case, final):
     rows = step.get("rows") or []
     category = case["category"]
     expected = expect["rows"]
+
+    def applied(key):
+        value = filters.get(key)
+        if key == "venue":
+            names = value if isinstance(value, list) else [value]
+            return [f"venue:{str(name).lower().removeprefix('venue:')}" for name in names]
+        return value
+
     scopes_match = all(
         (filters.get("year_min") == value == filters.get("year_max")) if key == "year" else
-        filters.get(key) == ([value] if key in ("country", "sector") else value)
+        applied(key) == [value]
         for key, value in scope.items()
     )
     if category == "country_filter":
