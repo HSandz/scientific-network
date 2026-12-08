@@ -12,31 +12,49 @@ def _pattern(expr: str) -> re.Pattern[str]:
     return re.compile(r"(?<!\w)(?:" + expr + r")(?!\w)", re.IGNORECASE)
 
 
-_UNSUPPORTED = {
-    "author_position": _pattern(
-        r"(?:first|last|lead|senior|corresponding)[ -]authors?(?:ship)?|"
-        r"authors? (?:in (?:the )?)?(?:first|last) (?:position|on the byline)|byline position|"
-        r"tác giả (?:đầu tiên|thứ nhất|cuối cùng|chính|liên hệ)|đứng (?:đầu|cuối) danh sách tác giả"
-    ),
-    "team_size": _pattern(
-        r"(?:single|solo|one)[ -]author(?:ed)?|(?:number|count) of (?:co-?)?authors|author count|team size|"
-        r"(?:most|fewest|exactly \w+|at (?:least|most) \w+|(?:one|two|three|four|five|\d+)) (?:co-)?authors|"
-        r"số lượng (?:đồng )?tác giả|quy mô nhóm|(?:một|hai|ba|bốn|năm|\d+) tác giả|"
-        r"(?:nhiều|ít) tác giả nhất|tác giả duy nhất"
-    ),
-    "citing_direction": _pattern(
-        r"citing (?:papers|articles|organizations|authors|direction)|incoming citations|"
-        r"cit(?:e[sd]?|ing) (?:this|that|these|those|their|its|which) (?:papers?|works?|articles?)|"
-        r"(?:papers?|articles?|works?|authors?|researchers?|organizations?|institutions?) "
-        r"(?:that |which )?cit(?:e|es|ed)\b|who cit(?:e|es|ed)\b|cited by|"
-        r"các bài (?:báo )?(?:đã )?trích dẫn|ai trích dẫn|được trích dẫn (?:bởi|từ)|trích dẫn đến"
-    ),
-    "multi_country": _pattern(
-        r"more than one countr(?:y|ies)|(?:two|multiple|several|different) countries|multi[- ]countr(?:y|ies)|"
-        r"cross[- ]countr(?:y|ies)|international|"
-        r"(?:nhiều hơn một|hơn một|hai|nhiều) quốc gia|đa quốc gia|xuyên quốc gia|quốc tế"
-    ),
+_UNSUPPORTED: dict[str, re.Pattern[str]] = {
+    "author_position": _pattern(r"corresponding[ -]authors?|tác giả liên hệ"),
 }
+_AUTHOR_FIRST = _pattern(
+    r"(?:first|lead)[ -]authors?(?:ship)?|authors? (?:in (?:the )?)?first (?:position|on the byline)|"
+    r"tác giả (?:đầu tiên|thứ nhất)|đứng đầu danh sách tác giả"
+)
+_AUTHOR_LAST = _pattern(
+    r"(?:last|senior)[ -]authors?(?:ship)?|authors? (?:in (?:the )?)?last (?:position|on the byline)|"
+    r"tác giả cuối cùng|đứng cuối danh sách tác giả"
+)
+_TEAM_WORDS = {
+    "single": 1, "solo": 1, "one": 1, "một": 1,
+    "two": 2, "hai": 2, "three": 3, "ba": 3, "four": 4, "bốn": 4, "five": 5, "năm": 5,
+}
+_TEAM_SIZE = _pattern(
+    r"(?P<solo>single|solo|one)[ -]author(?:ed)?|"
+    r"(?:exactly |teams? of |with )?(?P<word>one|two|three|four|five|\d+) (?:co-?)?authors?|"
+    r"(?P<vi_word>một|hai|ba|bốn|năm|\d+) tác giả"
+)
+_CITING_DIRECTION = _pattern(
+    r"citing (?:papers|articles|organizations|authors|direction)|incoming citations|"
+    r"cit(?:e[sd]?|ing) (?:this|that|these|those|their|its|which) (?:papers?|works?|articles?)|"
+    r"(?:papers?|articles?|works?|authors?|researchers?|organizations?|institutions?) "
+    r"(?:that |which )?cit(?:e|es|ed)\b|who cit(?:e|es|ed)\b|papers? that cite|"
+    r"cite (?:the )?(?:AAAI|IJCAI) \d{4} (?:papers?|publications?|works?)|"
+    r"các bài (?:báo )?(?:đã )?trích dẫn|ai trích dẫn|được trích dẫn (?:bởi|từ)|trích dẫn đến"
+)
+_MULTI_COUNTRY = _pattern(
+    r"more than one countr(?:y|ies)|(?:two|at least two|multiple|several|different) (?:or more )?countries|"
+    r"multi[- ]countr(?:y|ies)|cross[- ]countr(?:y|ies)|"
+    r"(?:nhiều hơn một|hơn một|hai|nhiều) quốc gia|đa quốc gia|xuyên quốc gia"
+)
+_CO_SECTOR = _pattern(
+    r"both .{0,30}(?:academia|academic|universit\w*) and .{0,20}(?:industry|industrial|compan\w*)|"
+    r"co[- ]authored by (?:both )?(?:academia|academic|universit\w*) and (?:industry|industrial|compan\w*)|"
+    r"collaboration between (?:academia|academic) and (?:industry|industrial)|"
+    r"spanning both|involve both|shared between (?:academia|academic) and (?:industry|industrial)|"
+    r"affiliations? (?:in|from) both"
+)
+_AAAI = _pattern(r"aaai")
+_IJCAI = _pattern(r"ijcai")
+_COMPARE = _pattern(r"compar\w*|contrast\w*|versus|vs\.?|share|between aaai and ijcai|so sánh")
 
 _SECTORS = {
     "academia": _pattern(r"universit(?:y|ies)|unis?|academic(?:s| institutions?)?|academia|đại học|học thuật"),
@@ -74,11 +92,21 @@ class Conditions:
     paper_total: bool
     unsupported: tuple[str, ...]
     language: str
+    author_position: str | None = None
+    team_size: int | None = None
+    citing_direction: str | None = None
+    multi_country: bool = False
+    co_sector: tuple[str, ...] = ()
+    venue_compare: bool = False
 
     @property
     def active(self) -> bool:
-        """True when any country, sector, grouping, paper-total or unsupported condition was detected."""
-        return bool(self.countries or self.sectors or self.grouping or self.paper_total or self.unsupported)
+        """True when any country, sector, grouping, paper-total or code-side condition was detected."""
+        return bool(
+            self.countries or self.sectors or self.grouping or self.paper_total or self.unsupported
+            or self.author_position or self.team_size is not None or self.citing_direction
+            or self.multi_country or self.co_sector or self.venue_compare
+        )
 
     @property
     def filters(self) -> dict[str, list[str]]:
@@ -94,8 +122,20 @@ def detect_conditions(question: str, known_names: tuple[str, ...] = ()) -> Condi
         (match.start(), sector) for sector, pattern in _SECTORS.items() if (match := pattern.search(text))
     )
     sectors = tuple(sector for _, sector in sector_matches)
+    co_sector: tuple[str, ...] = ()
+    if _CO_SECTOR.search(text) and "academia" in sectors and "industry" in sectors:
+        co_sector = ("academia", "industry")
+        sectors = ()
+    author_position = "first" if _AUTHOR_FIRST.search(text) else "last" if _AUTHOR_LAST.search(text) else None
+    team_size: int | None = None
+    if team_match := _TEAM_SIZE.search(text):
+        token = (team_match.group("solo") or team_match.group("word") or team_match.group("vi_word") or "").lower()
+        team_size = _TEAM_WORDS.get(token) if token in _TEAM_WORDS else int(token) if token.isdigit() else None
+    citing_direction = "incoming" if _CITING_DIRECTION.search(text) else None
+    multi_country = bool(_MULTI_COUNTRY.search(text))
+    venue_compare = bool(_AAAI.search(text) and _IJCAI.search(text) and _COMPARE.search(text))
     organizations_requested = bool(_ORG_TARGET.search(text))
-    countries_requested = bool(_COUNTRY_GROUP.search(text) and not organizations_requested)
+    countries_requested = bool(_COUNTRY_GROUP.search(text) and not organizations_requested and not multi_country)
     grouping = None
     if countries_requested and _PARTNERS.search(text):
         grouping = "country_pair"
@@ -103,16 +143,23 @@ def detect_conditions(question: str, known_names: tuple[str, ...] = ()) -> Condi
         grouping = "country_year"
     elif countries_requested:
         grouping = "country"
+    has_count_target = bool(countries or author_position or team_size is not None or multi_country or co_sector)
     return Conditions(
         countries, sectors, grouping,
-        bool(countries and not grouping and not organizations_requested and _PAPER_TOTAL.search(text)),
+        bool(has_count_target and not grouping and not organizations_requested and _PAPER_TOTAL.search(text)),
         tuple(condition for condition, pattern in _UNSUPPORTED.items() if pattern.search(text)),
         "vi" if _VIETNAMESE.search(text) else "en",
+        author_position=author_position,
+        team_size=team_size,
+        citing_direction=citing_direction,
+        multi_country=multi_country,
+        co_sector=co_sector,
+        venue_compare=venue_compare,
     )
 
 
 _LIMIT_LABELS = {
-    "author_position": ("author position, such as first author", "vị trí tác giả, ví dụ tác giả đầu tiên"),
+    "author_position": ("corresponding author", "tác giả liên hệ"),
     "team_size": ("team size (number of authors)", "quy mô nhóm (số lượng tác giả)"),
     "citing_direction": ("citing direction to identify citing papers", "chiều trích dẫn để xác định bài báo trích dẫn"),
     "multi_country": ("whether a paper has affiliations in multiple countries", "một bài báo có liên kết ở nhiều quốc gia hay không"),
@@ -194,8 +241,59 @@ def apply_scope(
         group = "country_year" if args["by"] == "organization_year" and grouping == "country" else grouping
         if args["by"] != group:
             args["by"] = changes["by"] = group
+    if conditions.venue_compare and (tool in _PAPER_TOOLS or tool == "trend"):
+        if tool == "trend":
+            period = args.get("period")
+            if period and len(period) == 2:
+                filters.setdefault("year_min", period[0])
+                filters.setdefault("year_max", period[1])
+            subj = str(args.get("subject_or_kind") or "")
+            if ":" in subj and subj not in graph_ids:
+                graph_ids.append(subj)
+        elif tool == "series":
+            years = args.get("years")
+            if years and len(years) == 2:
+                filters.setdefault("year_min", years[0])
+                filters.setdefault("year_max", years[1])
+        kept_ids = [gid for gid in graph_ids if not gid.startswith("venue:")]
+        filters["venue"] = ["venue:aaai", "venue:ijcai"]
+        filters["venue_compare"] = True
+        changes["venue_compare"] = True
+        return "aggregate", {"entity_ids": kept_ids, "by": "venue", "metric": "paper_count", "filters": filters, "limit": 10}, changes
+    has_paper_condition = bool(
+        conditions.author_position or conditions.team_size is not None
+        or conditions.citing_direction or conditions.multi_country or conditions.co_sector
+    )
+    if has_paper_condition and (tool == "aggregate" and args.get("metric", "paper_count") == "paper_count" or tool == "neighbors" and conditions.citing_direction):
+        for gid in graph_ids:
+            kind, _, _ = gid.partition(":")
+            if kind in ("organization", "researcher", "topic", "method", "task", "dataset"):
+                filters.setdefault(f"{kind}_id", [])
+                if gid not in filters[f"{kind}_id"]:
+                    filters[f"{kind}_id"].append(gid)
+        tool = "papers"
+        args = {"limit": 50 if conditions.citing_direction else 1}
+        changes["output"] = "citing_papers" if conditions.citing_direction else "paper_total"
+    if tool == "papers" and has_paper_condition:
+        if conditions.author_position:
+            filters["author_position"] = changes["author_position"] = conditions.author_position
+        if conditions.team_size is not None:
+            filters["team_size"] = changes["team_size"] = conditions.team_size
+        if conditions.citing_direction:
+            filters["citing_direction"] = changes["citing_direction"] = conditions.citing_direction
+            args["limit"] = max(int(args.get("limit", 50)), 50)
+        if conditions.multi_country:
+            if not conditions.countries:
+                filters.pop("country", None)
+            filters["multi_country"] = changes["multi_country"] = True
+        if conditions.co_sector:
+            filters.pop("sector", None)
+            filters["co_sector"] = changes["co_sector"] = list(conditions.co_sector)
+        if conditions.paper_total and not conditions.citing_direction:
+            args["limit"] = 1
+            changes["output"] = "paper_total"
     if (
-        tool == "aggregate" and conditions.paper_total and not graph_ids
+        tool == "aggregate" and conditions.paper_total and not graph_ids and not has_paper_condition
         and args["by"] in {"organization", "year"} and args.get("metric", "paper_count") == "paper_count"
     ):
         tool, args = "papers", {"limit": 1}
@@ -222,6 +320,30 @@ def missing_scope(conditions: Conditions, steps: list[dict[str, Any]]) -> list[s
         step["tool"] == "aggregate" and step["args"].get("by") == conditions.grouping for step in steps
     ):
         missing.append("country grouping")
+    if conditions.author_position and not any(
+        step["args"].get("filters", {}).get("author_position") == conditions.author_position for step in steps
+    ):
+        missing.append("author position")
+    if conditions.team_size is not None and not any(
+        step["args"].get("filters", {}).get("team_size") == conditions.team_size for step in steps
+    ):
+        missing.append("team size")
+    if conditions.citing_direction and not any(
+        step["args"].get("filters", {}).get("citing_direction") == conditions.citing_direction for step in steps
+    ):
+        missing.append("citing direction")
+    if conditions.multi_country and not any(
+        step["args"].get("filters", {}).get("multi_country") is True for step in steps
+    ):
+        missing.append("multi-country")
+    if conditions.co_sector and not any(
+        set(step["args"].get("filters", {}).get("co_sector") or ()) == set(conditions.co_sector) for step in steps
+    ):
+        missing.append("co-sector")
+    if conditions.venue_compare and not any(
+        step["args"].get("filters", {}).get("venue_compare") is True for step in steps
+    ):
+        missing.append("venue comparison")
     return missing
 
 
@@ -233,11 +355,23 @@ def scope_sentence(steps: list[dict[str, Any]], language: str) -> str:
     all_sectors = any(change.get("all_sectors_removed") for change in changes)
     sectors = list(dict.fromkeys(sector for change in changes for sector in change.get("sector", [])))
     groups = list(dict.fromkeys(by[change["by"]] for change in changes if change.get("by") in _COUNTRY_GROUPINGS))
+    pos = next((c["author_position"] for c in changes if c.get("author_position")), None)
+    tsize = next((c["team_size"] for c in changes if c.get("team_size") is not None), None)
+    citing = any(c.get("citing_direction") == "incoming" for c in changes)
+    multi = any(c.get("multi_country") for c in changes)
+    co_sec = next((c["co_sector"] for c in changes if c.get("co_sector")), None)
+    vcmp = any(c.get("venue_compare") for c in changes)
     if language == "vi":
         parts = [
             *(["cơ quan ở " + ", ".join(countries)] if countries else []),
             *(["khu vực " + ", ".join(sectors)] if sectors else []),
             *(["nhóm theo " + ", ".join(groups)] if groups else []),
+            *([f"vị trí tác giả ({pos})"] if pos else []),
+            *([f"đúng {tsize} tác giả"] if tsize is not None else []),
+            *(["chiều trích dẫn đến"] if citing else []),
+            *(["nhiều quốc gia trên cùng bài báo"] if multi else []),
+            *(["đồng tác giả giữa " + " và ".join(co_sec)] if co_sec else []),
+            *(["so sánh AAAI và IJCAI"] if vcmp else []),
             *(["tổng số bài báo phù hợp"] if paper_total else []),
             *(["cả cơ quan chưa rõ khu vực"] if all_sectors else []),
         ]
@@ -246,6 +380,12 @@ def scope_sentence(steps: list[dict[str, Any]], language: str) -> str:
         *(["affiliations in " + ", ".join(countries)] if countries else []),
         *(["affiliation sector " + ", ".join(sectors)] if sectors else []),
         *(["grouping by " + ", ".join(groups)] if groups else []),
+        *([f"{pos}-author position"] if pos else []),
+        *([f"team size of {tsize} author{'s' if tsize != 1 else ''}"] if tsize is not None else []),
+        *(["incoming citing papers"] if citing else []),
+        *(["affiliations in at least two countries"] if multi else []),
+        *(["co-authorship across " + " and ".join(co_sec)] if co_sec else []),
+        *(["AAAI vs IJCAI comparison"] if vcmp else []),
         *(["the total matching paper count"] if paper_total else []),
         *(["affiliations of unknown sector too"] if all_sectors else []),
     ]

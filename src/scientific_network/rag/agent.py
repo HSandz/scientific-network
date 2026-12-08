@@ -1020,11 +1020,12 @@ def stream_ask(
     if run.conditions.active:
         if scope := scope_sentence(answering, language):
             answer += f"\n\n{scope}"
-        country_notes = dict.fromkeys(
+        caveat_notes = dict.fromkeys(
             note for step in answering for note in step.get("caveats", [])
             if note.endswith("Country counts are lower bounds.")
+            or note.startswith("Includes self-citations")
         )
-        for note in country_notes:
+        for note in caveat_notes:
             if note not in answer:
                 answer += f"\n\n{note}"
     labels = label_answer_evidence(answer, answering)

@@ -203,6 +203,7 @@ ALL_SUBJECT_FILTERS = ("topic_all", "method_all", "task_all", "dataset_all")
 PAPER_FILTER_KEYS: frozenset[str] = frozenset({
     "topic_id", "method_id", "task_id", "dataset_id", "researcher_id", "organization_id",
     "venue", "year_min", "year_max", "query_text", "sector", "country", *ALL_SUBJECT_FILTERS,
+    "author_position", "team_size", "citing_direction", "multi_country", "co_sector", "venue_compare",
 })
 SUBJECT_FILTER_KEYS: tuple[str, ...] = ("topic_id", "method_id", "task_id", "dataset_id", "query_text", *ALL_SUBJECT_FILTERS)
 GROWTH_OPTION_KEYS: tuple[str, ...] = (
@@ -396,8 +397,31 @@ def normalize_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
             out[key] = list(dict.fromkeys(sectors))
         elif key == "venue":
             venues = [venue_id(v) for v in _as_list(value)]
-            if len(set(venues)) == 1:
+            if "venue_compare" in raw and len(set(venues)) > 1:
+                out[key] = sorted(set(venues))
+            elif len(set(venues)) == 1:
                 out[key] = venues[0]
+        elif key == "author_position":
+            pos = str(value).strip().lower()
+            if pos not in ("first", "last"):
+                raise UnsupportedRequest(f"author_position must be 'first' or 'last', not {value!r}.")
+            out[key] = pos
+        elif key == "team_size":
+            out[key] = int(value)
+        elif key == "citing_direction":
+            direction = str(value).strip().lower()
+            if direction != "incoming":
+                raise UnsupportedRequest(f"citing_direction must be 'incoming', not {value!r}.")
+            out[key] = direction
+        elif key == "multi_country":
+            out[key] = bool(value)
+        elif key == "co_sector":
+            secs = [v.strip().lower() for v in _as_list(value)]
+            if len(secs) < 2 or any(s not in SECTORS for s in secs):
+                raise UnsupportedRequest(f"co_sector must list at least two sectors among {', '.join(SECTORS)}.")
+            out[key] = list(dict.fromkeys(secs))
+        elif key == "venue_compare":
+            out[key] = bool(value)
         elif key in ("year_min", "year_max"):
             out[key] = int(value)
         else:
@@ -421,7 +445,20 @@ def describe_scope(filters: dict[str, Any], names: dict[str, str] | None = None)
         elif key.endswith("_all"):
             parts.append("all of " + ", ".join((names or {}).get(entity, entity) for entity in value))
         elif key == "venue":
-            parts.append(value.removeprefix("venue:").upper())
+            if isinstance(value, list):
+                parts.append(" vs ".join(v.removeprefix("venue:").upper() for v in value))
+            else:
+                parts.append(value.removeprefix("venue:").upper())
+        elif key == "author_position":
+            parts.append(f"{value} author")
+        elif key == "team_size":
+            parts.append(f"team size {value}")
+        elif key == "citing_direction":
+            parts.append("incoming citing papers")
+        elif key == "multi_country":
+            parts.append("multiple countries")
+        elif key == "co_sector":
+            parts.append(" and ".join(value))
         elif key == "query_text":
             parts.append(f"title containing '{value}'")
     lo, hi = filters.get("year_min"), filters.get("year_max")
@@ -988,8 +1025,24 @@ class Neo4jToolBackend(_AttributionMixin):
             where_parts.append("p.id IN $organization_papers")
             params["organization_papers"] = sorted(self.organization_paper_ids(filters["organization_id"]))
         if "venue" in filters:
-            where_parts.append("EXISTS { MATCH (p)-[:PUBLISHED_IN]->(v:Venue) WHERE v.id = $venue }")
+            if isinstance(filters["venue"], list):
+                where_parts.append("EXISTS { MATCH (p)-[:PUBLISHED_IN]->(v:Venue) WHERE v.id IN $venue }")
+            else:
+                where_parts.append("EXISTS { MATCH (p)-[:PUBLISHED_IN]->(v:Venue) WHERE v.id = $venue }")
             params["venue"] = filters["venue"]
+        if "team_size" in filters:
+            where_parts.append("toInteger(p.official_author_count) = $team_size")
+            params["team_size"] = int(filters["team_size"])
+        if filters.get("multi_country"):
+            where_parts.append("p.id IN $multi_country_papers")
+            params["multi_country_papers"] = sorted(
+                {p for papers in self.country_paper_groups(None, {}, pairs=True).values() for p in papers}
+            )
+        if "co_sector" in filters:
+            groups = self.sector_paper_groups()
+            co_papers = set.intersection(*(set(groups.get(s, [])) for s in filters["co_sector"]))
+            where_parts.append("p.id IN $co_sector_papers")
+            params["co_sector_papers"] = sorted(co_papers)
         if "year_min" in filters:
             where_parts.append("toInteger(p.year) >= $year_min")
             params["year_min"] = filters["year_min"]
@@ -1000,7 +1053,40 @@ class Neo4jToolBackend(_AttributionMixin):
             where_parts.append("toLower(coalesce(p.name, '')) CONTAINS $q_low")
             params["q_low"] = filters["query_text"].lower()
         where = ("WHERE " + " AND ".join(where_parts) + " ") if where_parts else ""
-        return [r["id"] for r in self.run_read(f"MATCH (p:Paper) {where}RETURN p.id AS id ORDER BY id", params)]
+        pids = [r["id"] for r in self.run_read(f"MATCH (p:Paper) {where}RETURN p.id AS id ORDER BY id", params)]
+        if "author_position" in filters and pids:
+            if filters["author_position"] == "first":
+                pos_cypher = (
+                    "MATCH (r:Researcher)-[a:AUTHORED]->(p:Paper) WHERE p.id IN $pids AND a.byline_position = 1 "
+                    "RETURN p.id AS pid, collect(DISTINCT r.id) AS rids"
+                )
+            else:
+                pos_cypher = (
+                    "MATCH (r_all:Researcher)-[a_all:AUTHORED]->(p:Paper) WHERE p.id IN $pids "
+                    "WITH p, max(a_all.byline_position) AS max_pos "
+                    "MATCH (r:Researcher)-[a:AUTHORED]->(p) WHERE a.byline_position = max_pos "
+                    "RETURN p.id AS pid, collect(DISTINCT r.id) AS rids"
+                )
+            rows = self.run_read(pos_cypher, {"pids": pids})
+            if "organization_id" in filters:
+                at_org = self.attribution().researchers_at(filters["organization_id"], pids)
+                paper_rids: dict[str, set[str]] = defaultdict(set)
+                for rid, rpids in at_org.items():
+                    for pid in rpids:
+                        paper_rids[pid].add(rid)
+                pids = sorted(row["pid"] for row in rows if paper_rids.get(row["pid"], set()).intersection(row["rids"]))
+            else:
+                pids = sorted(row["pid"] for row in rows if row["rids"])
+        if filters.get("citing_direction") == "incoming":
+            if not pids:
+                return []
+            citing_rows = self.run_read(
+                "MATCH (c:Paper)-[:CITES]->(p:Paper) WHERE p.id IN $pids AND c.id <> p.id "
+                "RETURN DISTINCT c.id AS id ORDER BY id",
+                {"pids": pids},
+            )
+            return [r["id"] for r in citing_rows]
+        return pids
 
     def linked_paper_ids(self, kind: str, entity_ids: list[str]) -> set[str]:
         """Papers linked to any of the entities, all of one kind."""
@@ -1209,8 +1295,11 @@ class InMemoryGraphBackend(_AttributionMixin):
             return False
         if venue:
             vid, vname = self.paper_venue.get(pid, ("", ""))
-            vq = venue.strip().lower().removeprefix("venue:")
-            if vq not in vname.lower() and vid != f"venue:{vq}":
+            venues = venue if isinstance(venue, (list, tuple, set)) else [venue]
+            if not any(
+                (v.strip().lower().removeprefix("venue:") in vname.lower() or vid == f"venue:{v.strip().lower().removeprefix('venue:')}")
+                for v in venues
+            ):
                 return False
         return True
 
@@ -1388,12 +1477,54 @@ class InMemoryGraphBackend(_AttributionMixin):
             res &= self.linked_paper_ids("researcher", filters["researcher_id"])
         if "organization_id" in filters:
             res &= self.organization_paper_ids(filters["organization_id"])
+        if "team_size" in filters:
+            ts = int(filters["team_size"])
+            res = {pid for pid in res if (self.nodes[pid].get("properties") or {}).get("official_author_count") == ts}
+        if filters.get("multi_country"):
+            res &= {p for papers in self.country_paper_groups(None, {}, pairs=True).values() for p in papers}
+        if "co_sector" in filters:
+            groups = self.sector_paper_groups()
+            res &= set.intersection(*(set(groups.get(s, [])) for s in filters["co_sector"]))
         q_low = str(filters.get("query_text") or "").lower()
-        return sorted(
+        pids = sorted(
             pid for pid in res
             if self._paper_matches(pid, filters.get("year_min"), filters.get("year_max"), filters.get("venue"))
             and (not q_low or q_low in str(self.nodes[pid]["name"]).lower())
         )
+        if "author_position" in filters and pids:
+            pos_mode = filters["author_position"]
+            paper_rids: dict[str, set[str]] | None = None
+            if "organization_id" in filters:
+                at_org = self.attribution().researchers_at(filters["organization_id"], pids)
+                paper_rids = defaultdict(set)
+                for rid, rpids in at_org.items():
+                    for pid in rpids:
+                        paper_rids[pid].add(rid)
+            matched_pids: list[str] = []
+            for pid in pids:
+                authored = [
+                    (e["source_id"], (e.get("properties") or {}).get("byline_position"))
+                    for e in self.in_edges.get(pid, [])
+                    if e["relation"] == "AUTHORED" and (e.get("properties") or {}).get("byline_position") is not None
+                ]
+                if not authored:
+                    continue
+                target_pos = 1 if pos_mode == "first" else max(pos for _, pos in authored)
+                rids = {rid for rid, pos in authored if pos == target_pos}
+                if paper_rids is not None:
+                    if paper_rids.get(pid, set()).intersection(rids):
+                        matched_pids.append(pid)
+                elif rids:
+                    matched_pids.append(pid)
+            pids = matched_pids
+        if filters.get("citing_direction") == "incoming":
+            return sorted({
+                e["source_id"]
+                for pid in pids
+                for e in self.in_edges.get(pid, [])
+                if e["relation"] == "CITES" and e["source_id"] != pid
+            })
+        return pids
 
     def linked_paper_ids(self, kind: str, entity_ids: list[str]) -> set[str]:
         if kind == "paper":
@@ -2015,7 +2146,14 @@ class RAGToolset:
         ids = self.backend.matching_paper_ids(flt)
         rows = self.backend.paper_rows(ids, sort=sort, limit=lim)
         scope = self._scope_text(flt) or "the whole corpus"
-        uses_organizations = any(key in flt for key in ("organization_id", "sector", "country"))
+        uses_organizations = any(key in flt for key in ("organization_id", "sector", "country", "co_sector"))
+        caveats: list[str] = []
+        if uses_organizations:
+            caveats += self._attribution_caveats()
+        if "country" in flt or flt.get("multi_country"):
+            caveats.append(self.backend.country_coverage_note())
+        if flt.get("citing_direction") == "incoming":
+            caveats.append("Includes self-citations within the same organization or author group.")
         nodes, edges = paper_list_graph(self.backend, rows, flt)
         total = len(ids)
         order = "newest first" if sort == "recent" else "most cited inside the corpus first"
@@ -2047,8 +2185,7 @@ class RAGToolset:
             total_count=total,
             population_papers=total,
             basis=ATTRIBUTION_BASIS if uses_organizations else None,
-            caveats=self._attribution_caveats() + ([self.backend.country_coverage_note()] if "country" in flt else [])
-            if uses_organizations else [],
+            caveats=caveats,
         )
 
     def series(
@@ -2221,6 +2358,44 @@ class RAGToolset:
 
         base = population(True)
         scope = self._scope_text(flt, anchors) or "the whole corpus"
+        if flt.get("venue_compare"):
+            totals_pop = population(False)
+            venues = flt.get("venue") if isinstance(flt.get("venue"), list) else ["venue:aaai", "venue:ijcai"]
+            cmp_rows = []
+            for vid in sorted(venues):
+                v_papers = self.backend.linked_paper_ids("venue", [vid])
+                matched_n = len(base & v_papers)
+                total_n = len(totals_pop & v_papers)
+                cmp_rows.append({
+                    "id": vid,
+                    "name": "AAAI" if vid == "venue:aaai" else "IJCAI",
+                    "type": "Venue",
+                    "paper_count": matched_n,
+                    "total_papers": total_n,
+                    "share": round(matched_n / total_n, 4) if total_n else 0.0,
+                })
+            return ToolResult(
+                tool="aggregate",
+                args=args,
+                title=f"Venue comparison: {scope}",
+                columns=[
+                    column("name", "Venue"),
+                    column("paper_count", "Matched papers", "number"),
+                    column("total_papers", "Total papers", "number"),
+                    column("share", "Share", "percent"),
+                ],
+                rows=cmp_rows,
+                ids=[r["id"] for r in cmp_rows],
+                paper_ids=sorted(base)[:20],
+                source_kind="graph",
+                empty=all(r["paper_count"] == 0 for r in cmp_rows),
+                note=f"Compared {len(cmp_rows)} venues on {scope}.",
+                result_kind="venue_compare",
+                metric="paper_count",
+                metric_label="Matched papers",
+                total_count=len(cmp_rows),
+                population_papers=sum(r["paper_count"] for r in cmp_rows),
+            )
         organization_filters = flt if restrict_sector_rows or "country" in flt else {}
         if growth:
             if grouping != "organization":

@@ -856,10 +856,10 @@ def test_wrong_planned_scope_is_never_presented_as_the_answer(country_toolset):
 
 
 def test_unsupported_scope_prevents_substitution_even_if_model_would_claim_it(country_toolset):
-    model = Scripted(decide(RANK_ORGS), "The ranking counted only papers with a first author from Japan.")
-    result = run_ask("Rank organizations by papers with a first author from Japan",
+    model = Scripted(decide(RANK_ORGS), "The ranking counted only papers with a corresponding author from Japan.")
+    result = run_ask("Rank organizations by papers with a corresponding author from Japan",
                      toolset=country_toolset, llm=model)
-    assert "can't" in result["answer"] and "first author" in result["answer"]
+    assert "can't" in result["answer"] and "corresponding author" in result["answer"]
     assert result["outcome"] == "unsupported"
     assert result["steps"] == result["answer_steps"] == []
     assert len(model.decisions()) == 1

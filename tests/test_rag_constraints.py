@@ -4,20 +4,25 @@ from scientific_network.rag.constraints import detect_conditions, unapplied_clai
 from scientific_network.rag.countries import country_code
 
 
-@pytest.mark.parametrize(("question", "condition"), [
-    ("Which papers list her as lead author?", "author_position"),
-    ("Trường nào có nhiều bài báo mà cô là tác giả đầu tiên?", "author_position"),
-    ("Find the papers with the most authors.", "team_size"),
-    ("Bài báo nào có số lượng tác giả lớn nhất?", "team_size"),
-    ("Who cites this work?", "citing_direction"),
-    ("Show papers cited by those studies.", "citing_direction"),
-    ("Bài báo nào được trích dẫn bởi nhóm đó?", "citing_direction"),
-    ("List international publications.", "multi_country"),
-    ("Which papers have authors from more than one country?", "multi_country"),
-    ("Tìm những bài báo có liên kết ở nhiều quốc gia.", "multi_country"),
+@pytest.mark.parametrize(("question", "field", "expected"), [
+    ("Which papers list her as lead author?", "author_position", "first"),
+    ("Trường nào có nhiều bài báo mà cô là tác giả đầu tiên?", "author_position", "first"),
+    ("Count AAAI 2022 papers where the last author is from Carnegie Mellon University.", "author_position", "last"),
+    ("How many IJCAI 2025 papers had exactly two authors?", "team_size", 2),
+    ("For AAAI in 2023, give the count of solo-authored papers (one author).", "team_size", 1),
+    ("Who cites this work?", "citing_direction", "incoming"),
+    ("Identify the papers that cite AAAI 2023 publications from Stanford University.", "citing_direction", "incoming"),
+    ("Bài báo nào được trích dẫn bởi nhóm đó?", "citing_direction", "incoming"),
+    ("Which papers have authors from more than one country?", "multi_country", True),
+    ("Tìm những bài báo có liên kết ở nhiều quốc gia.", "multi_country", True),
+    ("How many IJCAI 2024 papers were co-authored by both academia and industry?", "co_sector", ("academia", "industry")),
+    ("Compare AAAI and IJCAI on Representation learning papers: give counts and shares.", "venue_compare", True),
 ])
-def test_explicit_unsupported_conditions(question, condition):
-    assert detect_conditions(question).unsupported == (condition,)
+def test_explicit_code_conditions_detected(question, field, expected):
+    cond = detect_conditions(question)
+    assert getattr(cond, field) == expected
+    assert cond.active
+    assert not cond.unsupported
 
 
 @pytest.mark.parametrize("question", [
@@ -49,10 +54,11 @@ def test_deterministic_affiliation_scope_uses_linked_name_boundaries():
     assert country_code("AI") is None
 
 
-def test_unapplied_condition_claim_is_rejected():
-    assert unapplied_claims("We counted only papers with a first author from France.")
-    assert not unapplied_claims("We can't count papers with a first author from France.")
-    assert not unapplied_claims("These papers have the most citations.")
+def test_co_sector_does_not_trigger_on_sector_comparison():
+    cond = detect_conditions("How does industry compare with academia in number of papers over the years?")
+    assert cond.co_sector == ()
+    assert cond.sectors == ("industry", "academia")
+    assert unapplied_claims("These papers have the most citations.") == []
 
 
 def test_quantified_kind_and_country_population_are_distinct():
@@ -130,3 +136,106 @@ def test_no_condition_multi_round_emits_no_scope_metadata_and_find_blocks_countr
     assert len(seen_users) == 3  # round 1, round 2 after find, writer
     assert "applied_scope" not in seen_users[2]
     assert all("scope_rewrites" not in step and "planned_call" not in step for step in res["steps"])
+
+
+def test_r24_code_side_executors_on_fixture():
+    from scientific_network.rag.affiliations import AffiliationIndex
+    from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
+
+    # Fixture covers:
+    # - Same-name researchers (r1, r2 both named "Wei Zhang") at different orgs (org:A academia US, org:B industry CN)
+    # - Multiple affiliations for first author (r1 at org:A and org:C on p1 -> p1 counted once)
+    # - Paper with no country (p3 at org:D with country_code=None)
+    # - Self-citation within org:A (p4 -> p1) and self-loop excluded (p1 -> p1), plus external citation (p2 -> p1)
+    # - Team sizes (p1: 2 authors, p2: 1 author, p3: 2 authors, p4: 3 authors)
+    # - Co-sector (p1 has org:A academia + org:B industry; p2 has org:B industry only)
+    # - Venue compare (AAAI vs IJCAI on topic:ml)
+    affs = AffiliationIndex(
+        {"organization:A": {"paper:aaai:2024:1", "paper:aaai:2024:4"},
+         "organization:B": {"paper:aaai:2024:1", "paper:ijcai:2024:2"},
+         "organization:C": {"paper:aaai:2024:1"},
+         "organization:D": {"paper:ijcai:2024:3"}},
+        {
+            "organization:A": {"paper:aaai:2024:1": frozenset({"researcher:1"}), "paper:aaai:2024:4": frozenset({"researcher:3"})},
+            "organization:B": {"paper:aaai:2024:1": frozenset({"researcher:2"}), "paper:ijcai:2024:2": frozenset({"researcher:2"})},
+            "organization:C": {"paper:aaai:2024:1": frozenset({"researcher:1"})},
+            "organization:D": {"paper:ijcai:2024:3": frozenset({"researcher:1", "researcher:3"})},
+        },
+    )
+    backend = InMemoryGraphBackend(
+        {
+            "nodes": [
+                {"id": "organization:A", "label": "Organization", "name": "Org A", "properties": {"country_code": "US", "sector": "academia"}},
+                {"id": "organization:B", "label": "Organization", "name": "Org B", "properties": {"country_code": "CN", "sector": "industry"}},
+                {"id": "organization:C", "label": "Organization", "name": "Org C", "properties": {"country_code": "US", "sector": "academia"}},
+                {"id": "organization:D", "label": "Organization", "name": "Org D", "properties": {"country_code": None, "sector": "nonprofit"}},
+                {"id": "researcher:1", "label": "Researcher", "name": "Wei Zhang"},
+                {"id": "researcher:2", "label": "Researcher", "name": "Wei Zhang"},
+                {"id": "researcher:3", "label": "Researcher", "name": "Alice Lee"},
+                {"id": "venue:aaai", "label": "Venue", "name": "AAAI"},
+                {"id": "venue:ijcai", "label": "Venue", "name": "IJCAI"},
+                {"id": "topic:ml", "label": "Topic", "name": "Machine learning"},
+                {"id": "paper:aaai:2024:1", "label": "Paper", "name": "P1", "title": "P1", "properties": {"year": 2024, "venue": "AAAI", "official_author_count": 2}},
+                {"id": "paper:ijcai:2024:2", "label": "Paper", "name": "P2", "title": "P2", "properties": {"year": 2024, "venue": "IJCAI", "official_author_count": 1}},
+                {"id": "paper:ijcai:2024:3", "label": "Paper", "name": "P3", "title": "P3", "properties": {"year": 2024, "venue": "IJCAI", "official_author_count": 2}},
+                {"id": "paper:aaai:2024:4", "label": "Paper", "name": "P4", "title": "P4", "properties": {"year": 2024, "venue": "AAAI", "official_author_count": 3}},
+            ],
+            "edges": [
+                {**edge, "edge_id": f"e{idx}"}
+                for idx, edge in enumerate([
+                    {"source_id": "researcher:1", "target_id": "paper:aaai:2024:1", "relation": "AUTHORED", "properties": {"byline_position": 1}},
+                    {"source_id": "researcher:2", "target_id": "paper:aaai:2024:1", "relation": "AUTHORED", "properties": {"byline_position": 2}},
+                    {"source_id": "researcher:2", "target_id": "paper:ijcai:2024:2", "relation": "AUTHORED", "properties": {"byline_position": 1}},
+                    {"source_id": "researcher:1", "target_id": "paper:ijcai:2024:3", "relation": "AUTHORED", "properties": {"byline_position": 1}},
+                    {"source_id": "researcher:3", "target_id": "paper:ijcai:2024:3", "relation": "AUTHORED", "properties": {"byline_position": 2}},
+                    {"source_id": "researcher:3", "target_id": "paper:aaai:2024:4", "relation": "AUTHORED", "properties": {"byline_position": 1}},
+                    {"source_id": "paper:aaai:2024:1", "target_id": "venue:aaai", "relation": "PUBLISHED_IN"},
+                    {"source_id": "paper:ijcai:2024:2", "target_id": "venue:ijcai", "relation": "PUBLISHED_IN"},
+                    {"source_id": "paper:ijcai:2024:3", "target_id": "venue:ijcai", "relation": "PUBLISHED_IN"},
+                    {"source_id": "paper:aaai:2024:4", "target_id": "venue:aaai", "relation": "PUBLISHED_IN"},
+                    {"source_id": "paper:aaai:2024:1", "target_id": "topic:ml", "relation": "HAS_TOPIC"},
+                    {"source_id": "paper:ijcai:2024:2", "target_id": "topic:ml", "relation": "HAS_TOPIC"},
+                    {"source_id": "paper:aaai:2024:4", "target_id": "paper:aaai:2024:1", "relation": "CITES"},
+                    {"source_id": "paper:ijcai:2024:2", "target_id": "paper:aaai:2024:1", "relation": "CITES"},
+                    {"source_id": "paper:aaai:2024:1", "target_id": "paper:aaai:2024:1", "relation": "CITES"},
+                ])
+            ],
+        },
+        affiliations=affs,
+    )
+    toolset = RAGToolset(backend)
+
+    # 1. Author position: first author at org:A -> p1 and p4; at org:C -> p1 once
+    res_first = toolset.papers(filters={"organization_id": ["organization:A"], "author_position": "first"})
+    assert res_first.ids == ["paper:aaai:2024:1", "paper:aaai:2024:4"]
+    assert toolset.papers(filters={"organization_id": ["organization:C"], "author_position": "first"}).ids == ["paper:aaai:2024:1"]
+    # Last author at org:B -> p1 (r2 is pos 2) and p2 (r2 is pos 1 = max)
+    res_last = toolset.papers(filters={"organization_id": ["organization:B"], "author_position": "last"})
+    assert res_last.ids == ["paper:aaai:2024:1", "paper:ijcai:2024:2"]
+    # Same-name disambiguation: org:B has r2, NOT r1, so first author at org:B is p2 only (not p1 where r1 is first)
+    assert toolset.papers(filters={"organization_id": ["organization:B"], "author_position": "first"}).ids == ["paper:ijcai:2024:2"]
+
+    # 2. Team size
+    assert toolset.papers(filters={"team_size": 1}).ids == ["paper:ijcai:2024:2"]
+    assert toolset.papers(filters={"team_size": 2}).ids == ["paper:aaai:2024:1", "paper:ijcai:2024:3"]
+
+    # 3. Citing direction (includes self-citation p4->p1 within org:A, excludes p1->p1 self-loop, emits caveat)
+    res_cite = toolset.papers(filters={"organization_id": ["organization:A"], "venue": "AAAI", "year": 2024, "citing_direction": "incoming"})
+    assert res_cite.ids == ["paper:aaai:2024:4", "paper:ijcai:2024:2"]
+    assert any("self-citations" in c.lower() for c in res_cite.caveats)
+
+    # 4. Multi-country (p1 has US+CN; p3 has no country; coverage caveat emitted)
+    res_mc = toolset.papers(filters={"multi_country": True})
+    assert res_mc.ids == ["paper:aaai:2024:1"]
+    assert any("lower bounds" in c.lower() for c in res_mc.caveats)
+
+    # 5. Co-sector (academia + industry -> p1 only)
+    assert toolset.papers(filters={"co_sector": ["academia", "industry"]}).ids == ["paper:aaai:2024:1"]
+
+    # 6. Venue compare (AAAI: 1/2 = 0.5, IJCAI: 1/2 = 0.5)
+    res_vc = toolset.aggregate(entity_ids=["topic:ml"], by="venue", filters={"venue": ["venue:aaai", "venue:ijcai"], "venue_compare": True})
+    assert res_vc.result_kind == "venue_compare"
+    assert [(r["id"], r["paper_count"], r["total_papers"], r["share"]) for r in res_vc.rows] == [
+        ("venue:aaai", 1, 2, 0.5),
+        ("venue:ijcai", 1, 2, 0.5),
+    ]

@@ -858,6 +858,13 @@ def _sentence_for_step(step: dict[str, Any], language: str) -> str:
             return f"Các liên kết hàng đầu gồm {', '.join(parts)} (tổng {total}) {ref}."
         return f"Top neighbors include {', '.join(parts)} ({total} total) {ref}."
 
+    if kind == "venue_compare":
+        parts = [
+            f"{r.get('name', r.get('id'))}: {int(r.get('paper_count') or 0):,} / {int(r.get('total_papers') or 0):,} ({float(r.get('share') or 0):.2%})"
+            for r in rows
+        ]
+        return f"Venue comparison — {'; '.join(parts)} {ref}."
+
     if kind == "path":
         hops = [f"{r.get('source_name')} → {r.get('target_name')}" for r in rows[:4] if r.get("source_name")]
         return f"Connected via {'; '.join(hops)} {ref}." if hops else f"{step.get('title') or 'Path'} {ref}."

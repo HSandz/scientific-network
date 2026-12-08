@@ -53,7 +53,7 @@ def assess(case, final):
         if key == "year":
             return filters.get("year_min") == value == filters.get("year_max")
         if key == "org_id":
-            return filters.get("org_ids") == [value]
+            return filters.get("organization_id") == [value]
         if key == "position":
             return filters.get("author_position") == value
         if key == "direction":
@@ -65,8 +65,8 @@ def assess(case, final):
         if key == "venues":
             return sorted(applied("venue")) == sorted(value)
         if key == "entity_id":
-            field = "topic_ids" if scope.get("entity_kind") == "topic" else "method_ids"
-            return filters.get(field) == [value]
+            field = "topic_id" if scope.get("entity_kind") == "topic" else "method_id"
+            return filters.get(field) == [value] or (step.get("args") or {}).get("entity_ids") == [value]
         if key == "entity_kind":
             return True
         return applied(key) == [value]
