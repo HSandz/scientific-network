@@ -179,15 +179,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--suite-version", choices=("1", "1.1"), default="1")
     args = parser.parse_args()
-    suite = SETS / "conv-dev-v1.jsonl"
+    suite = SETS / f"conv-dev-v{args.suite_version}.jsonl"
     if hashlib.sha256(suite.read_bytes()).hexdigest() != suite.with_suffix(".sha256").read_text().split()[0]:
         raise ValueError("frozen dialogue suite digest mismatch")
     cases = jsonl(suite)
     args.out.mkdir(parents=True)
     if not args.replay:
         record(cases, args.out)
-    result = summarize(cases, jsonl(args.replay or args.out / "payloads.jsonl"))
+    records = jsonl(args.replay or args.out / "payloads.jsonl")
+    if [case["id"] for case in cases] != [record["id"] for record in records]:
+        raise ValueError("recording does not match the frozen suite")
+    changed = {
+        case["conversation"] for case, record in zip(cases, records, strict=True)
+        if case["question"] != record["question"]
+    }
+    if changed and not args.replay:
+        raise ValueError("recording contains a changed question")
+    pairs = [(case, record) for case, record in zip(cases, records, strict=True)
+             if case["conversation"] not in changed]
+    result = summarize([case for case, _ in pairs], [record for _, record in pairs])
+    if changed:
+        result["not_rescored"] = sorted(changed)
     (args.out / "summary.json").write_text(json.dumps(result, indent=2) + "\n")
 
 

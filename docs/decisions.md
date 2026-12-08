@@ -2006,3 +2006,18 @@ requests for the entire remainder. Its existing dev score fell to 47/67
 from 48/67 and `conv-A-5` lost all tool steps. Both W7 commits were reverted.
 The accepted R18 global writer and the conversation suite and replay tooling
 remain on `ask-w5`. The frozen dialogue evidence is retained for review.
+
+**2026-12-08 — R19 evaluation correction.** `conv-dev-v1.1` changes only
+the first question of `tied-researcher`. The generator selects the
+unfiltered, selected researcher publication-count ranking from the R18
+baseline where displayed rank two has more than one row. Dongxiao He and
+Warut Suksompong both have 29 papers. The new question specifies the measure.
+The follow-up and every assertion retain their original bytes. On replay
+the changed conversation is omitted when its original question differs.
+
+The R18 `a-v2` recording preceded the retry implementation, so
+`global-dev-v2` is no longer a clean confirmation set. Future global work
+needs a fresh frozen set. The same R17 answers received 22 and 20 complete
+judgments from the earlier evaluator family and 9 and 8 from the R18
+family (AI-assessed). Compare counts only within one pool and one evaluator
+family.

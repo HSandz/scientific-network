@@ -1,0 +1,34 @@
+{"id": "org-pages-1", "conversation": "org-pages", "question": "Which organizations published the most papers?", "mode": "auto", "dev_source": "rank-org-1", "expect": {}}
+{"id": "org-pages-2", "conversation": "org-pages", "question": "Show more", "mode": "auto", "dev_source": "rank-org-1", "expect": {"page": "more"}}
+{"id": "org-pages-3", "conversation": "org-pages", "question": "Next 10", "mode": "auto", "dev_source": "rank-org-1", "expect": {"page": "next", "size": 10}}
+{"id": "researcher-page-1", "conversation": "researcher-page", "question": "Who are the most prolific researchers?", "mode": "auto", "dev_source": "rank-res-1", "expect": {}}
+{"id": "researcher-page-2", "conversation": "researcher-page", "question": "Next 10", "mode": "auto", "dev_source": "rank-res-1", "expect": {"page": "next", "size": 10}}
+{"id": "partner-page-1", "conversation": "partner-page", "question": "Who does Zhejiang University collaborate with the most?", "mode": "auto", "dev_source": "collab-1", "expect": {}}
+{"id": "partner-page-2", "conversation": "partner-page", "question": "Show more", "mode": "auto", "dev_source": "collab-1", "expect": {"page": "more"}}
+{"id": "paper-page-1", "conversation": "paper-page", "question": "What are the most cited papers?", "mode": "auto", "dev_source": "cite-1", "expect": {}}
+{"id": "paper-page-2", "conversation": "paper-page", "question": "Show more", "mode": "auto", "dev_source": "cite-1", "expect": {"page": "more"}}
+{"id": "all-ranked-1", "conversation": "all-ranked", "question": "Top organizations on graph neural networks", "mode": "auto", "dev_source": "conv-A-1", "expect": {}}
+{"id": "all-ranked-2", "conversation": "all-ranked", "question": "Show all of them", "mode": "auto", "dev_source": "conv-A-1", "expect": {"page": "all"}}
+{"id": "conference-page-1", "conversation": "conference-page", "question": "Which companies publish the most at IJCAI?", "mode": "auto", "dev_source": "rank-org-3", "expect": {}}
+{"id": "conference-page-2", "conversation": "conference-page", "question": "Next 10", "mode": "auto", "dev_source": "rank-org-3", "expect": {"page": "next", "size": 10}}
+{"id": "org-ordinal-1", "conversation": "org-ordinal", "question": "Which organizations published the most papers?", "mode": "auto", "dev_source": "rank-org-1", "expect": {}}
+{"id": "org-ordinal-2", "conversation": "org-ordinal", "question": "Which papers did the second one publish?", "mode": "auto", "dev_source": "rank-org-1", "expect": {"position": 2}}
+{"id": "paper-ordinal-1", "conversation": "paper-ordinal", "question": "What are the most cited papers?", "mode": "auto", "dev_source": "cite-1", "expect": {}}
+{"id": "paper-ordinal-2", "conversation": "paper-ordinal", "question": "Who wrote the third paper?", "mode": "auto", "dev_source": "cite-1", "expect": {"position": 3}}
+{"id": "tied-researcher-1", "conversation": "tied-researcher", "question": "Rank the top 10 researchers by number of papers they published in this collection.", "mode": "auto", "dev_source": "rank-res-1", "expect": {}}
+{"id": "tied-researcher-2", "conversation": "tied-researcher", "question": "Tell me about the second person, including any ties at that rank.", "mode": "auto", "dev_source": "rank-res-1", "expect": {"position": 2, "ties": true}}
+{"id": "method-ordinal-1", "conversation": "method-ordinal", "question": "Which methods are rising the fastest?", "mode": "auto", "dev_source": "trend-1", "expect": {}}
+{"id": "method-ordinal-2", "conversation": "method-ordinal", "question": "Who publishes the most on the first one?", "mode": "auto", "dev_source": "trend-1", "expect": {"position": 1}}
+{"id": "paper-scope-1", "conversation": "paper-scope", "question": "Who published the most papers on diffusion models at AAAI 2024?", "mode": "auto", "dev_source": "rank-res-2", "expect": {}}
+{"id": "paper-scope-2", "conversation": "paper-scope", "question": "Show me their latest papers.", "mode": "auto", "dev_source": "rank-res-2", "expect": {"position": 1, "keep": ["venue", "year", "subject"]}}
+{"id": "venue-scope-1", "conversation": "venue-scope", "question": "Top organizations on graph neural networks", "mode": "auto", "dev_source": "conv-A-1", "expect": {}}
+{"id": "venue-scope-2", "conversation": "venue-scope", "question": "Only AAAI in 2024, please.", "mode": "auto", "dev_source": "conv-A-1", "expect": {"set": {"venue": ["AAAI"], "year": [2024, 2024]}, "keep": ["subject"]}}
+{"id": "venue-scope-3", "conversation": "venue-scope", "question": "And now only IJCAI.", "mode": "auto", "dev_source": "conv-A-1", "expect": {"set": {"venue": ["IJCAI"]}, "keep": ["year", "subject"]}}
+{"id": "keep-venue-1", "conversation": "keep-venue", "question": "Which companies publish the most at IJCAI?", "mode": "auto", "dev_source": "rank-org-3", "expect": {}}
+{"id": "keep-venue-2", "conversation": "keep-venue", "question": "How about 2023?", "mode": "auto", "dev_source": "rank-org-3", "expect": {"set": {"year": [2023, 2023]}, "keep": ["venue", "sector"]}}
+{"id": "keep-year-1", "conversation": "keep-year", "question": "gnn papers by tsinghua aaai 2024", "mode": "auto", "dev_source": "informal-2", "expect": {}}
+{"id": "keep-year-2", "conversation": "keep-year", "question": "Now only IJCAI.", "mode": "auto", "dev_source": "informal-2", "expect": {"set": {"venue": ["IJCAI"]}, "keep": ["year", "subject", "organization_id"]}}
+{"id": "person-pronoun-1", "conversation": "person-pronoun", "question": "Shirui Pan", "mode": "auto", "dev_source": "entity-3", "expect": {}}
+{"id": "person-pronoun-2", "conversation": "person-pronoun", "question": "Who are their top collaborators?", "mode": "auto", "dev_source": "entity-3", "expect": {"subject_ref": true}}
+{"id": "organization-pronoun-1", "conversation": "organization-pronoun", "question": "Tell me about Tsinghua University", "mode": "auto", "dev_source": "entity-1", "expect": {}}
+{"id": "organization-pronoun-2", "conversation": "organization-pronoun", "question": "Who are their main research collaborators?", "mode": "auto", "dev_source": "entity-1", "expect": {"subject_ref": true}}
