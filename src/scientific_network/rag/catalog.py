@@ -284,14 +284,16 @@ def _papers(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     return context.toolset.papers(args.get("filters"), limit=args.get("limit", 20), sort=args.get("sort", "citations"))
 
 
-def _aggregate(context: ToolContext, args: dict[str, Any], *, found_set: bool = False) -> ToolResult:
+def _aggregate(
+    context: ToolContext, args: dict[str, Any], *, found_set: bool = False, paged: bool = False,
+) -> ToolResult:
     filters = dict(args.get("filters") or {})
     for key in GROWTH_OPTION_KEYS:
         if key in args:
             filters[key] = args[key]
     return context.toolset.aggregate(
         args.get("entity_ids"), by=args["by"], metric=args.get("metric", "paper_count"), filters=filters,
-        limit=args.get("limit", 10), found_set=found_set,
+        limit=args.get("limit", 10), found_set=found_set, **({"paged": True} if paged else {}),
     )
 
 
@@ -619,7 +621,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
 )}
 
 
-def tool_call_schema() -> dict[str, Any]:
+def tool_call_schema(*, history: bool = False) -> dict[str, Any]:
     """Compile the same tool vocabulary the executor validates into a llama.cpp grammar."""
     def closed(spec: dict[str, Any]) -> dict[str, Any]:
         out = {key: value for key, value in spec.items() if key != "id"}
@@ -627,7 +629,8 @@ def tool_call_schema() -> dict[str, Any]:
             # With an open-ended prefix the decoder can keep generating prose without reaching the colon.
             out["pattern"] = (
                 r"^(\$step[0-9]+(\.(ids|first_id|paper_ids))?(\[[0-9]+\])?|"
-                rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
+                + (r"\$row([1-9]|10)|" if history else "")
+                + rf"({_ID_KINDS}):[A-Za-z0-9_:.-]+)$"
             )
         if "items" in out:
             item = {**out["items"], **({"id": True} if spec.get("id") else {})}

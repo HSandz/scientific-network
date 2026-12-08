@@ -627,7 +627,8 @@ def test_follow_up_sees_applied_filters_and_chooses_what_changes(toolset, questi
     assert record == {"tool": "aggregate", "args": {
         "by": "organization", "metric": "paper_count", "filters": applied,
     }}
-    result = ask(toolset, question, decide(("papers", {"filters": filters})), history=history)
+    requested = {**filters, **({"method_id": []} if "method_id" not in filters else {})}
+    result = ask(toolset, question, decide(("papers", {"filters": requested})), history=history)
     assert result["steps"][0]["args"]["filters"] == filters
 
 
@@ -763,9 +764,9 @@ def test_paging_reruns_the_selected_call_at_the_next_position():
     assert conversation.ranking_page(history) == ("aggregate", args, 5, 14)
     queried = ToolResult(tool="aggregate", args={**args, "limit": 10}, result_kind="ranking",
                          rows=rows[:10], total_count=len(rows))
-    page = _page_result(queried, 5)
+    page = _page_result(queried, 5, 5, capped=False)
     assert page.rows == rows[5:10]
-    assert page.details == {"page_start": 5, "page_end": 10}
+    assert page.details == {"page_start": 5, "page_end": 10, "page_capped": False}
     assert page.total_count == 14
     assert page.args["filters"] == args["filters"]
     assert page.ids == [r["id"] for r in rows[5:10]]
@@ -793,4 +794,35 @@ def test_replay_keeps_scope_and_returns_later_rows_through_the_ask_loop(toolset)
     assert second["answer_steps"] == [1]
     assert step["tool"] == "aggregate" and step["args"]["filters"] == {"venue": ["AAAI"]}
     assert rows_of(second) == reference_ranking(venue="aaai")[1:3]
-    assert step["details"]["page_start"] == 1
+    assert step["details"]["page_start"] == step["args"]["offset"] == 1
+    assert step["args"]["limit"] == 2
+
+
+def test_typed_scope_keep_replace_and_drop():
+    prior = {"venue": ["AAAI"], "year_min": 2024, "year_max": 2024,
+             "method_id": [GNN], "organization_id": [ORG["alpha"]], "sector": ["academia"]}
+    assert conversation.merge_scope("papers", {}, prior, {}, followup=True)["filters"] == prior
+    changed = conversation.merge_scope("papers", {"filters": {"year_min": 2025, "year_max": 2025}},
+                                       prior, {"venue": ["IJCAI"]}, followup=True)
+    assert changed["filters"] == {**prior, "venue": ["IJCAI"], "year_min": 2025, "year_max": 2025}
+    independent = {"filters": {"method_id": [RL]}}
+    assert conversation.merge_scope("papers", independent, prior, {"method_id": [RL]},
+                                    followup=False) == independent
+
+
+def test_row_reference_uses_displayed_order_with_a_tool_call(toolset):
+    first = three_leaders(toolset)
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    followup = ask(toolset, "Which papers did the second organization publish?",
+                   decide(("papers", {"filters": {"organization_id": ["$row2"]}})), history=history)
+    assert followup["steps"][0]["args"]["filters"]["organization_id"] == [ORG["beta"]]
+
+
+def test_numeric_page_size_wins_over_a_replay_for_everything(toolset):
+    first = ask(toolset, "Top organization by papers", decide(RANK_ORGS))
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    followup = ask(toolset, "Show the next 2.", {
+        "action": "replay", "page_size": 0, "language": "en", "question": "Show the next 2.",
+    }, history=history)
+    assert rows_of(followup) == reference_ranking()[1:3]
+    assert followup["steps"][0]["args"]["limit"] == 2

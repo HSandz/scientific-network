@@ -37,6 +37,7 @@ function historyTurn(question: string, result: AskResult): HistoryTurn | null {
       subjects: context.subjects.slice(0, 6),
       ...(context.metric ? { metric: context.metric.slice(0, 60) } : {}),
       filters: context.filters || {},
+      ...(context.scope ? { scope: context.scope } : {}),
       ...(context.intent ? { intent: context.intent } : {}),
       // What was run, so the model can repeat it with something changed.
       ...(context.calls?.length ? { calls: context.calls.slice(-MAX_CALLS) } : {}),

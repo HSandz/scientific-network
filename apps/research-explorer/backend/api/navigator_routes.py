@@ -57,6 +57,23 @@ class HistoryIntent(BaseModel):
     measure: str | None = Field(None, max_length=40)
 
 
+ScopeId = Annotated[str, Field(min_length=3, max_length=120, pattern=r"^[a-z]+:[A-Za-z0-9_:.-]+$")]
+ScopeIds = Annotated[list[ScopeId], Field(max_length=40)]
+
+
+class HistoryScope(HistoryFilters):
+    sector: list[str] | None = Field(None, max_length=8)
+    organization_id: ScopeIds | None = None
+    method_id: ScopeIds | None = None
+    topic_id: ScopeIds | None = None
+    task_id: ScopeIds | None = None
+    dataset_id: ScopeIds | None = None
+    method_all: ScopeIds | None = None
+    topic_all: ScopeIds | None = None
+    task_all: ScopeIds | None = None
+    dataset_all: ScopeIds | None = None
+
+
 class HistoryTurn(BaseModel):
     """One earlier successful question and what its result was about: never answers or rows."""
 
@@ -67,6 +84,7 @@ class HistoryTurn(BaseModel):
     entities: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS)
     subjects: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_SUBJECTS)
     intent: HistoryIntent | None = None
+    scope: HistoryScope | None = None
     metric: str | None = Field(None, max_length=60)
     filters: HistoryFilters = Field(default_factory=HistoryFilters)
     calls: list[HistoryCall] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_CALLS)
