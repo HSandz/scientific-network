@@ -1062,3 +1062,23 @@ trial. Final `uv run pytest -q` exited 0 (995 passed, 1 skipped) and
 8,192 context (exit 0). Exact commands and exits are in `r18/commands.txt`.
 `main` and `origin/main` are both `04b1461`. W8 awaits approval for the
 one-time QA test run, demo cache v4 and the paid 9B regression.
+
+### R19 checkpoint (2026-12-08T14:29:39+07:00)
+
+Froze `conv-dev-v1.1` in `d1433fe`, SHA-256
+`2b2533cc2a8b9ee0231e52c36d8c8de52453712e1cb7ba539095684a55087caa`.
+The live baseline confirmed two researchers with 29 papers at rank two and
+passed 6/18 follow-ups (4.307 s median). Offline replays excluded the changed
+conversation and gave 5/17, 10/17 and 10/17 on the R18 baseline, `7440969` and
+`488918e`, respectively.
+
+Reproduced the old ordinal failures using `7440969` and the saved histories.
+The organization planner reused a current-step reference before any call had
+run, and the paper planner attempted to look up a shortened title before
+asking for the full title or ID. The new displayed-row reference uses the
+stored graph ID, and the planner's paper-authorship route uses incoming
+`AUTHORED` neighbors. Initial R19 (`0d335d5`) passed 5/5 ordinals, the tie and
+every retained-scope assertion. It passed 10/18 follow-ups overall. The pager's
+separate schema branch was bypassed for all seven pages, and one revised year
+was present only in the rewritten question. The bounded retry addresses those
+pathways. Run receipts are under `r19/`.
