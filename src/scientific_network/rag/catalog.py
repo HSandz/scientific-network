@@ -55,6 +55,7 @@ class ToolContext:
     chosen: dict[str, str] = field(default_factory=dict)
     text_subjects: tuple[str, ...] = ()
     found_subjects: tuple[str, ...] = ()
+    question: str = ""
 
 
 @dataclass(frozen=True)
@@ -381,6 +382,12 @@ def _context_slots(llm: Any) -> int:
 def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     """Hierarchical GraphRAG retrieval: 16 L1 (whole-corpus), <=12 L0 (subject), or 6+6 L0 (comparison), parallelized."""
     compare_with = str(args.get("compare_with") or "").strip() or None
+    query_for_cmp = args["query"]
+    if not compare_with and context.question and (
+        re.search(r"\b(?:compare|comparison|differ|difference|differences|versus|vs\.?|contrast)\b", context.question, re.I)
+        and not re.search(r"\b(?:compare|comparison|differ|difference|differences|versus|vs\.?|contrast)\b", args["query"], re.I)
+    ):
+        query_for_cmp = context.question
     subjects = (
         linked_subject_ids(context.toolset.find_mentions(args["query"]))
         or context.found_subjects
@@ -388,7 +395,7 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
     )
     workers = _context_slots(context.llm)
     mapped = map_community_findings(
-        args["query"],
+        query_for_cmp,
         llm=context.llm,
         reports_path=context.reports_path,
         vector_store=context.vector_store,
@@ -436,18 +443,30 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
 
     if mode == "comparison_l0":
         if not rows:
-            note = f"No Level-1 research community matched comparison side(s): {', '.join(unresolved)}."
+            note = f"COMPLETE: No Level-1 research community matched comparison side(s): {', '.join(unresolved)}. Answer now using this step."
         else:
             side_desc = "; ".join(f"{s['title']} ({s['community_id']})" for s in resolved_sides)
-            note = f"Findings across {len(rows)} of {total_candidates} Level-0 child communities for {side_desc}."
+            note = (
+                f"COMPLETE: Summarized {len(rows)} of {total_candidates} Level-0 child communities for {side_desc}. "
+                "Do not call community_report or search_communities again; choose action='answer' with this step."
+            )
             if unresolved:
                 note += f" Unresolved side(s): {', '.join(unresolved)}."
     elif mode == "all_l1":
-        note = f"Findings across {len(rows)} of {total_candidates} Level-1 research community reports. Each number is scoped to its community."
+        note = (
+            f"COMPLETE: Summarized all {len(rows)} of {total_candidates} Level-1 research community reports. "
+            "Do not call community_report or search_communities again; choose action='answer' with this step."
+        )
     elif mode == "subject_l0":
-        note = f"Findings across {len(rows)} of {total_candidates} Level-0 child community reports under the matching Level-1 communities. Each number is scoped to its community."
+        note = (
+            f"COMPLETE: Summarized {len(rows)} of {total_candidates} Level-0 child community reports under the matching Level-1 communities. "
+            "Do not call community_report or search_communities again; choose action='answer' with this step."
+        )
     else:
-        note = f"Findings from {len(rows)} community reports. Each number is scoped to its community."
+        note = (
+            f"COMPLETE: Summarized {len(rows)} community reports. "
+            "Do not call community_report or search_communities again; choose action='answer' with this step."
+        )
 
     title_q = f"{args['query']} vs {compare_with}" if compare_with else args["query"]
     return ToolResult(

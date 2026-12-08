@@ -776,10 +776,12 @@ def write_answer(
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
     if findings_steps:
         system += (
-            "\n- Code renders every community item with its title, scope and typed numbers below. "
+            "\n- Code renders every community item with its exact title, scope, claim and typed numbers below. "
             "Write ONLY a short synthesis (two or three plain sentences, never a bullet list or re-listing items): "
             "state the leading pattern, at most one comparison, and any caveat or unresolved limit. "
-            "Never attach a community's paper count to a task, method or topic name that is not that community's own title."
+            "Do NOT copy paper counts, entity counts or numbers into this synthesis unless you also write the owning "
+            "community's exact ID (e.g. L1:0) or full community title in the same sentence, and never attach a community count "
+            "to a task, method or topic name."
         )
     elif text_only and any(s.get("tool") == "search_communities" for s in steps):
         system += (

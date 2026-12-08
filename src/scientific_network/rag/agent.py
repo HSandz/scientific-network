@@ -706,6 +706,7 @@ def stream_ask(
     context = ToolContext(
         toolset=toolset, llm=llm, vector_store=vector_store, embed_fn=embed_fn, reports_path=reports_path,
         chosen={str(k).strip().lower(): str(v) for k, v in (resolved_overrides or {}).items()},
+        question=question,
     )
     history = list(history or [])[-conversation.HISTORY_MAX_TURNS:]
     run = _Run(context, history)
@@ -811,6 +812,7 @@ def stream_ask(
         if rounds == 1:
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)
+            context.question = standalone or question
             run.said = f"{question}\n{standalone}\n{earlier}"
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}

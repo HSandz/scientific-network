@@ -792,6 +792,18 @@ def map_community_findings(
             "plain text without raw counts). Mark relevant=true for every community that contributes to the corpus overview, "
             "and relevant=false only if unrelated."
         )
+    elif mode == "comparison_l0":
+        map_system = (
+            "These sub-community reports belong to the two Level-1 communities being compared. Return 1 item per report id "
+            "with relevant=true and a concise 1-sentence claim (<120 chars, plain text without raw counts) summarizing its "
+            "focus for its side of the comparison (mark relevant=false only if completely off-topic)."
+        )
+    elif mode == "subject_l0":
+        map_system = (
+            "These sub-community reports come from the parent Level-1 community cluster(s) containing the subject. Return 1 item "
+            "per report id with relevant=true and a concise 1-sentence claim (<120 chars, plain text without raw counts) "
+            "summarizing its research focus within the cluster (mark relevant=false only if clearly unrelated)."
+        )
     else:
         map_system = (
             "Return at most 1 item per report id in the batch: relevant=true with a concise 1-sentence claim (<120 chars, "
