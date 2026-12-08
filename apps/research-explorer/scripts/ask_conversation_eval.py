@@ -29,10 +29,15 @@ def restrictions(step):
     result = {key: sorted(value) if isinstance(value, list) else [value] for key, value in filters.items() if value}
     if "year_min" in filters or "year_max" in filters:
         result["year"] = [filters.get("year_min"), filters.get("year_max")]
-    result["subject"] = sorted([
-        (key, item) for key in ("method_id", "task_id", "dataset_id", "topic_id", "dataset_all")
-        for item in result.get(key, [])
-    ])
+    subject_keys = {"method_id", "task_id", "dataset_id", "topic_id", "dataset_all"}
+    subjects = {(key, item) for key in subject_keys for item in result.get(key, [])}
+    if step.get("tool") == "aggregate":
+        # An entity of the grouped type selects rows. Other entity IDs filter the papers.
+        for item in args.get("entity_ids") or []:
+            kind = item.split(":", 1)[0]
+            if kind != args.get("by", "").removesuffix("_year") and f"{kind}_id" in subject_keys:
+                subjects.add((f"{kind}_id", item))
+    result["subject"] = sorted(subjects)
     return result
 
 
