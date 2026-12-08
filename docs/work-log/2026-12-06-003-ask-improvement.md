@@ -1109,3 +1109,26 @@ Final `uv run pytest -q` exited 0 (995 passed, 1 skipped). `make test-quick`
 exited 0 (5/5 steps). The local model returned to 2 slots × 8,192 context
 (exit 0). Commands, payloads and reports are under `r19/`. `main` and
 `origin/main` remain at `68c2339`. R20 approvals are recorded in D049.
+
+### R20 checkpoint (2026-12-08T16:07:45+07:00)
+
+The reviewer-pushed runtime is frozen at `fc7ef31`. W8 docs and test
+coverage are committed. Quick, browser and live tiers exited 0. Recorded
+seven demos and verified JSON and SSE cache hits with v4 staged under
+the frozen app's cache lookup name. The repository's v3 hash still matches.
+
+The full 67-turn Qwen3.5-9B dev diagnostic completed on
+`primeintellect/flex` with no fallback route. Receipts show 272,198 tokens
+and US$0.010274846. All 157 responses identify the approved provider, tier
+and model, and all 87 structured responses validate on the first try.
+The general and writer gates failed on a lost tool trace and the 7/67
+writer fallback rate. The model decisions do not establish a necessary
+runtime fix. The never-stage test-port edits remain local. The runtime
+and recorder match the 9B receipt at `84557d5`, whose test-port commit was
+removed from the branch before the final local runs.
+
+The original held-out vocabulary preflight reported 18 unsupported
+`filters.is_core` assertions and made no model calls. Verified the
+question fields and order match the existing corrected `holdout-v1.1`.
+The single local held-out recording uses those 40 questions with the
+corrected assertions and aggregate-only reporting. The course test follows.
