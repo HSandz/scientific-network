@@ -49,17 +49,58 @@ def assess(case, final):
             return [f"venue:{str(name).lower().removeprefix('venue:')}" for name in names]
         return value
 
-    scopes_match = all(
-        (filters.get("year_min") == value == filters.get("year_max")) if key == "year" else
-        applied(key) == [value]
-        for key, value in scope.items()
-    )
-    if category == "country_filter":
+    def scope_ok(key, value):
+        if key == "year":
+            return filters.get("year_min") == value == filters.get("year_max")
+        if key == "org_id":
+            return filters.get("org_ids") == [value]
+        if key == "position":
+            return filters.get("author_position") == value
+        if key == "direction":
+            return filters.get("citing_direction") == value
+        if key in ("team_size", "multi_country"):
+            return filters.get(key) == value
+        if key == "co_sector":
+            return sorted(filters.get("co_sector") or []) == sorted(value)
+        if key == "venues":
+            return sorted(applied("venue")) == sorted(value)
+        if key == "entity_id":
+            field = "topic_ids" if scope.get("entity_kind") == "topic" else "method_ids"
+            return filters.get(field) == [value]
+        if key == "entity_kind":
+            return True
+        return applied(key) == [value]
+
+    scopes_match = all(scope_ok(key, value) for key, value in scope.items())
+    if category in ("country_filter", "author_position", "team_size", "multi_country", "co_sector"):
         lead = re.sub(r"\[step \d+\]", "", answer.split("\n", 1)[0], flags=re.I)
         numbers = [int(n.replace(",", "")) for n in NUMBER.findall(lead)]
-        leading = next((n for n in numbers if n != scope["year"] or n == expected[0]["n"]), None)
+        leading = next((n for n in numbers if n != scope.get("year") or n == expected[0]["n"]), None)
         returned = step.get("population_papers")
-        match = (step.get("result_kind") in ("series", "paper_list") and leading == returned == expected[0]["n"])
+        match = (step.get("result_kind") in ("series", "paper_list", "ranking", "count") and leading == returned == expected[0]["n"])
+    elif category == "citing_direction":
+        expected_ids = {row["id"] for row in expected}
+        returned_ids = {row.get("id") for row in rows if row.get("id")}
+        returned_n = step.get("population_papers")
+        match = (
+            step.get("result_kind") == "paper_list"
+            and returned_n == len(expected_ids)
+            and returned_ids <= expected_ids
+            and (len(returned_ids) == len(expected_ids) if len(expected_ids) <= 25 else len(returned_ids) >= min(10, len(expected_ids)))
+        )
+    elif category == "venue_compare":
+        by_venue = {row.get("id"): row for row in rows if row.get("id")}
+        match = (
+            step.get("result_kind") == "venue_compare"
+            and len(by_venue) == 2
+            and all(
+                exp["venue"] in by_venue
+                and by_venue[exp["venue"]].get("paper_count") == exp["n"]
+                and by_venue[exp["venue"]].get("total_papers") == exp["total"]
+                and abs(float(by_venue[exp["venue"]].get("share", -1.0)) - exp["share"]) < 0.001
+                for exp in expected
+            )
+        )
     elif category == "country_year":
         match = (
             step.get("result_kind") == "series" and all(row.get("type") in ("Year", "Country") for row in rows)
@@ -75,11 +116,11 @@ def assess(case, final):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("dev", "confirm", "confirm-v2", "confirm-v3"), required=True)
+    parser.add_argument("--suite", choices=("dev", "dev-v2", "confirm", "confirm-v2", "confirm-v3", "confirm-v4"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replay", type=Path)
     args = parser.parse_args()
-    version = args.suite if args.suite.startswith("confirm-v") else f"{args.suite}-v1"
+    version = args.suite if (args.suite.startswith("confirm-v") or args.suite.endswith("-v2")) else f"{args.suite}-v1"
     path = SETS / f"capability-{version}.jsonl"
     cases = jsonl(path)
     out = args.out.resolve()
