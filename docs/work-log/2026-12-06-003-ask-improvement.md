@@ -861,3 +861,50 @@ language models"*), `find_mentions` linked `"language models"` to
 `"hallucination"`, scoping the search to off-topic KG-embedding LLM
 papers before writer fallback dumped `Language Models as Knowledge
 Embeddings [paper:ijcai:2022:318]`. Next: R16 W5.5 global map-reduce.
+
+### 2026-12-08T08:00:37+07:00 — R16 W5.5 global search implemented and adopted (completed)
+
+Registered and froze the 12-question `global-dev-v1` benchmark (4 whole-corpus,
+4 single-subject, 4 L1 comparisons; `sha256: 6eef79671ee29066948e5a44fb2baa612b25b67526358e1d9e645acc127429d0`)
+and `ask_global_eval.py` in `9d4b957` and `0747804`. Baseline at `0747804`
+(2 model slots, 8,192 ctx/slot) recorded median latency **27.427 s**
+(p95 **58.673 s**) across all 15 questions, **30.089 s** (p95 **58.673 s**)
+across the 13 `search_communities` questions, mean whole-corpus L1 coverage
+**0.125** (avg 2/16 reports), and 1 fallback (`gdev-cmp-4`).
+
+Implemented W5.5 hierarchical parallel map-reduce in `3cd47f3` and `12faa24`:
+- **Report selection:** all 16 Level-1 research reports for whole-corpus
+  questions (`all_l1`); Level-0 child reports of matched L1 communities when
+  `find_mentions` links subjects (`subject_l0`, dict-safe `_member_ids`).
+- **Parallel map-reduce:** `ThreadPoolExecutor` bounded by `detect_local_slots`
+  (2 local slots, `batch_size <= 8`, 1 parallel wave), thread-safe `MeteredLLM`
+  and `LLMClient`, diverse community-first claim ranking, and zero failed batches.
+- **Typed numbers and scope:** compact `{value, meaning}` extraction enriched
+  server-side with canonical `scope` and `report`, validated against
+  community `paper_count`/`size`, formatted without raw labels via
+  `grounding.format_value`, with community-scope rules in `_TEXT_ANSWER_SYSTEM`.
+
+On `global-w55` at `12faa24` (2 slots, 0 fallbacks, 0 failed map batches):
+all-question median latency dropped **27.427 -> 21.685 s** (-20.9%, p95
+**58.673 -> 45.669 s**), `search_communities` median dropped **30.089 -> 23.154 s**
+(-23.1%, p95 **58.673 -> 45.669 s**), and whole-corpus L1 coverage rose **0.125 -> 1.000**
+(16/16 L1 reports on all 5 whole-corpus turns). Local single-GPU decode bandwidth
+sharing keeps 2-slot median at 21.7 s (vs the plan's 8–10 s target). In blinded
+**AI-assessed** global prose evaluation (`r16/global-prose`, 30 pooled items across
+4 fresh `research` subagents), `current` scored **2/15** and **2/15** (`12` partial,
+`1` incorrect; `κ=1.0`) while `w55` scored **5/15** and **5/15** (`9` partial, `1`
+incorrect; `κ=0.7458`); pooled agreement was **28/30 (93.33%, κ=0.8522)**
+(`prose_accepted: true`).
+
+Adopted W5.5 under all three pre-registered rules (`r16/dev-w55` and closing ×3
+`r16/closing` at `12faa24`, 1 slot vs `r13/closing`, all exit 0): all 3 closing
+repeats passed general + writer gates (`pass_gate: true`), aggregating
+**141/201** (`47/67 × 3`, `70.15%`) structural, **195/201** (`65/67 × 3`) render,
+**150/177** (`84.75%`) row-kind, **67/67 (`1.0`)** same-plan rate, `conv = 10 × 3`,
+median/p95 latency **4.6812 / 13.6506 s**, median/p95 tokens **3,533 / 12,553**
+(+2.02%, writer share `20.02%`), **6/201 (`2.99%`)** fallbacks, and **0** raw
+labels, misattributions, false claims, non-answer-step numbers, or list misses.
+Restored local model to **2 slots × 8,192 ctx** (`r16/model-restored.json`, exit 0);
+`uv run pytest -q` passed (**989 passed, 1 skipped**, exit 0) and `make test-quick`
+passed (**5/5**, exit 0). `main` untouched at `3557ee9`; no push, paid run, or
+`qa-eval-v1` test run.

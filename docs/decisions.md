@@ -1923,3 +1923,32 @@ retry verdicts were returned. `bb4a19c` restored v1 for Ask while keeping
 the guided retriever and offline evaluation. Retry scoring and live
 stability remain open. See
 [R15 receipts](../reports/runs/WORK-2026-12-06-003/r15/).
+
+On 8 December 2026, R15 retry grading completed (`sha256sum -c r15/retry-prose.sha256`
+8/8 OK). Two fresh independent `research` subagent teams blindly graded the frozen
+80-item retry pool (`AI-assessed`, pooled agreement 75/80 = 93.75%, κ=0.8846):
+`rag-v1` scored 25/40 and 25/40 `correct_and_complete`, while the guided retry
+(`e9ae248`) scored 22/40 and 25/40. Evaluator A missed the predeclared `>= 23`
+(`rag-v1 - 2`) minimum (`accepted: false`). Ask stays on `rag-v1` (`bb4a19c`),
+and the conditional `--runs 3` dev repeat was skipped. Per-case analysis showed
+`text-2` (*"hallucination in language models"*) failed under guided retrieval
+because `find_mentions` linked `"language models"` (`method:Q3621696`) while
+leaving `"hallucination"` unlinked, over-scoping first-pass search.
+
+On 8 December 2026, R16 implemented and adopted **W5.5 hierarchical parallel
+global search** on `ask-w5` (`3cd47f3`, `12faa24`), preserving `rag-v1` local
+search. A 12-question `global-dev-v1` benchmark (`6eef79671ee2...`) plus 3 dev
+cases established baseline latency (**27.427 s** all-question median, **30.089 s**
+`search_communities` median, p95 **58.673 s**) and **0.125** mean whole-corpus
+Level-1 coverage. Selecting all 16 Level-1 research reports for whole-corpus
+queries, Level-0 child communities for linked subjects, parallel `ThreadPoolExecutor`
+map batches bounded by local model slots (2 locally), and typed community-scoped
+numbers cut median global latency to **21.685 s** (`search_communities` **23.154 s**,
+p95 **45.669 s**), raised whole-corpus L1 coverage to **1.000** (16/16), and
+improved **AI-assessed** blinded prose `correct_and_complete` from **2/15 & 2/15**
+to **5/15 & 5/15** (`28/30 = 93.33%` agreement, `κ=0.8522`). All live `dev-v1.1`
+closing repeats (`r16/closing` ×3, 1 slot) passed both mechanical and writer gates
+(`47/67 × 3` structural, `65/67 × 3` render, `67/67` same-plan, `0` raw labels /
+misattributions / false claims / list misses, `6/201` fallbacks). Single-GPU
+bandwidth sharing keeps 2-slot global median at ~21.7 s (vs the plan's 8–10 s
+target). See [R15/R16 log](work-log/2026-12-06-003-ask-improvement.md).
