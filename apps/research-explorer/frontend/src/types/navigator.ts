@@ -326,9 +326,6 @@ export interface AskContext {
   subjects: AskContextEntity[];
   metric?: string | null;
   intent?: { kind: string; by?: string | null; measure?: string | null };
-  scope?: Partial<Record<"sector" | "venue" | "organization_id" | "method_id" | "topic_id" | "task_id" |
-    "dataset_id" | "method_all" | "topic_all" | "task_all" | "dataset_all", string[]>>
-    & { year_min?: number; year_max?: number };
   filters?: { venue?: string | string[]; year_min?: number; year_max?: number };
   /** The successful tool calls that answered the question. */
   calls?: Array<{ tool: string; args: Record<string, unknown> }>;

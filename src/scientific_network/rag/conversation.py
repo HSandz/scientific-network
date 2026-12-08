@@ -16,13 +16,12 @@ can be counted against ``TOKEN_LIMIT``.
 from __future__ import annotations
 
 import json
-import re
 import threading
 from typing import Any, Iterator
 
 from scientific_network.rag.catalog import TOOLS, id_arguments, prepare_args
 from scientific_network.rag.llm import InvalidJSONError
-from scientific_network.rag.tools import UnsupportedRequest, normalize_filters, split_entity_ids
+from scientific_network.rag.tools import UnsupportedRequest, normalize_filters
 
 TOKEN_LIMIT = 50_000
 # A new question is accepted only while this much is left. It is a margin above the largest
@@ -40,16 +39,9 @@ HISTORY_CALL_CHARS = 320
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
 _FILTER_KEYS = ("venue", "year_min", "year_max")
-PAGE_TOOLS = {"aggregate": 500, "rank": 50, "papers": 200, "neighbors": 250, "trend": 100}
+PAGE_TOOLS = {"aggregate": 250, "rank": 50, "papers": 200, "neighbors": 250, "trend": 100}
 PAGE_KINDS = {"ranking", "paper_list", "neighborhood", "trend"}
 PAGE_MAX = 200
-_SCOPE_IDS = ("method", "task", "dataset", "topic", "organization")
-_SCOPE_DIMENSIONS = ("venue", "year", "subject", "sector", "organization")
-_ORDINAL_WORDS = "first second third fourth fifth sixth seventh eighth ninth tenth".split()
-_ORDINAL_RE = re.compile(
-    r"\b(?:the\s+(" + "|".join(_ORDINAL_WORDS) + r"|[0-9]+(?:st|nd|rd|th))|thứ\s+([0-9]+))\b", re.I,
-)
-
 
 
 class MeteredLLM:
@@ -88,7 +80,7 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
             continue
         raw = call.get("args") or {}
         try:
-            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count", "page", "offset")})
+            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count", "page")})
         except UnsupportedRequest:
             continue
         # A trace can show a prefix of a large set. It cannot be reused as the full set.
@@ -97,76 +89,6 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
                 args[f"{key}_count"] = raw[f"{key}_count"]
                 args.pop(key, None)
         yield tool, args
-
-
-def displayed_position(question: str) -> int | None:
-    """Read a single grammatical ordinal. Its interpretation stays with the planner."""
-    positions = set()
-    for match in _ORDINAL_RE.finditer(question.casefold()):
-        value = match[1] or match[2]
-        positions.add(_ORDINAL_WORDS.index(value) + 1 if value in _ORDINAL_WORDS else int(re.match(r"\d+", value)[0]))
-    return next(iter(positions)) if len(positions) == 1 else None
-
-
-def scope_dimension(key: str) -> str:
-    if key in ("year_min", "year_max"):
-        return "year"
-    kind = key.removesuffix("_id").removesuffix("_all")
-    if kind in _SCOPE_IDS[:-1]:
-        return "subject"
-    return "organization" if key == "organization_id" else key
-
-
-def selected_scope(step: dict[str, Any]) -> dict[str, Any]:
-    """Read applied paper restrictions from an answer call, including its subject anchors."""
-    args = step.get("args") or {}
-    filters = normalize_filters({**(step.get("filters") or {}), **(args.get("filters") or {})})
-    if step.get("tool") == "aggregate":
-        grouped = str(args.get("by") or "").removesuffix("_year")
-        for kind, ids in split_entity_ids(args.get("entity_ids") or []).items():
-            if kind != grouped and kind in _SCOPE_IDS and f"{kind}_all" not in filters:
-                filters.setdefault(f"{kind}_id", ids)
-    if step.get("tool") == "trend":
-        subject = args.get("subject_or_kind", "")
-        kind = subject.split(":", 1)[0]
-        if kind in _SCOPE_IDS[:-1]:
-            filters[f"{kind}_id"] = [subject]
-        if len(period := (args.get("period") or [])) == 2:
-            filters.update(year_min=period[0], year_max=period[1])
-    return {key: value for key, value in filters.items() if scope_dimension(key) in _SCOPE_DIMENSIONS}
-
-
-def merge_scope(
-    tool: str, args: dict[str, Any], previous: dict[str, Any], linked: dict[str, list[str]], *, followup: bool,
-) -> dict[str, Any]:
-    """Carry applied restrictions, preserving explicit planner replacements within each dimension."""
-    if not followup or "filters" not in TOOLS[tool].params:
-        return args
-    explicit = args.get("filters") or {}
-    if not isinstance(explicit, dict):
-        return args
-    anchors = split_entity_ids(args.get("entity_ids") or []) if tool == "aggregate" else {}
-    anchors.pop(str(args.get("by") or "").removesuffix("_year"), None)
-    anchored = {f"{kind}_id": ids for kind, ids in anchors.items() if kind in _SCOPE_IDS}
-    effective = selected_scope({"tool": tool, "args": args})
-    replaced = {scope_dimension(key) for key in explicit.keys() | anchored.keys()}
-    # An explicit repeat leaves room for restrictions omitted by the planner, such as a second subject kind.
-    replaced = {dim for dim in replaced if dim in ("year", "venue", "organization", "sector") or (
-        {k: v for k, v in effective.items() if scope_dimension(k) == dim}
-        != {k: v for k, v in previous.items() if scope_dimension(k) == dim}
-    )}
-    changes = {scope_dimension(key) for key, value in linked.items() if previous.get(key) != value}
-    carried = {key: value for key, value in previous.items()
-               if scope_dimension(key) not in replaced | changes and key not in anchored}
-    found = {key: value for key, value in linked.items()
-             if scope_dimension(key) in changes - replaced}
-    filters = {**carried, **found, **explicit}
-    for key, value in list(filters.items()):
-        if key.endswith("_all") and isinstance(value, list) and len(value) == 1:
-            base = f"{key[:-4]}_id"
-            if base not in filters or filters[base] == value:
-                filters[base] = filters.pop(key)
-    return {**args, "filters": filters} if filters else args
 
 
 def ranking_page(history: list[dict[str, Any]]) -> tuple[str, dict[str, Any], int, int] | None:
@@ -182,7 +104,7 @@ def ranking_page(history: list[dict[str, Any]]) -> tuple[str, dict[str, Any], in
     if {"entity_ids_count", "node_id_count"} & raw.keys():
         return None
     end, total = page.get("end"), page.get("total")
-    if type(end) is not int or type(total) is not int or not 0 < end < total or end > PAGE_TOOLS[tool]:
+    if type(end) is not int or type(total) is not int or not 0 < end < min(total, PAGE_TOOLS[tool]):
         return None
     return next(((tool, args, end, total) for tool, args in _history_calls({"calls": [call]})), None)
 
@@ -238,8 +160,6 @@ def known_entities(history: list[dict[str, Any]], toolset: Any) -> dict[str, dic
     ids: list[str] = []
     for turn in reversed(history or []):
         ids += [str(e.get("id")) for e in [*(turn.get("subjects") or []), *(turn.get("entities") or [])] if e.get("id")]
-        ids += [ref for key, values in (turn.get("scope") or {}).items()
-                if key.endswith(("_id", "_all")) and isinstance(values, list) for ref in values]
         for tool, args in _history_calls(turn):
             ids.extend(entity for _, entity in id_arguments(tool, args))
     ids = [i for i in dict.fromkeys(ids) if i.split(":", 1)[0] in _ENTITY_KINDS]
@@ -270,14 +190,14 @@ def history_text(history: list[dict[str, Any]], known: dict[str, dict[str, str]]
         if restrictions:
             lines.append(f"  restricted to: {restrictions}")
         listed = [e for e in (turn.get("entities") or [])[:HISTORY_MAX_RESULTS]]
-        shown = [(position, e, named(e)) for position, e in enumerate(listed, 1)]
-        shown = [(position, e, t) for position, e, t in shown if t]
+        shown = [(e, named(e)) for e in listed]
+        shown = [(e, t) for e, t in shown if t]
         if not latest:
             shown = shown[:_OLDER_RESULTS]
         if shown:
             by = f" by {_one_line(turn['metric'], 60)}" if turn.get("metric") else ""
             lines.append(f"  listed{by}, in this order:")
-            for position, entity, text in shown:
+            for position, (entity, text) in enumerate(shown, 1):
                 extra = " (shown after the answer)" if entity.get("next") else ""
                 if entity.get("rank") and entity["rank"] != position:
                     extra += f" (rank {entity['rank']})"
@@ -425,8 +345,6 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
     }
     last_args = last.get("args") or {}
     filters = last_args.get("filters") or {}
-    scope = {key: value for key, value in selected_scope(last).items()
-             if not isinstance(value, list) or len(value) <= 40}
     calls = []
     for step in (finals if declared is not None else steps):
         if step.get("status", "ok") != "ok" or step["tool"] == "find":
@@ -436,14 +354,13 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         end = (step.get("details") or {}).get("page_end", len(step.get("rows") or []))
         maximum = PAGE_TOOLS.get(step["tool"])
         if (step is last and step.get("result_kind") in PAGE_KINDS and maximum
-                and type(total) is int and end < total and end <= maximum):
+                and type(total) is int and end < min(total, maximum)):
             args["page"] = {"end": end, "total": total}
         calls.append({"tool": step["tool"], "args": args})
     return {
         "entities": list(entities.values()),
         "subjects": list(subjects.values())[:HISTORY_MAX_SUBJECTS],
         "metric": last.get("metric_label") or None,
-        "scope": scope,
         "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (list, str, int))},
         "intent": {
             "kind": last.get("result_kind") or "",
