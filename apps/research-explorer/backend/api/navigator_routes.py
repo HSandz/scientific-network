@@ -32,7 +32,7 @@ class HistoryEntity(BaseModel):
 
 
 class HistoryFilters(BaseModel):
-    venue: Annotated[str, Field(max_length=20)] | Annotated[list[Literal["AAAI", "IJCAI"]], Field(max_length=2)] | None = None
+    venue: str | None = Field(None, max_length=20)
     year_min: int | None = Field(None, ge=1900, le=2100)
     year_max: int | None = Field(None, ge=1900, le=2100)
 
@@ -51,12 +51,6 @@ class HistoryCall(BaseModel):
         return value
 
 
-class HistoryIntent(BaseModel):
-    kind: str = Field("", max_length=40)
-    by: str | None = Field(None, max_length=40)
-    measure: str | None = Field(None, max_length=40)
-
-
 class HistoryTurn(BaseModel):
     """One earlier successful question and what its result was about: never answers or rows."""
 
@@ -66,7 +60,6 @@ class HistoryTurn(BaseModel):
     )
     entities: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_RESULTS)
     subjects: list[HistoryEntity] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_SUBJECTS)
-    intent: HistoryIntent | None = None
     metric: str | None = Field(None, max_length=60)
     filters: HistoryFilters = Field(default_factory=HistoryFilters)
     calls: list[HistoryCall] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_CALLS)
