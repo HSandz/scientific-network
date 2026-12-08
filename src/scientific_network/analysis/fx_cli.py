@@ -1,6 +1,6 @@
 """``research-network final-analysis <stage>``: S1-S3 and trend metrics of the final exam (specification 5), from the enriched graph file.
 
-Stages: sanity, smallworld, ranking, communities, trends, all. Every stage needs explicit --config, --graph and --output paths. Nothing here touches
+Stages: sanity, smallworld, ranking, communities, cores (configs v3 and later), trends, all. Every stage needs explicit --config, --graph and --output paths. Nothing here touches
 the frozen ``analyze`` outputs, ``configs/analysis-release-v1.yaml`` or ``reports/release-v*``.
 """
 
@@ -11,6 +11,7 @@ import csv
 import gzip
 import json
 import resource
+import sys
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -20,10 +21,10 @@ import pandas as pd
 import yaml
 
 from . import communities as comm
-from . import ranking, smallworld, trends
+from . import cores, ranking, smallworld, trends
 from .fx_data import YEARS, Inputs, cumulative_pairs, load_inputs, sanity_check
 
-STAGES = ("sanity", "smallworld", "ranking", "communities", "trends", "report", "all")
+STAGES = ("sanity", "smallworld", "ranking", "communities", "cores", "trends", "report", "all")
 
 
 def add_fx_parser(commands) -> None:
@@ -82,10 +83,26 @@ class Context:
         return self._scores[name]
 
 
+def _peak_rss_mb(platform: str | None = None) -> int:
+    """Peak resident memory in MB: ``ru_maxrss`` is in kilobytes on Linux but in bytes on macOS."""
+    divisor = 1024 * 1024 if (platform or sys.platform) == "darwin" else 1024
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / divisor)
+
+
+def _write_metadata(ctx: Context) -> None:
+    """Merge this run's metadata into ``run-metadata.json``. Written after every stage because the report stage reads the file."""
+    ctx.metadata.update({"config": ctx.cfg["version"], "graph_version": ctx.inputs.graph_version, "graph_sha256": ctx.inputs.graph_sha256, "peak_rss_mb": _peak_rss_mb()})
+    meta_path = ctx.out / "run-metadata.json"
+    previous = json.loads(meta_path.read_text()) if meta_path.exists() else {"stages": {}}
+    previous["stages"].update(ctx.metadata["stages"])
+    previous.update({k: v for k, v in ctx.metadata.items() if k != "stages"})
+    _json(meta_path, previous)
+
+
 def _timed(ctx: Context, stage: str, fn):
     t = time.time()
     result = fn(ctx)
-    ctx.metadata["stages"][stage] = {"seconds": round(time.time() - t, 1), "peak_rss_mb_so_far": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+    ctx.metadata["stages"][stage] = {"seconds": round(time.time() - t, 1), "peak_rss_mb_so_far": _peak_rss_mb()}
     ctx.log(f"[{stage}] {ctx.metadata['stages'][stage]}")
     return result
 
@@ -413,6 +430,103 @@ def stage_communities(ctx: Context) -> dict:
     return summary
 
 
+# --- cores (S3 "hạt nhân", D050) ---------------------------------------------------------------------------------------
+
+def _published_membership(ctx: Context, name: str, ids: list[str]) -> list[int]:
+    path = ctx.out / "communities" / f"membership-{name}.csv.gz"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: run the communities stage first")
+    level0 = dict(zip(*pd.read_csv(path, dtype={"id": str})[["id", "level0"]].T.values))
+    return [int(level0[i]) for i in ids]
+
+
+def _items_joining(inputs: Inputs, name: str) -> dict[str, list[str]]:
+    """Paper -> the N1 researchers (authors) or N2 organizations (affiliation triples) it joins."""
+    if name == "N1":
+        return inputs.paper_authors
+    joined: dict[str, set[str]] = defaultdict(set)
+    for _r, paper, org in inputs.affiliation_triples:
+        joined[paper].add(org)
+    return {p: sorted(o) for p, o in joined.items()}
+
+
+def _member_row(inputs: Inputs, node_id: str, name: str, coreness: int, community: int, pagerank: float) -> dict:
+    row = {"id": node_id, "name": inputs.name(node_id), "coreness": coreness, "community": community, "pagerank": pagerank}
+    if name == "N1":
+        orgs = sorted(inputs.researcher_orgs.get(node_id, {}).items(), key=lambda x: (-x[1], x[0]))[:3]
+        row["organizations"] = "; ".join(inputs.name(o) for o, _n in orgs)
+        row["papers"] = len(inputs.researcher_papers.get(node_id, ()))
+    else:
+        row["papers"] = len(inputs.org_papers.get(node_id, ()))
+    return row
+
+
+def stage_cores(ctx: Context) -> dict:
+    cfg, inputs = ctx.cfg["cores"], ctx.inputs
+    out = ctx.out / "cores"
+    summary: dict = {"definition": cfg["definition"], "networks": {}}
+    for name in cfg["networks"]:
+        ctx.log(f"cores {name}")
+        g = cores.simple(inputs.networks[name])
+        ids = g.vs["id"]
+        membership = _published_membership(ctx, name, ids)
+        pr_by_id = dict(zip(ctx.scores(name)["id"], ctx.scores(name)["pagerank"]))
+        pagerank = [float(pr_by_id[i]) for i in ids]
+        joining = _items_joining(inputs, name)
+
+        coreness, profile = cores.core_profile(g)
+        inner = cores.innermost_core(g, coreness, joining)
+        g_strict = cores.strict(inputs.networks[name], cfg["strict_variant"]["min_support"])
+        coreness_strict, profile_strict = cores.core_profile(g_strict)
+        inner_strict = cores.innermost_core(g_strict, coreness_strict, joining)
+        rc = cores.normalized_rich_club(g, replicates=cfg["rich_club"]["replicates"], swaps_per_edge=cfg["rich_club"]["swaps_per_edge"],
+                                        seed=ctx.seed + cfg["rich_club"]["seed_offset"], min_club_size=cfg["rich_club"]["min_club_size"])
+        nuclei = cores.community_nuclei(g, coreness, membership, pagerank, minimum_size=cfg["community_nuclei"]["minimum_community_size"],
+                                        top_n=cfg["community_nuclei"]["top_n"])
+        k_overlap = [cores.core_community_overlap(coreness, membership, k) for k in sorted({inner["k_max"], *[k for k in cfg["overlap_at_k"] if k <= inner["k_max"]]})]
+
+        def members(block: dict, core_numbers: list[int]) -> list[dict]:
+            rows = []
+            for i, comp in enumerate(block["components"]):
+                for v in sorted(comp["vertices"], key=lambda v: (-pagerank[v], v)):
+                    rows.append({"component": i, **_member_row(inputs, ids[v], name, core_numbers[v], membership[v], pagerank[v])})
+            return rows
+
+        def strip(block: dict) -> dict:
+            return {**block, "components": [{k: v for k, v in c.items() if k != "vertices"} for c in block["components"]]}
+
+        inner_rows, inner_strict_rows = members(inner, coreness), members(inner_strict, coreness_strict)
+        _csv(out / f"innermost-core-{name}.csv", inner_rows)
+        _csv(out / f"innermost-core-strict-{name}.csv", inner_strict_rows)
+        _csv(out / f"coreness-{name}.csv.gz", [{"id": i, "coreness": c, "coreness_strict": s, "community": m}
+                                                for i, c, s, m in zip(ids, coreness, coreness_strict, membership)])
+        nucleus_rows = [{**{k: v for k, v in r.items() if k != "nucleus_top"},
+                         "nucleus_top": "; ".join(inputs.name(ids[v]) for v in r["nucleus_top"])} for r in nuclei]
+        _csv(out / f"community-nuclei-{name}.csv", nucleus_rows)
+        _csv(out / f"rich-club-{name}.csv", rc["rows"])
+        dist = Counter(coreness)
+        result = {
+            "network": name, "nodes": g.vcount(), "edges": g.ecount(), "k_max": inner["k_max"],
+            "coreness_distribution": {str(k): dist[k] for k in sorted(dist)},
+            "profile": profile, "innermost_core": strip(inner),
+            "strict_variant": {"min_support": cfg["strict_variant"]["min_support"], "edges": g_strict.ecount(), "k_max": inner_strict["k_max"],
+                               "profile": profile_strict, "innermost_core": strip(inner_strict),
+                               "innermost_overlap_with_all_edges_core": len({ids[v] for c in inner_strict["components"] for v in c["vertices"]}
+                                                                            & {ids[v] for c in inner["components"] for v in c["vertices"]})},
+            "rich_club": rc, "core_community_overlap": [{k: v for k, v in o.items() if k != "per_community"} | {"per_community": o["per_community"][:10]} for o in k_overlap],
+            "community_nuclei": nucleus_rows,
+        }
+        _json(out / f"cores-{name}.json", result)
+        single = [c["largest_single_item_share"] for c in inner["components"]]
+        summary["networks"][name] = {
+            "k_max": inner["k_max"], "innermost_nodes": inner["nodes"], "innermost_components": len(inner["components"]),
+            "innermost_largest_single_paper_share": single, "strict_k_max": inner_strict["k_max"], "strict_innermost_nodes": inner_strict["nodes"],
+            "rich_club_k_range": rc["k_range"], "rich_club_degrees_share": rc["rich_club_degrees_share"],
+            "communities_with_nucleus": len(nuclei)}
+    _json(out / "cores-summary.json", summary)
+    return summary
+
+
 # --- trends --------------------------------------------------------------------------------------------------------------
 
 def _flat(row: dict) -> dict:
@@ -478,16 +592,17 @@ def stage_report(ctx: Context) -> dict:
 def run_final_analysis(args) -> tuple[dict, int]:
     ctx = Context(args)
     ctx.out.mkdir(parents=True, exist_ok=True)
-    stages = ("sanity", "smallworld", "ranking", "communities", "trends", "report") if args.stage == "all" else (args.stage,)
-    fns = {"sanity": stage_sanity, "smallworld": stage_smallworld, "ranking": stage_ranking, "communities": stage_communities, "trends": stage_trends, "report": stage_report}
+    if args.stage == "cores" and "cores" not in ctx.cfg:
+        raise SystemExit(f"{args.config} declares no cores section (added in analysis-final-exam-v3, D050)")
+    if args.stage == "all":
+        # cores runs only for configs that declare it (v3 and later); v1 and v2 reruns keep their original stage list
+        stages = ("sanity", "smallworld", "ranking", "communities", *(("cores",) if "cores" in ctx.cfg else ()), "trends", "report")
+    else:
+        stages = (args.stage,)
+    fns = {"sanity": stage_sanity, "smallworld": stage_smallworld, "ranking": stage_ranking, "communities": stage_communities, "cores": stage_cores,
+           "trends": stage_trends, "report": stage_report}
     result = {}
     for s in stages:
         result[s] = _timed(ctx, s, fns[s])
-    ctx.metadata.update({"config": ctx.cfg["version"], "graph_version": ctx.inputs.graph_version, "graph_sha256": ctx.inputs.graph_sha256,
-                         "peak_rss_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)})
-    meta_path = ctx.out / "run-metadata.json"
-    previous = json.loads(meta_path.read_text()) if meta_path.exists() else {"stages": {}}
-    previous["stages"].update(ctx.metadata["stages"])
-    previous.update({k: v for k, v in ctx.metadata.items() if k != "stages"})
-    _json(meta_path, previous)
+        _write_metadata(ctx)
     return result, 0

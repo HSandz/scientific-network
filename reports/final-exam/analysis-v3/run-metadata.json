@@ -1,0 +1,36 @@
+{
+ "stages": {
+  "sanity": {
+   "seconds": 0.3,
+   "peak_rss_mb_so_far": 1423
+  },
+  "smallworld": {
+   "seconds": 1734.9,
+   "peak_rss_mb_so_far": 1423
+  },
+  "ranking": {
+   "seconds": 121.0,
+   "peak_rss_mb_so_far": 1423
+  },
+  "communities": {
+   "seconds": 214.0,
+   "peak_rss_mb_so_far": 1423
+  },
+  "cores": {
+   "seconds": 8.0,
+   "peak_rss_mb_so_far": 1423
+  },
+  "trends": {
+   "seconds": 0.9,
+   "peak_rss_mb_so_far": 1423
+  },
+  "report": {
+   "seconds": 0.9,
+   "peak_rss_mb_so_far": 1291
+  }
+ },
+ "config": "analysis-final-exam-v3",
+ "graph_version": "enriched-cb371912e308",
+ "graph_sha256": "9a0d55ade3cc5954267ee3cfc73d46e11476b5fafe359852cf64354c5f4f0f11",
+ "peak_rss_mb": 1291
+}

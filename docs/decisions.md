@@ -2361,3 +2361,27 @@ recipe). Hosted 9B, AI-assessed, against released R28: paraphrase subset
 12/12 vs 11/12 (`2ecb402`); standard 15 structural 11/15 vs 13/15 (12/15
 AI-assessed, losing the two cases those lines covered); fresh set written
 before any run 5/6 vs 4/6 (`4ae401e` vs `6d52c45`, same day). Released.
+
+## D050 — S3 "hạt nhân" is the network core: k-core decomposition and rich club, analysis v3 (2026-11-30)
+
+Numbered D048 on branch `feature/s3-network-core`; renumbered D050 when merged into `main` on 2026-12-09, because `main` had taken D048 for the public data release. The note on the D046/D047 release window below is historical: D047 was released before this merge.
+
+The user supplied the original Vietnamese rubric. Item S3 reads "Phát hiện cộng đồng và tìm hạt nhân trong mạng xã hội đã xây dựng":
+detect communities and find the **nucleus (core)** of the network. The translation in `docs/final-exam/requirements.md` ("find individuals")
+missed the core, and no core analysis existed. Analysis only: graphs v4 and v5, analysis v1 and v2 outputs, the app and the deployment are unchanged.
+
+- **Method.** A `cores` stage in `final-analysis` on N1 (co-authorship) and N2 (organization collaboration): k-core decomposition on the
+  undirected simple graph, the k-core profile, the innermost (k_max) core with its members, a strict variant on edges supported by at least two
+  distinct papers, a normalized rich-club coefficient against 20 degree-preserving rewirings, and the nucleus of each headline Leiden community
+  (members with the community's highest core number). Rules are declared in `configs/analysis-final-exam-v3.yaml` before the run.
+- **Hyper-authorship check.** A paper with many authors makes a clique, so a co-authorship k_max core can be a single paper. Each innermost
+  component reports the largest share of its members joined by one paper; a share of 1.0 is reported as one paper's clique. The strict variant is
+  the repeated-collaboration reading.
+- **Input.** This clone has no private data, so v3 reads the public graph of the draft `data-v1` release (same graph version
+  `enriched-cb371912e308`; evidence excerpts replaced by hashes). Every other config section is copied from v2, and the v3 S1–S3 and trend
+  outputs are compared with `analysis-v2` to show the structure is unchanged.
+- **App.** The Navigator keeps reading `analysis-v2`. Showing the core in the app is separate work, to ship with the D046/D047 release window,
+  because any push under `src/scientific_network/**` runs the API deploy workflow.
+- **Translation notes corrected** in `docs/final-exam/requirements.md`: S3 core; K2 "prefer RAG methods that use graph representations,
+  such as GraphRAG" (not "forum icons"); four application options, not five.
+- Related work: [WORK-2026-11-30-002](work-log/2026-11-30-002-s3-network-core.md).

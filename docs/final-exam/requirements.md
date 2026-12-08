@@ -25,16 +25,16 @@ graphs by analyzing text data.
 | --- | --- |
 | S1. Prove the small-world property (average shortest distance across the entire network) | 0.5 |
 | S2. Rank nodes with a graph ranking algorithm (e.g. PageRank) | 0.5 |
-| S3. Detect communities and find individuals in the network | 0.5 |
+| S3. Detect communities and find the core ("hạt nhân") of the network | 0.5 |
 
-**Knowledge-graph application (4.5).** One of five applications; we chose
+**Knowledge-graph application (4.5).** One of four applications; we chose
 "analyzing research trends in scientific articles: which topics are trending, which
 well-known groups are interested in which issues".
 
 | Item | Points |
 | --- | --- |
 | K1. Choose a small language model with ≤9B parameters for data analysis and processing | 1.0 |
-| K2. Symbolic social network as a graph, knowledge visualization, and RAG; GraphRAG-style community-based RAG preferred | 0.5 |
+| K2. Represent the social network as a knowledge graph and apply RAG, preferring RAG methods that use graph representations, such as GraphRAG | 0.5 |
 | K3. Application using multi-hop reasoning over the graph and its communities | 3.0 |
 
 The product must demonstrate social-media (social-network) analysis, have a
@@ -57,6 +57,19 @@ arXiv.
 
 The rubric reads as a translation, and three phrases are interpreted here. If the
 original wording says otherwise, correct these notes first.
+
+> **Correction, 2026-11-30 (D050), from the original Vietnamese rubric.** S3 is
+> "Phát hiện cộng đồng và tìm **hạt nhân** trong mạng xã hội đã xây dựng": detect
+> communities and find the network's **core (nucleus)**, not "individuals". It is
+> answered by the k-core and rich-club analysis in `analysis-final-exam-v3`
+> (community nuclei included), next to the existing key individuals. K2 is "Biểu
+> diễn mạng xã hội đã xây dựng được dưới hình thức đồ thị tri thức và áp dụng kỹ
+> thuật RAG (ưu tiên các nhóm RAG dùng biểu diễn trên đồ thị như GraphRAG)":
+> represent the network as a knowledge graph and apply RAG, preferring graph-based
+> RAG such as GraphRAG. The "forum icons" reading below was a mistranslation; the
+> community-based GraphRAG built under it still meets the item. The original lists
+> four application options. The ≤9 billion parameter reading ("nhỏ hơn hoặc bằng 9
+> tỷ tham số") is confirmed. The notes below are kept as first written.
 
 - **"Forum icons on graphs like GraphRAG"** is read as *communities*. GraphRAG
   retrieves over detected communities and their generated summaries, so K2 and K3
