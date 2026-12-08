@@ -2194,7 +2194,8 @@ class RAGToolset:
             together = (" Every entity listed in organization_all or researcher_all must be on the same paper: list "
                         "one ID per party."
                         if any(flt.get(key) for key in ALL_PARTY_FILTERS) else "")
-            note = f"No papers match {scope}.{together} {self._year_note(flt)}".strip()
+            note = (f"No papers match {scope}.{together} {self._year_note(flt)} If a filter here is not in the "
+                    "question, run again without it.").replace("  ", " ").strip()
         else:
             note = f"{total} paper{'s' if total != 1 else ''} match {scope}."
             if total > len(rows):
