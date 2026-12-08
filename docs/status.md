@@ -15,7 +15,7 @@
 - [x] **D046 + D047 + D049 release:** R21 deployed affiliation index v2 and demo cache v4. [Production receipt](reference/navigator-ask-v2-production-2026-12-08.json)
 - [x] **R24 Ask remaining capability dimensions (`ask-w5` `a64ba08`):** code-side executors for `author_position`, `team_size`, `citing_direction`, `multi_country`, `co_sector`, and `venue_compare`; offline parity 0 diffs (`dev`, `conversation`, `global`); live `cap-dev-v2` 49/52 (0 sub), `confirm-v4` 11/12 (0 sub), `dev-v1.1` 48/67 (`pass_gate: true`, 5.2487 s median).
 - [x] **R28 Ask without rule-based parsing:** released from `ask-w5` (see work log R28 checkpoint and production receipt).
-- [x] **R29 Ask general fixes:** wording regexes removed, writer context and `series` fixes, all-of filters; released (`1df1ecd`).
+- [x] **R29 Ask general fixes:** wording regexes removed, writer context and `series` fixes, all-of filters; released (`1df1ecd`, image `sha-15934e7`; [receipt](reference/navigator-ask-r29-production-2026-12-09.json), smoke 6/6).
 - [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md)): some 29 Nov acceptance checks still fail (item 3).
 - [x] **GitHub data release:** [`data-v1`](https://github.com/HSandz/scientific-network/releases/tag/data-v1) is public.
 - [ ] **Zenodo data deposit:** [draft](https://zenodo.org/uploads/24746940) has manifest and reserved DOI; archive transfer pending.

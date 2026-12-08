@@ -1702,3 +1702,23 @@ frozen expected rows, not a human annotation.
   themes). At `d4eba22`: 11/12, 12/15, 4/6. Same-scale as R28 (11, 13, 4)
   with its presentation errors fixed; released. Per the user (2026-12-09), no
   further per-question patches: remaining misses are known gaps.
+
+### R29 release (2026-12-09)
+
+- Pushed `15934e7` (code `1df1ecd`) to `main` and `ask-w5`. Offline checks
+  success (48120021065), Deploy Azure API success (48120021356,
+  `AZURE_API_DEPLOYMENT_VERIFIED`); VM runs `sha-15934e7…` (healthy), public
+  health ok on `enriched-cb371912e308`.
+- Process error: the second preflight failed its free-disk gate (6.38 GiB,
+  needs 8) and the push went ahead because the command was chained with `;`.
+  Two unused API images (`sha-3b5b748`, `sha-4657675`; neither active nor
+  rollback) were removed during the deploy (13 GiB free), and the deploy
+  passed its own checks. Future pushes must be gated on the preflight exit
+  code.
+- Production smoke (`r29/smoke.py`, one-off compose container, 9B
+  PrimeIntellect flex): 6/6, 28,349 tokens. CAS 576; IJCAI 2023 Japan 16;
+  IJCAI companies Tencent 63 / Alibaba 54 / Huawei 40; Tsinghua first author
+  243; Vietnam 26 (no table size in the prose); `hello` chat reply.
+- Receipt: [`docs/reference/navigator-ask-r29-production-2026-12-09.json`](../reference/navigator-ask-r29-production-2026-12-09.json).
+- Next: conversation follow-ups (weakest measured area). Known gaps listed in
+  `docs/status.md`; not patched per question (user, 2026-12-09).
