@@ -15,13 +15,15 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from ask_regression_score import aggregate, scorability, score
-from ask_regression_openrouter import BASE_URL, KEY_ENV, MODEL, OpenRouterRecorder, RecordingStopped
+from ask_regression_openrouter import (
+    BASE_URL, KEY_ENV, MODEL, PROVIDER_SLUG, SERVICE_TIER, TOKEN_CAP, OpenRouterRecorder, RecordingStopped,
+)
 
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parents[1]
 SETS = APP / "tests" / "ask-regression"
-C_COMMIT = "efd74de"
-RUNTIME_PATHS = ("src/scientific_network/rag", "apps/research-explorer/backend", "configs/rag-v1.yaml")
+FROZEN_COMMIT = "fc7ef31"
+RUNTIME_PATHS = ("src", "apps/research-explorer/backend", "apps/research-explorer/frontend/src", "configs/rag-v1.yaml")
 
 
 def jsonl(path):
@@ -184,16 +186,19 @@ def parse_args(argv=None):
     parser.add_argument("--suite", choices=("dev", "holdout"), required=True)
     parser.add_argument("--suite-version", choices=("1", "1.1"))
     parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--dev-prefix", type=int, help="use the first N dev cases in frozen suite order")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--holdout-final", action="store_true", help="write holdout details for the final W8 run")
     args = parser.parse_args(argv)
     if args.runs < 1 or (args.suite == "holdout" and args.runs != 1):
         parser.error("choose at least one run, or exactly one for holdout")
+    if args.dev_prefix is not None and (args.suite != "dev" or args.dev_prefix < 1):
+        parser.error("--dev-prefix requires a positive count on the dev suite")
     if args.holdout_final and (args.suite != "holdout" or args.replay):
         parser.error("--holdout-final is for a new holdout run")
     if args.provider == "openrouter":
         if not (args.in_process and args.suite == "dev" and args.runs == 1 and args.remote_model == MODEL
-                and args.suite_version in (None, "1") and args.slots is None):
+                and args.suite_version in (None, "1.1") and args.slots is None):
             parser.error(f"OpenRouter requires --in-process --suite dev --runs 1 --remote-model {MODEL} and no --slots")
     elif args.remote_model or args.resume:
         parser.error("--remote-model and --resume require --provider openrouter")
@@ -207,12 +212,13 @@ def git(*args):
 def remote_source():
     if git("status", "--porcelain", "--", *RUNTIME_PATHS):
         raise RecordingStopped("commit or clear Ask runtime edits before recording")
-    baseline = git("rev-parse", C_COMMIT).decode().strip()
+    baseline = git("rev-parse", FROZEN_COMMIT).decode().strip()
     runtime = git("ls-tree", "-r", "HEAD", "--", *RUNTIME_PATHS)
     if runtime != git("ls-tree", "-r", baseline, "--", *RUNTIME_PATHS):
-        raise RecordingStopped("Ask runtime source differs from accepted C")
+        raise RecordingStopped("Ask runtime source differs from the R20 freeze")
     return {
-        "provider": "openrouter", "model": MODEL, "c_commit": baseline,
+        "provider": "openrouter", "model": MODEL, "frozen_commit": baseline,
+        "provider_slug": PROVIDER_SLUG, "service_tier": SERVICE_TIER, "token_cap": TOKEN_CAP,
         "source_sha256": hashlib.sha256(runtime).hexdigest(),
     }
 
@@ -230,13 +236,17 @@ def recorded_prefix(payload_path, cases):
 def main(argv=None):
     parser, args = parse_args(argv)
     remote = args.provider == "openrouter"
-    version = args.suite_version or ("1" if remote else "1.1")
+    version = args.suite_version or "1.1"
     cases_path = SETS / f"{args.suite}-v{version}.jsonl"
     if not cases_path.is_file():
         parser.error("suite version is unavailable")
     cases = jsonl(cases_path)
     if not cases or len({case["id"] for case in cases}) != len(cases):
         parser.error("expected a nonempty suite with distinct IDs")
+    if args.dev_prefix is not None:
+        if args.dev_prefix > len(cases):
+            parser.error("--dev-prefix exceeds the frozen development suite")
+        cases = cases[:args.dev_prefix]
     vocabulary = scorability(cases)
     if args.check_scorability or vocabulary["unsupported"]:
         print(json.dumps(vocabulary, indent=2))
@@ -257,6 +267,8 @@ def main(argv=None):
         "suite_sha256": hashlib.sha256(cases_path.read_bytes()).hexdigest(),
         "scorability": vocabulary,
     }
+    if args.dev_prefix is not None:
+        suite_metadata["dev_prefix"] = args.dev_prefix
     if args.replay:
         metadata = {**suite_metadata, "source": str(args.replay)}
         (args.out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
@@ -335,6 +347,7 @@ def main(argv=None):
             if client:
                 metadata.update(
                     billed_usd=str(client.cost), resume_cost_reserve_usd=str(client.cost_floor),
+                    total_tokens=client.tokens, outstanding_token_reserve=sum(client.pending_tokens.values()),
                     served_providers=sorted({r["served_provider"] for r in client.receipts if r.get("served_provider")}),
                     served_models=sorted({r["served_model"] for r in client.receipts if r.get("served_model")}),
                 )

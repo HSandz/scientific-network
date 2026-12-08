@@ -221,6 +221,8 @@ def test_regression_provider_is_local_by_default(checks):
     assert remote.remote_model == MODEL
     for invalid in (
         ["--in-process", "--suite", "holdout", *approved],
+        ["--in-process", "--suite", "holdout", "--dev-prefix", "1"],
+        ["--in-process", "--suite", "dev", "--suite-version", "1", *approved],
         ["--in-process", "--suite", "dev", "--runs", "2", *approved],
         ["--api", "http://localhost:8000", "--suite", "dev", *approved],
         ["--api", "https://openrouter.ai", "--suite", "dev"],
@@ -248,11 +250,14 @@ def test_openrouter_records_repair_and_redacts_provider_echoes(checks, monkeypat
         assert request.url.host == "openrouter.ai"
         body = json.loads(request.content)
         calls.append(body)
+        assert body["provider"] == {"order": ["primeintellect/flex"], "allow_fallbacks": False}
+        assert body["service_tier"] == "flex"
         if len(calls) == 3:
             return httpx.Response(503, json={"error": {"message": key}})
         raw = f"invalid JSON with {key}" if len(calls) == 1 else json.dumps({"answer": key})
         return httpx.Response(200, json={
-            "provider": key, "model": MODEL, "usage": {"cost": 0.125, "prompt_tokens": 13, "completion_tokens": 2},
+            "provider": "PrimeIntellect", "model": MODEL,
+            "usage": {"cost": 0.125, "prompt_tokens": 13, "completion_tokens": 2},
             "choices": [{"message": {"content": raw}, "finish_reason": "stop"}],
         })
 
@@ -264,6 +269,7 @@ def test_openrouter_records_repair_and_redacts_provider_echoes(checks, monkeypat
         assert result.parsed == {"answer": "[REDACTED]"}
         assert result.attempts == 2
         assert str(client.cost) == "0.250"
+        assert client.tokens == 30
         assert all(call["response_format"]["json_schema"]["strict"] for call in calls)
         assert key not in json.dumps(calls)
         assert "[REDACTED]" in calls[1]["messages"][2]["content"]
@@ -302,3 +308,42 @@ def test_openrouter_stops_after_billed_cap_without_another_request(checks, monke
             assert not failure.value.resumable
         assert len(requests) == 1
         assert str(client.cost) == "5.01"
+
+
+def test_openrouter_reserves_the_next_request_before_crossing_token_cap(checks, monkeypatch):
+    from io import StringIO
+
+    import httpx
+    from ask_regression_openrouter import BASE_URL, KEY_ENV, MODEL, TOKEN_CAP, OpenRouterRecorder, RecordingStopped
+    from scientific_network.rag.llm import LLMConfig
+
+    key = "test-only-key"
+    monkeypatch.setenv(KEY_ENV, key)
+    previous = [{"event": "response", "attempt": 1, "prompt_tokens": TOKEN_CAP - 5, "completion_tokens": 1}]
+    with OpenRouterRecorder(
+        LLMConfig(BASE_URL, MODEL, api_key_env=KEY_ENV), key=key, ledger=StringIO(), previous=previous,
+        transport=httpx.MockTransport(lambda request: pytest.fail("a capped request reached the provider")),
+    ) as client:
+        with pytest.raises(RecordingStopped, match="350,000-token cap"):
+            client.complete(prompt_version="test", system="System", user="Question")
+        assert len(client.receipts) == 1
+
+
+def test_openrouter_stops_on_a_mismatched_provider(checks, monkeypatch):
+    from io import StringIO
+
+    import httpx
+    from ask_regression_openrouter import BASE_URL, KEY_ENV, MODEL, OpenRouterRecorder, RecordingStopped
+    from scientific_network.rag.llm import LLMConfig
+
+    key = "test-only-key"
+    monkeypatch.setenv(KEY_ENV, key)
+    response = {"provider": "Other", "model": MODEL, "service_tier": "flex",
+                "usage": {"cost": 0.001, "prompt_tokens": 20, "completion_tokens": 4}}
+    with OpenRouterRecorder(
+        LLMConfig(BASE_URL, MODEL, api_key_env=KEY_ENV), key=key, ledger=StringIO(),
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json=response)),
+    ) as client:
+        with pytest.raises(RecordingStopped, match="outside the approved route"):
+            client.complete(prompt_version="test", system="System", user="Question")
+        assert client.tokens == 24
