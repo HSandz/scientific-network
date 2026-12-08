@@ -296,7 +296,11 @@ class _Run:
         ids = id_arguments(tool, args)
         if len(ids) > MAX_ENTITY_ARGUMENTS:
             raise UnsupportedRequest(f"Call exceeds {MAX_ENTITY_ARGUMENTS} entity IDs. Narrow the source set.")
+        seen = set()
         for parameter, value in ids:
+            if (parameter, value) in seen:
+                raise UnsupportedRequest(f"{parameter} lists {value} twice; list each entity once.")
+            seen.add((parameter, value))
             if not looks_like_id(value):
                 raise UnsupportedRequest(f"{parameter} needs a graph ID, but {value!r} is a name. Use find first.")
             if value not in self.allowed_ids:
@@ -389,7 +393,8 @@ class _Run:
                 resolved = self._resolve(raw_args)
             except LookupError as missing:
                 return self._record(number, tool, raw_args, depends, "skipped",
-                                    f"Not run, because step {missing.args[0]} returned nothing.")
+                                    f"Not run, because step {missing.args[0]} returned nothing. Run it again "
+                                    "without that reference if its other arguments are enough.")
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
             args, unstated = self._stated_venues(args)
             repairs += unstated

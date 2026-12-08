@@ -2191,7 +2191,9 @@ class RAGToolset:
         total = len(ids)
         order = "newest first" if sort == "recent" else "most cited inside the corpus first"
         if total == 0:
-            note = f"No papers match {scope}. {self._year_note(flt)}".strip()
+            together = (" Every entity listed in organization_all or researcher_all must be on the same paper."
+                        if any(flt.get(key) for key in ALL_PARTY_FILTERS) else "")
+            note = f"No papers match {scope}.{together} {self._year_note(flt)}".strip()
         else:
             note = f"{total} paper{'s' if total != 1 else ''} match {scope}."
             if total > len(rows):

@@ -157,3 +157,29 @@ def test_r29_series_population_is_the_entities_own_papers():
     # Org A has P1 and P4 in 2024; the five-paper collection is only each row's share denominator.
     assert res.population_papers == 2
     assert [(r["year"], r["paper_count"]) for r in res.rows] == [(2024, 2)]
+
+
+def test_r29_an_entity_listed_twice_is_returned_for_correction():
+    toolset = _fixture_toolset()
+    seen = []
+
+    class LLM:
+        def __init__(self):
+            self.n = 0
+
+        def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
+            self.n += 1
+            if schema_name != "decision":
+                return SimpleNamespace(content="Org B has 3 papers [step 1].", parsed=None,
+                                       prompt_tokens=1, completion_tokens=1, cache_hit=False)
+            seen.append(user)
+            ids = ["organization:B", "organization:B"] if self.n == 1 else ["organization:A", "organization:B"]
+            return SimpleNamespace(content="{}", parsed={
+                "language": "en", "question": "q", "action": "call_tools", "then": "answer", "message": "",
+                "answer_steps": [1], "calls": [{"tool": "series", "args": {"entity_ids": ids, "measure": "paper_count"}}]},
+                prompt_tokens=1, completion_tokens=1, cache_hit=False)
+
+    res = agent.run_ask("Compare Tsinghua University and Org B per year", toolset=toolset, llm=LLM())
+    assert any("twice" in user for user in seen[1:])
+    assert res["agent"]["tool_calls"] == 1
+    assert {row["id"] for row in res["steps"][-1]["rows"]} == {"organization:A", "organization:B"}
