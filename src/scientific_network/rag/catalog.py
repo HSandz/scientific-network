@@ -92,16 +92,7 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "year_min": _i(),
     "year_max": _i(),
     "query_text": _s(),
-    "country": _list(_s()),
     "sector": _list(_s(enum=list(SECTORS))),
-    "author_position": _s(enum=["first", "last"]),
-    "team_size": _i(),
-    "team_size_min": _i(),
-    "team_size_max": _i(),
-    "citing_direction": _s(enum=["incoming", "cited_by"]),
-    "multi_country": {"type": "boolean"},
-    "co_sector": _list(_s(enum=list(SECTORS))),
-    "venue_compare": {"type": "boolean"},
     **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
@@ -541,7 +532,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
         "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
-        {"by": _s(enum=list(GROUPINGS)),
+        {"by": _s(enum=[kind for kind in GROUPINGS if kind not in {"country", "country_year", "country_pair"}]),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
          "after_year": _i(), "only_increased": {"type": "boolean"},
@@ -701,14 +692,8 @@ def catalog_text() -> str:
     lines.append(
         f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
         "For example dataset_id means any listed dataset, dataset_all requires them all in the same paper. "
-        "Other *_all filters work the same way. country takes ISO codes or names (e.g. JP, Germany). "
-        "sector limits organizational affiliations (academia=universities, industry=companies); "
-        "co_sector requires all listed sectors on the same paper. author_position restricts organization_id/researcher_id "
-        "to first or last author. team_size/team_size_min/team_size_max filter author count. "
-        "citing_direction='incoming' returns papers that cite the matched papers. multi_country=true requires >=2 countries. "
-        "venue_compare=true with aggregate(by='venue', metric='paper_count', filters={..., venue_compare:true}) returns both counts and shares. "
-        "Never call find() for a country or for AAAI/IJCAI; pass them directly in filters.country and filters.venue. "
-        "For 'how many papers', use papers(limit=1, filters={...}). For author_position or citing_direction on an organization, put its ID in filters.organization_id. "
-        "query_text filters literal title text. Give only the filters the question needs; without venue both venues are included."
+        "Other *_all filters work the same way. sector limits organizational affiliations: academia includes universities; "
+        "industry covers companies. query_text filters literal title text. "
+        "Give only the filters the question needs; without venue both venues are included."
     )
     return "\n".join(lines)

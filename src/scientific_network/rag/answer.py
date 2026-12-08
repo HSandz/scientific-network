@@ -22,7 +22,7 @@ import time
 from typing import Any, Iterable
 import unicodedata
 
-
+from scientific_network.rag.constraints import scope_sentence, unapplied_claims
 from scientific_network.rag.grounding import (
     ALWAYS_KNOWN as _ALWAYS_KNOWN,
     BRACKET_RE as _BRACKET_RE,
@@ -184,6 +184,8 @@ def writer_trace(
             for key in ("note", "caveats"):
                 if step.get(key):
                     entry[key] = step[key]
+            if scope := scope_sentence([step], "en"):
+                entry["applied_scope"] = scope
             if step.get("details", {}).get("summary"):
                 entry["summary"] = step["details"]["summary"]
             if not text_only and step.get("population_papers") is not None and step.get("result_kind") != "profile":
@@ -719,6 +721,7 @@ def write_answer(
         errors = (
             verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
+            + (unapplied_claims(text) if scope_rewritten else [])
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:
