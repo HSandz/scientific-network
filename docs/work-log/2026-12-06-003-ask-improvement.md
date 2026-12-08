@@ -1682,3 +1682,23 @@ frozen expected rows, not a human annotation.
 - Decision: release R29 (better on the paraphrase and fresh sets, no
   presentation errors; standard set −1 AI-assessed from removing the
   question-tuned lines, accepted per the user's constraint).
+
+### R29 deployment fixes (2026-12-09)
+
+- `52312f6` deployed (Offline checks, Explorer frontend checks and Deploy
+  Azure API success; `AZURE_API_DEPLOYMENT_VERIFIED`; Pages serves the new
+  Ask chunk). Production smoke in a one-off compose container: 5/6; "Tsinghua
+  first author" added an unstated `team_size` 1 and stopped on the empty
+  result.
+- General follow-ups: `d4eba22` (the restrictions rule leads with "add no
+  other"; an empty paper result suggests rerunning without an unstated
+  filter: the Tsinghua question recovered to 243 in 3/3 local 9B runs) and
+  `1df1ecd` (an unscoped `citing_direction` and several records of one looked-up
+  name in an all-of filter are returned for correction). Tests: pytest 1,013
+  passed, 1 skipped.
+- 9B at `1df1ecd`, AI-assessed: paraphrase subset 12/12, dev first 15 12/15
+  (misses: universities without sector, "who" as organizations, three-method
+  per-year merged), fresh-v1 4/6 (Tsinghua∩Microsoft still empty, RL-vs-CV
+  themes). At `d4eba22`: 11/12, 12/15, 4/6. Same-scale as R28 (11, 13, 4)
+  with its presentation errors fixed; released. Per the user (2026-12-09), no
+  further per-question patches: remaining misses are known gaps.
