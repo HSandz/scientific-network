@@ -505,17 +505,22 @@ GraphRAG-style indexing over v5-enriched:
 4. **Text chunks:** abstract sentences with entity annotations, embedded.
 
 **Retrieval modes:**
-- *Local search* (entity-centric): link the question's entities, collect their
-  k-hop neighborhoods, related reports and top chunks, rank them, and fit them into
-  the context budget.
-- *Global search* (corpus-level questions such as "what are the main research
-  directions in 2025?"): a map-reduce pass over community reports.
-- *Graph query:* exact numbers come from deterministic Cypher or trend tools
-  (§6.3), never from model memory.
 
-**Vector store:** a Neo4j vector index in `neo4j-enriched` for development. The
-deployed demo exports the vectors to the existing SQLite artifact store with an
-in-process index, so the Azure VM does not need a second database.
+- *Local search* retrieves abstract sentences, entity descriptions and community
+  reports from the `rag-v1` SQLite vector index. Excerpts are examples. Counts
+  and rankings come from graph tools. The full-corpus `rag-v2` sentence windows,
+  lexical/vector fusion and graph-guided retrieval were evaluated offline.
+- *Global search* maps over all Level-1 research reports for whole-corpus questions.
+  Linked subjects and resolved comparisons select Level-0 reports. Bounded parallel
+  maps produce one scoped finding per selected report. The app renders the
+  community, claim, typed numbers and any coverage limit from those results.
+  Unresolved comparison sides are disclosed. The writer adds a short checked synthesis.
+- *Graph query* measures counts, shares and relationships with read-only parameterized
+  queries and deterministic trend or network tools (§6.3).
+
+The local and deployed Ask runtimes read the SQLite vector artifact. Neo4j serves
+the enriched graph. The full-abstract chunk dump is excluded from the deployment
+bundle.
 
 **Visualization:** communities are shown on the graph as super-nodes, with an
 icon, size and colour by level. A super-node expands to its members, and its
@@ -525,12 +530,14 @@ report opens in the inspector.
 
 The language model chooses queries and the graph answers. The model never writes
 free-form Cypher. One loop handles every question (revised 2026-11-30, D047; the
-earlier parse, plan and execute stages are in the Git history). The D049 revision is in progress.
-It adds explicit answer-step selection so the writer and evidence views use the same results.
+earlier parse, plan and execute stages are in Git history). D049 makes
+answer-step selection explicit so the writer and evidence views use the same results.
 
-1. **Decide:** from the message and a short structured history, the model replies
-   with tool calls, "answer", a clarifying question or a refusal. It resolves
-   references to the conversation itself.
+1. **Decide:** the planner receives linked graph IDs, the message and a short
+   structured history of recent calls, displayed entities and restrictions.
+   It emits typed calls, a request to answer, a clarification or a chat reply.
+   Follow-up references are interpreted by the model, so paging and scope
+   retention are limited.
 2. **Run:** each call is validated, then run as a parameterized, read-only Cypher
    query or a lookup in precomputed artifacts, with limits and timeouts. A call may
    use an earlier step's result. Ambiguous names (two researchers with the same
@@ -550,19 +557,20 @@ It adds explicit answer-step selection so the writer and evidence views use the 
    | `trend` | §5.4 metrics for one subject or a kind of subject |
    | `search_text`, `search_communities` | GraphRAG retrieval over descriptions and community reports |
    | `community`, `community_report` | Community membership and report |
+   | `profile`, `series` | Entity evidence card and filtered yearly values |
 
-4. **Answer:** one writer prompt answers from the collected results and cites paper
-   IDs. A check rejects numbers, names and citations that are not in them; after one
-   retry the result rows are shown instead.
+4. **Answer:** valid planner-selected steps feed the writer and renderer. The
+   app checks generated prose against those steps for names, numbers, scopes
+   and citations. Code renders ranked items, community findings and honest
+   table counts. One failed rewrite leads to a per-kind deterministic fallback.
 5. **Show:** the trace lists the steps that ran. The result's selected answer steps determine
    the tables, chart measures and graph, including connecting evidence from their dependencies.
    Rankings open in a chart, relationships in a graph, paper lists in Papers and text findings in
    Excerpts. Name lookups are available under Name matches.
 
-Worked example: "Which organizations collaborating with Tsinghua University increased
-their share of large-language-model papers after 2022?" runs `find(Organization,
-Tsinghua)`, then `neighbors(COLLABORATED_WITH)`, then `aggregate(by=year,
-subject=LLM topic)`, then a filter on growth.
+A collaboration comparison can execute `neighbors` and then pass
+`$step1.ids` to `aggregate`. The trace distinguishes the collaborator set used
+as input from the selected ranking that answers the question.
 
 ### 6.4 Product features
 
@@ -573,7 +581,7 @@ subject=LLM topic)`, then a filter on growth.
 | **Groups** | Organization × topic matrix, specialization, entry year, partners, Wikipedia profile (type, parent, country), labs, filter by sector and country | S3, K3 |
 | **Communities** | Community map with super-nodes, report cards, hubs, brokers and rising researchers, topic profile over time | S3, K2 |
 | **Network Science** | Small-world proof (L, C, σ against baselines, path-length histogram, degree distribution, evolution by year), centrality rankings and correlations, community statistics; each figure with its formula and inputs | S1–S3 |
-| **Ask** | Chat with local, global and automatic modes, streaming answers, a tool trace, evidence views selected from the answer steps, paper citations and suggested demo questions | K2, K3 |
+| **Ask** | Streaming chat in automatic, local or global mode, with trace, selected-step evidence, paper citations, and recorded demo questions | K2, K3 |
 | **Node 360** | Every node: properties, enrichment (Wikipedia, linked entities), metrics (PageRank, community, centralities), trend sparkline, neighborhood graph, evidence | K-app option "comprehensive node view", reused |
 | **Explorer** | Existing five modes, extended with the new labels and predicates | Existing |
 | **About the data** | Sources, counts, versions, evaluation results with intervals, AI-assessment statement | E1–E4 |

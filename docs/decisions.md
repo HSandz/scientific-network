@@ -2036,3 +2036,39 @@ cache v4 while preserving v3, and the paid regression on
 provider fallback, enforce a hard cap of 350,000 total tokens in code
 and verify the served provider from usage data. R19 used only the local
 4B development model.
+
+**2026-12-08 — W8 release documentation, frozen runtime `fc7ef31`.**
+W1 aligned the writer, tables, charts and graph on selected answer steps.
+W2 retained the rebuilt planner with mention linking, lookup safeguards,
+follow-up constraints and collaborator/set handling. W3 added profiles,
+yearly series, sector and all-subject filters, path alternatives and
+community ordering. W4 retained short checked prose with code-rendered
+items, meanings and per-kind fallbacks. W5.1–W5.3 built and evaluated the
+pinned `rag-v2` corpus index and hybrid/guided retrieval offline. W5.5,
+R17 and R18 adopted parallel Level-1 maps, one typed finding per report,
+two-sided resolution and sentence-local grounding. W6 retained the typed
+tool catalog, bounded observations and versioned planner and writer
+prompts. The placeholder writer, coverage-sketch planner, live W5.3 switch,
+multilingual W5.4 embedding change, W5.6 reranking and W7 were left out.
+W7's last trial showed paging and ordinal references were feasible
+(6/7 and 5/5), but regressed `conv-C-1` and `conv-C-2` and added one
+misattribution. Conversation grounding and pagination therefore remain
+limited. Local text search continues to use `rag-v1`.
+
+| Stored evidence | Structural | Median / p95 latency (s) | Median / p95 tokens | Writer or prose evidence |
+| --- | ---: | ---: | ---: | --- |
+| W0 baseline, original dev scorer, ×3 | 35/67, 38/67, 38/67 | 5.120 / 13.430 | 5,547 / 13,324 | Historical structural baseline |
+| W1, original dev scorer | 36/67 | 4.784 / 23.665 | 4,315 / 14,153 | `cmp-1` remained open |
+| W2 R9, `dev-v1.1`, ×3 | 47/67 each | 4.279 / 14.048 | 3,572 / 11,562 | Accepted shortfall against the 90% target |
+| W4 R13, `dev-v1.1`, ×3 | 47/67 each | 4.418 / 13.402 | 3,463 / 12,729 | 1/67 fallback each, zero raw labels, misattributions or false table claims |
+| R18, `dev-v1.1`, one slot | 48/67 | 4.605 / 13.277 | 3,446 / 12,708 | 0/67 fallbacks, zero raw labels, misattributions or false table claims |
+| R18 global, two slots, 27 turns | Whole-corpus answer coverage 100% | 12.803 / 24.559 | — | 2/27 fallbacks, down from R17's 16/27 |
+
+AI-assessed complete answers in the R13 blind pool were 26/53 and 27/53
+for the accepted W4 writer, against 27/53 and 29/53 for R9 (pooled κ 0.801).
+The R18 blind pool gave 10/27 and 10/27 to the global retry, against 9/27
+and 8/27 for R17 (pooled κ 0.927). Compare AI-assessed counts only within
+one pool and evaluator family. `global-dev-v2` was exposed before the R18
+retry, so future global work needs a fresh confirmation set. The metric
+and benchmark-version changes above limit direct W0/W1 comparisons with
+later dev results.

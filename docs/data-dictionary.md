@@ -135,3 +135,24 @@ Release graph conventions, written by `resolve/release.py`:
 - `review-queue.jsonl` (ignored) lists every withheld claim with a `kind` and reason:
   `work_not_accepted`, `author_position_withheld`, `authorships_withheld_for_paper`,
   `author_id_conflicting_orcids`, `paper_level_affiliation_copy`.
+
+## Ask result contract (D047, D049)
+
+An Ask response contains the executed `steps`, generated or deterministic
+`answer`, `outcome`, and the selected evidence. Step numbers are one-based
+within a turn. `depends_on` links steps that used earlier results. Paper IDs
+in evidence resolve to works in the enriched graph.
+
+| Field | Meaning |
+| --- | --- |
+| `answer_steps` | Ordered step numbers that answer the question. The writer, chart, table, and graph share this selection. Lookup-only steps appear under Name matches and dependency steps can supply connecting evidence. |
+| `intent` | The separate intent sketch was reverted. The frozen runtime sends the resolved question when available (`read_as`), selected tool arguments, and structured follow-up `context` with previous calls, entities and restrictions. Clients must use those fields for applied scope. |
+| `steps[].view` | Suggested primary presentation (`primary`), chart specification (`chart`) and graph layout (`graph_layout`). The chart identifies the actual row field and measure. |
+| `steps[].columns[]` | `key` reads a raw row value, `label` is its display heading, `format` controls presentation, and `meaning` gives the measure or denominator. |
+| `rows`, `row_count`, `total_count`, `population_papers` | Evidence rows carried by the response, number of rows returned by the step, size of the matching result before display limits, and distinct papers in the measured population where provided. `context_rows` are explicitly outside the selected ranking. |
+| `findings` results | Each `rows[]` item has a `community_id`, `level`, `title`, `scope`, `claim`, and `paper_ids` when available. A claim summarizes that community's evidence. |
+| `findings.rows[].numbers[]` | Typed number with `value`, `meaning`, `scope` and owning `report` ID. Values can describe community paper or entity counts, a year-specific count or a change within a period. Renderers preserve the meaning and scope together. |
+
+The wire contract is implemented by the [Ask agent](../src/scientific_network/rag/agent.py),
+[tool catalog](../src/scientific_network/rag/catalog.py) and
+[evidence view selector](../src/scientific_network/rag/conversation.py).
