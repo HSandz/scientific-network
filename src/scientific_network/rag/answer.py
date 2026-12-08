@@ -786,6 +786,7 @@ def write_answer(
     """The model's answer if it passes the checks (one retry), else a per-kind summary."""
     t_start = time.monotonic()
     steps = [s for s in steps if not final_numbers or s["step"] in final_numbers]
+    scope_rewritten = any(step.get("scope_rewrites") for step in steps)
     text_only = bool(steps) and all(s.get("tool") in _TEXT_TOOLS for s in steps)
     listed = [s for s in steps if is_list_step(s)]
     findings_steps = [s for s in steps if is_findings_step(s)]
@@ -877,7 +878,7 @@ def write_answer(
         errors = (
             verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
-            + unapplied_claims(text)
+            + (unapplied_claims(text) if scope_rewritten else [])
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:
