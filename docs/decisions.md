@@ -2021,3 +2021,18 @@ needs a fresh frozen set. The same R17 answers received 22 and 20 complete
 judgments from the earlier evaluator family and 9 and 8 from the R18
 family (AI-assessed). Compare counts only within one pool and one evaluator
 family.
+
+**2026-12-08 — W7 closed without adoption.** R19's first attempt scored
+10/18 and the retry 16/18 on `conv-dev-v1.1`, against 6/18 on the fresh
+baseline and the 90% adoption requirement. The retry passed the latency
+gate but regressed two existing dev conversation cases and introduced
+one writer grounding failure. All trial runtime changes were reverted.
+The corrected dialogue suite and replay receipts are retained.
+
+Under the user's delegated authority the reviewer approved, for R20,
+the single `qa-eval-v1` test run on the final code, re-recording demo
+cache v4 while preserving v3, and the paid regression on
+`qwen/qwen3.5-9b`. That run must pin Prime Intellect on flex, disable
+provider fallback, enforce a hard cap of 350,000 total tokens in code
+and verify the served provider from usage data. R19 used only the local
+4B development model.

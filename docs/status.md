@@ -12,7 +12,7 @@
 - [x] **Production Navigator (D043):** Azure + Cloudflare Pages serve `aefcd60` lineage with hosted Qwen3.5-9B (production-only exception). D044 was pushed; live site not tested by Claude for it.
 - [x] **Ask correctness (D046), local:** per-paper attribution, whole-population counts, answers from rows, evidence graphs, follow-ups. Quick, browser, live and v4 tiers passed; pytest 859/1 skipped.
 - [x] **One general Ask loop (D047), local:** one tool-use loop, one checked writer and one result contract replace the per-question pipelines. Quick, browser and live tiers passed; v4 tier not run.
-- [ ] **D049 Ask improvement:** Reviewer-pushed `main` is at `04b1461` (R17). On `ask-w5`, R18 adopted the global writer fix (2/27 fallbacks, 1.000 whole-corpus coverage, 12.803 s median, 48/67 dev structural). W7 remains open. Ask local search uses `rag-v1`.
+- [ ] **D049 Ask improvement:** Reviewer-pushed `main` is at `68c2339` (R18 global grounding accepted). R19 closed W7 without adoption. The best trial reached 16/18 dialogue follow-ups against the 90% gate, and was reverted. Ask local search uses `rag-v1`.
 - [ ] **D046 + D047 release:** not pushed, not deployed. Needs a coordinated operator release ([steps, section 5](../ops/azure/navigator-deployment.md)): runtime contract changed, index v2 and `demo-cache-v3.json` needed.
 - [ ] **Chat-first redesign** ([brief](prompts/navigator-chat-first-redesign.md)): some 29 Nov acceptance checks still fail (item 3).
 - [x] **GitHub data release:** [`data-v1`](https://github.com/HSandz/scientific-network/releases/tag/data-v1) is public.
@@ -21,7 +21,7 @@
 
 ## Open items and next step
 
-1. **Ask improvement (`ask-w5`, D049):** R18 closed with Part A accepted. Both W7 attempts reached 10/18 follow-ups on the frozen dialogue suite and were reverted under the 90% rule. The next step is reviewer handoff. W8 requires separate approval for the single QA test run, demo cache v4 and the paid OpenRouter 9B regression.
+1. **Ask improvement (`ask-w5`, D049):** R19 retained `conv-dev-v1.1` and restored the R18 runtime. Next is reviewer-led R20. The reviewer approved the single QA test run, demo cache v4, and the Prime Intellect flex Qwen3.5-9B regression with a 350,000-token cap and no provider fallback.
 2. **D046 + D047 release:** production still reports broader org counts (840 top org, 576/paper). Pushing `main` triggers an API build the VM should refuse to activate.
 3. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 4. **Prompt files need separate approval to commit.**

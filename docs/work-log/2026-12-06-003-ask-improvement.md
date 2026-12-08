@@ -1082,3 +1082,30 @@ every retained-scope assertion. It passed 10/18 follow-ups overall. The pager's
 separate schema branch was bypassed for all seven pages, and one revised year
 was present only in the rewritten question. The bounded retry addresses those
 pathways. Run receipts are under `r19/`.
+
+### R19 close-out (2026-12-08T15:47:24+07:00)
+
+R19 reverted W7 after the last bounded retry. Initial `0d335d5` passed
+10/18 dialogue follow-ups at 4.829 s median. Retry `b64a562` passed
+16/18 (88.9%) at 3.715 s, against 6/18 and 4.307 s on the fresh baseline.
+The retry passed 6/7 paging, 5/5 ordinals and the repaired tie. The full
+list request returned ten rows. The venue/sector follow-up rewrote the
+year correctly but executed no tool. Offline replays of both R19 candidates
+and the fresh baseline matched the live summaries byte-for-byte.
+
+The initial dev capture completed all 67 turns and exited 1 with a
+conversation-cap error. It scored 44/67 structural and 6/14 conversation
+turns. The retry captured dev with exit 0, scored 47/67 and 9/14, and
+cleared the cap error. It gained `conv-A-4`, but `conv-C-1` omitted the
+explicit citation sort and missed the entity assertion. `conv-C-2`
+carried paper filters onto an authorship relation that rejects them.
+The `conv-A-5` tie note named prior-page rows outside the selected
+answer step and failed writer grounding. The combined gates exited 1
+for both trials, so no ×3 run was triggered.
+
+Reverts `a98784e`, `79ea1e0` and `129aa93` restored the R18 runtime.
+Browser validation on the trial exited 0 (3/3 steps, 97 Playwright tests).
+Final `uv run pytest -q` exited 0 (995 passed, 1 skipped). `make test-quick`
+exited 0 (5/5 steps). The local model returned to 2 slots × 8,192 context
+(exit 0). Commands, payloads and reports are under `r19/`. `main` and
+`origin/main` remain at `68c2339`. R20 approvals are recorded in D049.
