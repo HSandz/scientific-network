@@ -92,7 +92,16 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "year_min": _i(),
     "year_max": _i(),
     "query_text": _s(),
+    "country": _list(_s()),
     "sector": _list(_s(enum=list(SECTORS))),
+    "author_position": _s(enum=["first", "last"]),
+    "team_size": _i(),
+    "team_size_min": _i(),
+    "team_size_max": _i(),
+    "citing_direction": _s(enum=["incoming"]),
+    "multi_country": {"type": "boolean"},
+    "co_sector": _list(_s(enum=list(SECTORS))),
+    "venue_compare": {"type": "boolean"},
     **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
@@ -532,7 +541,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
         "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
-        {"by": _s(enum=[kind for kind in GROUPINGS if kind not in {"country", "country_year", "country_pair"}]),
+        {"by": _s(enum=list(GROUPINGS)),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
          "after_year": _i(), "only_increased": {"type": "boolean"},
@@ -579,7 +588,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "series",
-        "One row per entity per year. Share divides by all matching papers in that year. years is [first, last].",
+        "One row per entity per year, for all the entities in ONE call. Share divides by all matching papers in that year. years is [first, last]; omit it for all of 2021-2025.",
         {"entity_ids": _list(_s(), id=True), "measure": _s(enum=["paper_count", "share"]),
          "years": _list(_i(), minItems=2, maxItems=2), "filters": _FILTERS},
         ("entity_ids",), _series,
@@ -613,7 +622,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "community_report",
-        "The stored AI-written report of one community ID (from search_text or community).",
+        "The stored AI-written report of one community ID (from search_communities or community).",
         {"community_id": _s()}, ("community_id",), _community_report,
     ),
 )}
@@ -690,10 +699,20 @@ def catalog_text() -> str:
         for k, v in _FILTER_PROPERTIES.items()
     )
     lines.append(
-        f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
-        "For example dataset_id means any listed dataset, dataset_all requires them all in the same paper. "
-        "Other *_all filters work the same way. sector limits organizational affiliations: academia includes universities; "
-        "industry covers companies. query_text filters literal title text. "
-        "Give only the filters the question needs; without venue both venues are included."
+        f"filters is {{{filters}}}. Every filter given must hold; several IDs under one key mean any of them.\n"
+        "- venue: AAAI or IJCAI. Without venue both are included; never find() a venue.\n"
+        "- year_min/year_max: for one year set both to that year; for 'since Y' set only year_min.\n"
+        "- country: ISO 3166 two-letter codes of author affiliations (GB for the United Kingdom, US, CN, DE, JP); never find() a country.\n"
+        "- sector: kind of affiliation. Companies, firms, industry labs = industry; universities = academia. "
+        "Never find() a kind of organization.\n"
+        "- organization_id/researcher_id: IDs from find. author_position first|last applies to them "
+        "(e.g. papers whose first author is from that organization).\n"
+        "- team_size: exact number of authors; team_size_min/team_size_max: at least/at most.\n"
+        "- citing_direction='incoming': the result becomes the papers that cite the papers matched by the other filters "
+        "(e.g. organization_id + incoming = papers citing that organization's work).\n"
+        "- multi_country=true: authors' affiliations span 2 or more countries. co_sector: the paper has affiliations in "
+        "every listed sector (e.g. academia and industry).\n"
+        "- venue_compare=true with aggregate(by='venue'): counts and shares for both venues side by side.\n"
+        "- *_id lists match any; *_all lists require all in the same paper. query_text matches literal title text."
     )
     return "\n".join(lines)

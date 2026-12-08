@@ -22,7 +22,7 @@ import time
 from typing import Any, Iterable
 import unicodedata
 
-from scientific_network.rag.constraints import scope_sentence, unapplied_claims
+
 from scientific_network.rag.grounding import (
     ALWAYS_KNOWN as _ALWAYS_KNOWN,
     BRACKET_RE as _BRACKET_RE,
@@ -55,8 +55,8 @@ from scientific_network.rag.grounding import (
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
-ANSWER_PROMPT_VERSION = "ask-answer-v1.1"
-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1"
+ANSWER_PROMPT_VERSION = "ask-answer-v1.2"
+CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.1"
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -67,10 +67,8 @@ _ANSWER_SYSTEM = (
     "- Never state how many rows are shown or displayed, never count rows yourself, and never write 'the table has the "
     "rest' or 'N of M shown'.\n"
     "- In the results, an organization may be a university, company, institute or lab.\n"
-    "- Copy the names of organizations, people, papers and methods exactly as the results spell them. Never "
-    "translate a name, in any language.\n"
-    "- Write in the same language as the question. Keep names of organizations, people, methods, tasks, datasets, "
-    "topics and paper titles exactly as the results write them; do not translate them.\n"
+    "- Write in the same language as the question, but copy every name (organizations, people, papers, methods, "
+    "tasks, datasets, topics) exactly as the results spell it; never translate a name.\n"
     "- Copy only values that directly answer the question. Keep percentages and points as written. "
     "Write year endpoints rather than calculating durations. Never calculate totals or ratios.\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
@@ -92,10 +90,8 @@ _TEXT_ANSWER_SYSTEM = (
     "sentences. No headings, no bold, no closing summary.\n"
     "Rules:\n- Use prose without field labels or table-size claims.\n"
     "- In the results, an organization may be a university, company, institute or lab.\n"
-    "- Copy the names of organizations, people, papers and methods exactly as the results spell them. Never "
-    "translate a name, in any language.\n"
-    "- Write in the same language as the question. Keep names of organizations, people, methods, tasks, datasets, "
-    "topics and paper titles exactly as the results write them; do not translate them.\n"
+    "- Write in the same language as the question, but copy every name (organizations, people, papers, methods, "
+    "tasks, datasets, topics) exactly as the results spell it; never translate a name.\n"
     "- Copy numbers exactly as the results write them. Never calculate new ones (no sums, differences or ratios).\n"
     "- End each sentence that states a result with [step N], and put [step N] after the sentence introducing a list. "
     "Say what a value measures in plain words.\n"
@@ -184,8 +180,6 @@ def writer_trace(
             for key in ("note", "caveats"):
                 if step.get(key):
                     entry[key] = step[key]
-            if scope := scope_sentence([step], "en"):
-                entry["applied_scope"] = scope
             if step.get("details", {}).get("summary"):
                 entry["summary"] = step["details"]["summary"]
             if not text_only and step.get("population_papers") is not None and step.get("result_kind") != "profile":
@@ -658,7 +652,7 @@ def write_answer(
     if findings_steps:
         version = "ask-answer-findings-v2.1"
     elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
-        version = "ask-answer-text-v1.2"
+        version = "ask-answer-text-v1.3"
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
     for fstep in findings_steps:
@@ -721,7 +715,6 @@ def write_answer(
         errors = (
             verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
-            + (unapplied_claims(text) if scope_rewritten else [])
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
         if not errors:

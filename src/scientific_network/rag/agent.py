@@ -47,17 +47,13 @@ from scientific_network.rag.catalog import (
     rewrite_ids,
     tool_call_schema,
 )
-from scientific_network.rag.constraints import (
-    apply_scope, detect_conditions, limitation_text, missing_scope, scope_sentence,
-)
-from scientific_network.rag.countries import country_code
 from scientific_network.rag.linking import SUBJECT_LABELS, linked_subject_ids
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
 
 logger = logging.getLogger(__name__)
 
-AGENT_PROMPT_VERSION = "ask-agent-v1"
+AGENT_PROMPT_VERSION = "ask-agent-v2"
 MAX_ROUNDS = 5
 MAX_CALLS = 8
 MAX_CALLS_PER_ROUND = 4
@@ -123,7 +119,7 @@ def system_prompt() -> str:
         "Reply with ONE JSON object:\n"
         '{"language": language code of the message, "question": the message as one self-contained question, '
         '"action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
-        '"then": "answer"|"continue", "message": text}\n'
+        '"then": "answer"|"continue", "answer_steps": [step numbers], "message": text}\n'
         "- call_tools: run 'calls' in order. Include the query that answers the question in the same reply as "
         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
         "read them before deciding what to do next.\n"
@@ -156,6 +152,17 @@ def system_prompt() -> str:
         "then pass its new $stepN.ids to the next query. To change a result, rerun the call with the requested changes.\n"
         "- The collection IS the AAAI and IJCAI papers: filter by venue only when the question names one of the "
         "two and not the other.\n"
+        "Choosing a tool:\n"
+        "- How many papers match → papers(limit=1, filters={...}); its total is the answer.\n"
+        "- Most/top/ranking → aggregate(by=<kind>, limit=N, filters={...}). 'Who' means researchers (by='researcher') unless "
+        "the question asks about institutions, companies or countries. by is one of year, venue, organization, "
+        "researcher, topic, method, task, dataset, country, sector, organization_year, country_year, sector_year, "
+        "country_pair. Top companies or universities: by='organization' with filters.sector.\n"
+        "- Counts per year → aggregate(by='year', filters={...}); one line per organization or country per year → "
+        "organization_year or country_year. Named entities over time → series.\n"
+        "- AAAI vs IJCAI → aggregate(by='venue', filters={..., venue_compare: true}).\n"
+        "- Partners → neighbors; network importance → rank; rising or declining subjects → trend; one entity's overview "
+        "→ profile; what papers say → search_text; themes across the collection → search_communities.\n"
         "Example of the form, for 'How many papers of <organization> use <method>?': calls "
         '[{"tool":"find","args":{"text":"<organization>","entity_type":"Organization"}},'
         '{"tool":"find","args":{"text":"<method>","entity_type":"Method"}},'
@@ -210,21 +217,10 @@ class _Run:
         self.said = ""
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
-        self.conditions = detect_conditions(context.question)
-        self.planned_calls: dict[int, dict[str, Any]] = {}
 
     def mention_context(self, question: str) -> str:
         records = []
         hits = self.context.toolset.find_mentions(question)
-        protected = tuple(
-            hit["text"] for hit in hits if " " in hit["text"] and not country_code(hit["text"])
-            and any(
-                hit["text"].casefold().replace("’", "'").removesuffix("'s")
-                in {row["name"].casefold(), row["name"].split(" (", 1)[0].casefold()}
-                for row in hit["candidates"] if row["label"] in {"Organization", "Researcher", "Venue"}
-            )
-        )
-        self.conditions = detect_conditions(question, protected)
         self.context.text_subjects = linked_subject_ids(hits)
         for hit in hits:
             matches = []
@@ -391,19 +387,6 @@ class _Run:
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
             args, unstated = self._stated_venues(args)
             repairs += unstated
-            planned_tool, planned_args = tool, args
-            if self.conditions.active and (self.conditions.author_position or self.conditions.citing_direction):
-                if tool in ("papers", "aggregate"):
-                    flt = dict(args.get("filters") or {})
-                    if not flt.get("organization_id") and not any(str(x).startswith("organization:") for x in (args.get("entity_ids") or [])):
-                        orgs = [eid for eid, info in self.names.items() if info["type"] == "Organization" and eid not in self.same_name]
-                        if len(orgs) == 1:
-                            flt["organization_id"] = orgs
-                            args = {**args, "filters": flt}
-            if self.conditions.active:
-                tool, args, rewrites = apply_scope(self.conditions, tool, args)
-            else:
-                rewrites = {}
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
             self.problems.append(f"{tool} {json.dumps(raw_args, ensure_ascii=False)[:300]} was not run: {problem}")
@@ -413,9 +396,6 @@ class _Run:
             self.problems.append(f"{tool} with these arguments already ran as step {self.seen_calls[key]}.")
             return None
         self.seen_calls[key] = number
-        if rewrites:
-            planned = {"tool": planned_tool, "args": _trace_args(planned_args)}
-            self.planned_calls[number] = planned
         for _, value in id_arguments(tool, args):
             self.used_ids.append(value)
             if value in self.provider:
@@ -452,9 +432,6 @@ class _Run:
         step = self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
         if consumed:
             step["input_sets"] = consumed
-        if rewrites:
-            step["scope_rewrites"] = rewrites
-            step["planned_call"] = planned
         return step
 
     def _record(
@@ -521,9 +498,8 @@ class _Run:
     # ── what the model reads ────────────────────────────────────────────────
     def observations(self) -> str:
         def describe(step: dict[str, Any], rows: int) -> str:
-            call = self.planned_calls.get(step["step"], step)
-            args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))[:260]
-            head = f"step {step['step']}: {call['tool']} {args} -> {step['status']}. {step['note'][:300]}"
+            args = json.dumps(step["args"], ensure_ascii=False, separators=(",", ":"))[:260]
+            head = f"step {step['step']}: {step['tool']} {args} -> {step['status']}. {step['note'][:300]}"
             lines = [head]
             for row in step["rows"][:rows]:
                 if "claim" in row:
@@ -723,34 +699,6 @@ def _reply(run: _Run, question: str, language: str, category: str, text: str, he
     )
 
 
-def _run_condition_fallback(run: _Run, question: str) -> bool:
-    """Execute one deterministic scoped query when an active code-side condition was detected and planning failed."""
-    cond = run.conditions
-    if not cond.active or cond.unsupported:
-        return False
-    if not (
-        cond.grouping == "country" or cond.author_position or cond.team_size is not None
-        or cond.citing_direction or cond.multi_country or cond.co_sector or cond.venue_compare
-    ):
-        return False
-    filters: dict[str, Any] = {}
-    venues = list(dict.fromkeys(m.upper() for m in re.findall(r"\b(AAAI|IJCAI)\b", question, re.I)))
-    if venues:
-        filters["venue"] = venues
-    years = [int(y) for y in re.findall(r"\b(202[1-5])\b", question)]
-    if years:
-        filters["year_min"] = min(years)
-        filters["year_max"] = max(years)
-    orgs = [eid for eid, info in run.names.items() if info["type"] == "Organization" and eid not in run.same_name]
-    if len(orgs) == 1:
-        filters["organization_id"] = orgs
-    elif (cond.author_position or cond.citing_direction) and not orgs:
-        return False
-    by = cond.grouping or "organization"
-    step = run.call("aggregate", {"by": by, "filters": filters, "limit": 10})
-    return bool(step and step.get("status") == "ok")
-
-
 def stream_ask(
     question: str,
     *,
@@ -866,29 +814,18 @@ def stream_ask(
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except LLMError as error:
-            if not run.conditions.unsupported:
-                if not isinstance(error, InvalidJSONError):
-                    raise
-                planner_s += max(0.0, time.monotonic() - t_plan)
-                if run.substantive() or run.lookup_only():
-                    exhausted = True
-                    break
-                if _run_condition_fallback(run, question):
-                    break
-                text = message(language, "not_run")
-                yield from _tokens(text)
-                yield {"event": "done", "data": _payload(
-                    run, question=question, language=language, answer=text, outcome="unsupported")}
-                return
-        planner_s += max(0.0, time.monotonic() - t_plan)
-        if run.conditions.unsupported:
-            text = limitation_text(run.conditions)
+            if not isinstance(error, InvalidJSONError):
+                raise
+            planner_s += max(0.0, time.monotonic() - t_plan)
+            if run.substantive() or run.lookup_only():
+                exhausted = True
+                break
+            text = message(language, "not_run")
             yield from _tokens(text)
             yield {"event": "done", "data": _payload(
-                run, question=question, language=run.conditions.language, answer=text, answer_steps=[],
-                outcome="unsupported", stopped_reason="unsupported",
-            )}
+                run, question=question, language=language, answer=text, outcome="unsupported")}
             return
+        planner_s += max(0.0, time.monotonic() - t_plan)
         if rounds == 1:
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)
@@ -955,17 +892,19 @@ def stream_ask(
                 )
                 continue
             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
+            ready_to_finish = False
             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
                 declared_steps = decided.get("answer_steps")
-                break
-            if decided["then"] == "answer" and run.lookup_only():
+                ready_to_finish = True
+            elif decided["then"] == "answer" and run.lookup_only():
                 if retry_after_lookup():
                     continue
                 break
-            if not can_continue():
+            elif not can_continue():
                 exhausted = True
                 break
-            continue
+            if not ready_to_finish:
+                continue
 
         if action in ("clarify", "decline") and not run.substantive():
             same_name = run.unresolved_name()
@@ -985,22 +924,23 @@ def stream_ask(
                     "Keep 'decline' with no tools for greetings, questions about the assistant, or unrelated requests."
                 )
                 continue
-            if action in ("decline", "clarify") and not run.substantive() and _run_condition_fallback(run, question):
-                break
             category = "clarify" if action == "clarify" else "out_of_scope"
             result = _reply(run, question, language, category, decided["message"], f"{question}\n{earlier}")
             yield from _tokens(result["answer"])
             yield {"event": "done", "data": result}
             return
-        if run.lookup_only():
-            if retry_after_lookup():
+        if action == "call_tools" and calls:
+            pass
+        else:
+            if run.lookup_only():
+                if retry_after_lookup():
+                    continue
+                break
+            if not run.steps and rounds < MAX_ROUNDS:
+                run.problems.append("Nothing has been retrieved yet. Call a tool, or use clarify or decline.")
                 continue
-            break
-        if not run.steps and rounds < MAX_ROUNDS:
-            run.problems.append("Nothing has been retrieved yet. Call a tool, or use clarify or decline.")
-            continue
-        if action == "answer":
-            declared_steps = decided.get("answer_steps")
+            if action == "answer":
+                declared_steps = decided.get("answer_steps")
         break
 
     same_name = run.unresolved_name()
@@ -1009,8 +949,6 @@ def stream_ask(
         yield {"event": "disambiguate", "data": result}
         yield {"event": "done", "data": result}
         return
-    if not run.substantive():
-        _run_condition_fallback(run, question)
     if not run.steps:
         text = message(language, "not_run")
         yield from _tokens(text)
@@ -1033,43 +971,23 @@ def stream_ask(
 
     invalid_answer_steps: list[int] = []
     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
-    missing = missing_scope(run.conditions, answering) if run.conditions.active else []
-    if missing:
-        scope = ", ".join(missing)
-        text = (f"Ask không thể áp dụng điều kiện yêu cầu ({scope})." if language == "vi" else
-                f"Ask couldn't apply the requested {scope} scope.")
-        yield from _tokens(text)
-        yield {"event": "done", "data": _payload(
-            run, question=question, language=language, answer=text, answer_steps=[],
-            outcome="unsupported", stopped_reason="unsupported",
-        )}
-        return
     finals = {s["step"] for s in answering}
     for step in answering:
         step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    if run.conditions.active and run.conditions.paper_total and len(answering) == 1 and answering[0]["tool"] == "papers":
-        written = {
-            "answer": render_results(answering, finals, language),
-            "source": "results", "attempts": 0, "errors": [], "prompt_version": None,
-        }
-    else:
-        written = write_answer(
-            question, answering or queries, llm, final_numbers=finals, language=language,
-            standalone=standalone, assumptions=run.assumptions,
-        )
+    written = write_answer(
+        question, answering or queries, llm, final_numbers=finals, language=language,
+        standalone=standalone, assumptions=run.assumptions,
+    )
     answer = written["answer"]
-    if run.conditions.active:
-        if scope := scope_sentence(answering, language):
-            answer += f"\n\n{scope}"
-        caveat_notes = dict.fromkeys(
-            note for step in answering for note in step.get("caveats", [])
-            if note.endswith("Country counts are lower bounds.")
-            or note.startswith("Includes self-citations")
-        )
-        for note in caveat_notes:
-            if note not in answer:
-                answer += f"\n\n{note}"
+    caveat_notes = dict.fromkeys(
+        note for step in answering for note in step.get("caveats", [])
+        if note.endswith("Country counts are lower bounds.")
+        or note.startswith("Includes self-citations")
+    )
+    for note in caveat_notes:
+        if note not in answer:
+            answer += f"\n\n{note}"
     labels = label_answer_evidence(answer, answering)
     nodes, edges = run.graph(answering)
     paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
