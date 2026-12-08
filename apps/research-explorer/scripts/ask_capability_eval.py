@@ -58,7 +58,7 @@ def assess(case, final):
             return filters.get("author_position") == value
         if key == "direction":
             return filters.get("citing_direction") == value
-        if key in ("team_size", "multi_country"):
+        if key in ("year_min", "year_max", "team_size", "team_size_min", "team_size_max", "multi_country"):
             return filters.get(key) == value
         if key == "co_sector":
             return sorted(filters.get("co_sector") or []) == sorted(value)
@@ -72,10 +72,11 @@ def assess(case, final):
         return applied(key) == [value]
 
     scopes_match = all(scope_ok(key, value) for key, value in scope.items())
-    if category in ("country_filter", "author_position", "team_size", "multi_country", "co_sector"):
+    if category in ("country_filter", "author_position", "team_size", "team_size_min", "team_size_max", "multi_country", "co_sector", "multi_constraint"):
         lead = re.sub(r"\[step \d+\]", "", answer.split("\n", 1)[0], flags=re.I)
         numbers = [int(n.replace(",", "")) for n in NUMBER.findall(lead)]
-        leading = next((n for n in numbers if n != scope.get("year") or n == expected[0]["n"]), None)
+        yrs = {scope.get("year"), scope.get("year_min"), scope.get("year_max")} - {None}
+        leading = next((n for n in numbers if n not in yrs or n == expected[0]["n"]), None)
         returned = step.get("population_papers")
         match = (step.get("result_kind") in ("series", "paper_list", "ranking", "count") and leading == returned == expected[0]["n"])
     elif category == "citing_direction":
@@ -114,13 +115,28 @@ def assess(case, final):
     return {"passed": scopes_match and match and bool(answer), "substituted": False}
 
 
+def _outcome_flags(case, final, passed):
+    selected = set(final.get("answer_steps") or [])
+    steps = [s for s in final.get("steps", []) if s["step"] in selected]
+    outcome = final.get("outcome")
+    declined = (not passed) and (not steps or outcome in ("unsupported", "not_found", "clarify", "out_of_scope", "empty", "partial"))
+    wrong_number = (not passed) and (not declined) and bool(steps) and outcome == "answered"
+    sc = final.get("self_check") or {}
+    return {
+        "declined": declined,
+        "wrong_number": wrong_number,
+        "self_check_fired": bool(sc.get("replanned") or sc.get("final_ok") is False),
+        "self_check_fixed": bool(sc.get("fixed")),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("dev", "dev-v2", "confirm", "confirm-v2", "confirm-v3", "confirm-v4"), required=True)
+    parser.add_argument("--suite", choices=("dev", "dev-v2", "paraphrase-v1", "confirm", "confirm-v2", "confirm-v3", "confirm-v4", "confirm-v5"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replay", type=Path)
     args = parser.parse_args()
-    version = args.suite if (args.suite.startswith("confirm-v") or args.suite.endswith("-v2")) else f"{args.suite}-v1"
+    version = args.suite if (args.suite.startswith("confirm-v") or args.suite.endswith(("-v1", "-v2"))) else f"{args.suite}-v1"
     path = SETS / f"capability-{version}.jsonl"
     cases = jsonl(path)
     out = args.out.resolve()
@@ -152,15 +168,20 @@ def main():
     for case, record in zip(cases, recordings, strict=True):
         assert (case["id"], case["question"]) == (record["id"], record["question"])
         result = assess(case, record["final"])
+        flags = _outcome_flags(case, record["final"], result["passed"])
         counts = categories[case["category"]]
         counts.update(total=1, passed=int(result["passed"]), substituted=int(result["substituted"]))
-        verdicts.append({"id": case["id"], **result})
+        verdicts.append({"id": case["id"], **result, **flags})
     summary = {
         "head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
         "suite_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "categories": dict(categories),
         "passed": sum(v["passed"] for v in verdicts), "total": len(verdicts),
         "substituted": sum(v["substituted"] for v in verdicts),
+        "declined": sum(v["declined"] for v in verdicts),
+        "wrong_number": sum(v["wrong_number"] for v in verdicts),
+        "self_check_fired": sum(v["self_check_fired"] for v in verdicts),
+        "self_check_fixed": sum(v["self_check_fixed"] for v in verdicts),
         "turns": verdicts,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
