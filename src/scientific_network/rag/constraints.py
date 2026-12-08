@@ -201,6 +201,9 @@ def apply_scope(
                 filters[key] = changes[key] = value
         if filters or "filters" in args:
             args["filters"] = filters
+    if tool == "aggregate" and args["by"] in {"organization", "organization_year"} and conditions.sectors:
+        args["restrict_sector_rows"] = True
+        changes["sector"] = filters["sector"]
     return tool, args, changes
 
 

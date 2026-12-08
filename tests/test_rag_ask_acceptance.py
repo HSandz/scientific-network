@@ -914,3 +914,14 @@ def test_applied_scope_reaches_writer_and_stays_out_of_later_planner_calls(count
     assert remembered["calls"][0]["args"]["by"] == "organization"
     assert "country" not in remembered["calls"][0]["args"].get("filters", {})
     assert "The results use affiliations in Japan." in model.calls[2]["user"]
+
+
+def test_sector_row_eligibility_changes_only_for_an_explicit_sector(country_toolset):
+    ranking = ("aggregate", {"by": "organization", "filters": {"sector": ["industry"]}})
+    followup = run_ask("Show the next results", toolset=country_toolset, llm=Scripted(decide(ranking)))
+    assert ORG["alpha"] in {row["id"] for row in followup["steps"][0]["rows"]}
+    assert "scope_rewrites" not in followup["steps"][0]
+
+    explicit = run_ask("Rank the companies", toolset=country_toolset, llm=Scripted(decide(ranking)))
+    assert [row["id"] for row in explicit["steps"][0]["rows"]] == [ORG["beta"]]
+    assert explicit["steps"][0]["scope_rewrites"] == {"sector": ["industry"]}

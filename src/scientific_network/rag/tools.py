@@ -2174,6 +2174,7 @@ class RAGToolset:
         filters: dict[str, Any] | None = None,
         limit: int = 20,
         found_set: bool = False,
+        restrict_sector_rows: bool = False,
     ) -> ToolResult:
         """``found_set`` marks ``entity_ids`` as everything a relationship search returned: a set
         to narrow, so a member with nothing to count is not a result. Otherwise naming a few
@@ -2220,6 +2221,7 @@ class RAGToolset:
 
         base = population(True)
         scope = self._scope_text(flt, anchors) or "the whole corpus"
+        organization_filters = flt if restrict_sector_rows or "country" in flt else {}
         if growth:
             if grouping != "organization":
                 raise UnsupportedRequest("Growth of a method, topic, task or dataset is answered by the trend tool.")
@@ -2228,6 +2230,7 @@ class RAGToolset:
                 raise UnsupportedRequest("A change in share needs a subject: a method, task, dataset or topic.")
             compared = self._aggregate_growth(
                 args, base, population(False), wanted_groups, options, metric_key, lim, scope, flt, anchors,
+                organization_filters=organization_filters,
             )
             if split_note:
                 compared.note = f"{split_note} {compared.note}".strip()
@@ -2264,7 +2267,7 @@ class RAGToolset:
             if grouping in ("country", "country_pair"):
                 return self.backend.country_paper_groups(papers, flt, pairs=grouping == "country_pair")
             if grouping == "organization":
-                found = self.backend.affiliation_groups(papers, flt)
+                found = self.backend.affiliation_groups(papers, organization_filters)
                 if scope_researchers and exact:
                     for oid in list(found):
                         listed = index.researchers_at([oid], found[oid])
@@ -2532,6 +2535,8 @@ class RAGToolset:
         scope: str,
         flt: dict[str, Any],
         anchors: dict[str, list[str]],
+        *,
+        organization_filters: dict[str, Any],
     ) -> ToolResult:
         """Each organization's papers on a subject, against all its papers, before and after a year."""
         cutoff = int(options.get("after_year", 2022))
@@ -2539,8 +2544,8 @@ class RAGToolset:
         min_subject = int(options.get("min_post_subject_papers", self.min_post_subject_papers))
         only_increased = bool(options.get("only_increased"))
 
-        subject_groups = self.backend.affiliation_groups(subject, flt)
-        total_groups = self.backend.affiliation_groups(everything, flt)
+        subject_groups = self.backend.affiliation_groups(subject, organization_filters)
+        total_groups = self.backend.affiliation_groups(everything, organization_filters)
         years = {int(y): set(p) for y, p in self.backend.paper_groups(sorted(everything), "year").items()}
         late = set().union(*(p for y, p in years.items() if y > cutoff)) if years else set()
         pre_years = sum(1 for y in years if y <= cutoff)
