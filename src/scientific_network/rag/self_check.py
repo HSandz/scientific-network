@@ -19,17 +19,19 @@ SELF_CHECK_SCHEMA: dict[str, Any] = {
 }
 
 _SELF_CHECK_SYSTEM = (
-    "You verify whether executed database queries actually match every constraint in the user's question.\n"
+    "You verify whether executed database queries missed or contradicted any explicit restriction in the user's question.\n"
     "Compare the Question against the Executed Summary.\n"
-    "Check every restriction:\n"
+    "Return answers_question=false ONLY when an explicit restriction in the Question is missing, dropped, or contradicted:\n"
     "- Single year (e.g. '2023', 'IJCAI 23'): year_min AND year_max must both be 2023. "
-    "An open bound like 'from 2023 onward (2023-2025)' or 'all years 2021-2025' is WRONG for a single-year question.\n"
-    "- Named organization, researcher, venue, country, or sector: must appear in the executed filters/entities, "
-    "never 'whole collection' when one was asked for.\n"
+    "An open bound like '2023..2025 (OPEN upper bound)' or 'years: unrestricted' is WRONG for a single-year question.\n"
+    "- Named organization, researcher, venue, country, or sector: must appear in the applied filters/entities, "
+    "never 'NO organization/researcher/country/sector filter' when one was asked for.\n"
     "- Author position (first/lead vs last/senior), team size (exact, min, max), citing direction (incoming/who cites), "
-    "multi-country, co-sector (both academia and industry), or venue comparison: must be applied when asked.\n"
-    "Return JSON {\"answers_question\": true/false, \"problem\": \"...\"}. "
-    "If true, set problem to \"\". If false, state concisely what restriction was missing or wrong."
+    "multi-country, co-sector (both academia and industry), or venue comparison: must show as APPLIED when asked.\n"
+    "If all requested filters are APPLIED, return answers_question=true with problem=''. "
+    "Do NOT reject a query just because it groups by organization/country/year (total matching papers gives the exact count) "
+    "or because venue/years are unrestricted when the user did not restrict them.\n"
+    "Return JSON {\"answers_question\": true/false, \"problem\": \"...\"}."
 )
 
 
@@ -61,7 +63,7 @@ def _render_filters(args: dict[str, Any], names: dict[str, dict[str, str]]) -> l
     if "venue" in flt:
         parts.append(f"venue={flt['venue']}")
     else:
-        parts.append("venue=all (AAAI and IJCAI)")
+        parts.append("venue: unrestricted (both AAAI and IJCAI)")
     ymin, ymax = flt.get("year_min"), flt.get("year_max")
     if ymin is not None and ymax is not None:
         parts.append(f"years={ymin}" if ymin == ymax else f"years={ymin}..{ymax}")
@@ -74,12 +76,35 @@ def _render_filters(args: dict[str, Any], names: dict[str, dict[str, str]]) -> l
     elif isinstance(args.get("period"), (list, tuple)) and len(args["period"]) == 2:
         parts.append(f"period={args['period'][0]}..{args['period'][1]}")
     else:
-        parts.append("years=all (2021..2025)")
-    for key in ("author_position", "team_size", "team_size_min", "team_size_max", "citing_direction", "multi_country", "venue_compare", "query_text"):
-        if key in flt:
-            parts.append(f"{key}={flt[key]!r}")
-    if not any(k in flt for k in ("organization_id", "researcher_id", "country", "sector", "co_sector")) and not args.get("entity_ids") and not args.get("node_id"):
-        parts.append("scope=whole collection (no organization, researcher, country, or sector filter)")
+        parts.append("years: unrestricted (all corpus years 2021..2025)")
+    if "author_position" in flt:
+        parts.append(f"author-position filter APPLIED ({flt['author_position']} author)")
+    if "team_size" in flt:
+        parts.append(f"author-count filter APPLIED (exactly {flt['team_size']} authors per paper)")
+    if "team_size_min" in flt:
+        parts.append(f"author-count filter APPLIED (at least {flt['team_size_min']} authors per paper)")
+    if "team_size_max" in flt:
+        parts.append(f"author-count filter APPLIED (at most {flt['team_size_max']} authors per paper)")
+    if flt.get("citing_direction"):
+        parts.append("citing-direction filter APPLIED (incoming papers that cite the matched papers)")
+    if flt.get("multi_country"):
+        parts.append("multi-country filter APPLIED (requires >= 2 distinct countries per paper)")
+    if "co_sector" in flt:
+        parts.append(f"co-sector filter APPLIED (requires BOTH {' and '.join(flt['co_sector'])} on each paper)")
+    if flt.get("venue_compare"):
+        parts.append("venue comparison APPLIED (AAAI vs IJCAI counts AND shares in one step)")
+    if "query_text" in flt:
+        parts.append(f"query_text={flt['query_text']!r}")
+    has_entity_or_pop_filter = (
+        any(k in flt for k in (
+            "organization_id", "researcher_id", "country", "sector", "co_sector", "multi_country",
+            "team_size", "team_size_min", "team_size_max", "topic_id", "method_id", "task_id", "dataset_id",
+        ))
+        or bool(args.get("entity_ids"))
+        or bool(args.get("node_id"))
+    )
+    if not has_entity_or_pop_filter or (flt.get("author_position") and not flt.get("organization_id") and not flt.get("researcher_id")):
+        parts.append("NO organization/researcher/country/sector filter (whole collection)")
     return parts
 
 
@@ -107,7 +132,7 @@ def render_executed_plan(steps: list[dict[str, Any]], names: dict[str, dict[str,
         lines.append("  Filters: " + "; ".join(_render_filters(args, names)))
         pop = step.get("population_papers")
         rc = step.get("row_count", len(step.get("rows") or []))
-        lines.append(f"  Result: status={step.get('status')}, kind={step.get('result_kind')}, population_papers={pop}, rows={rc}")
+        lines.append(f"  Result: status={step.get('status')}, kind={step.get('result_kind')}, total matching papers={pop} (exact count matching all applied filters), rows={rc}")
         top_rows = (step.get("rows") or [])[:3]
         if top_rows:
             preview = ", ".join(

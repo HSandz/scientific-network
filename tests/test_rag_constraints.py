@@ -103,7 +103,7 @@ def test_render_executed_plan_surfaces_open_bounds_and_whole_collection():
     ], {})
     assert "OPEN upper bound" in rendered
     assert "Japan (JP)" in rendered
-    assert "whole collection" in rendered
+    assert "NO organization/researcher/country/sector filter" in rendered
 
 
 def test_self_check_replans_r25_japan_open_year_bound():

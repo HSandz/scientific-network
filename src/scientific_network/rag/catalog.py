@@ -706,7 +706,9 @@ def catalog_text() -> str:
         "co_sector requires all listed sectors on the same paper. author_position restricts organization_id/researcher_id "
         "to first or last author. team_size/team_size_min/team_size_max filter author count. "
         "citing_direction='incoming' returns papers that cite the matched papers. multi_country=true requires >=2 countries. "
-        "venue_compare=true with aggregate(by='venue', venue=['AAAI','IJCAI']) compares counts and shares. "
+        "venue_compare=true with aggregate(by='venue', metric='paper_count', filters={..., venue_compare:true}) returns both counts and shares. "
+        "Never call find() for a country or for AAAI/IJCAI; pass them directly in filters.country and filters.venue. "
+        "For 'how many papers', use papers(limit=1, filters={...}). For author_position or citing_direction on an organization, put its ID in filters.organization_id. "
         "query_text filters literal title text. Give only the filters the question needs; without venue both venues are included."
     )
     return "\n".join(lines)
