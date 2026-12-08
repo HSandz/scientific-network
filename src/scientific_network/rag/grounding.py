@@ -503,100 +503,108 @@ def check_sentence_entity_numbers(
     return mismatches
 
 
-def _short_comm_id(cid: str) -> str:
-    return cid.split(":", 1)[-1] if ":" in cid else cid
+COMMUNITY_ID_RE = re.compile(r"\b(?:research:)?L[01]:\d+\b", re.I)
+_COMMUNITY_LEVEL_RE = re.compile(r"\bLevel[- ]?[01]\b", re.I)
+_YEAR_RE = re.compile(r"\b20[0-9]{2}\b(?![.,]\d|\s+(?:papers?|entities|citations?)\b)", re.I)
+_COMPARE_CLAUSE_RE = re.compile(
+    r";|\b(?:while|whereas|compared (?:to|with)|followed by)\b"
+    r"|(?<= papers),|(?<= entities),|[.!?](?=\s|$)", re.I
+)
+_TITLE_FILLER = {"the", "of", "with", "and", "in", "research", "community", "communities"}
+
+
+def _community_title(row: dict[str, Any]) -> str:
+    title = str(row.get("title") or "")
+    title = re.sub(r"^(?:Research )?Community\s+(?:research:)?L[01]:\d+\s*[-:]\s*", "", title, flags=re.I)
+    return norm(_YEAR_RE.sub(" ", COMMUNITY_ID_RE.sub(" ", title)))
+
+
+def _finding_rows(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        row for step in steps if step.get("result_kind") == "findings"
+        for row in step.get("rows") or [] if isinstance(row, dict) and row.get("community_id")
+    ]
+
+
+def mask_community_context(text: str) -> str:
+    """Community IDs and hierarchy levels are labels, independent of the counts a writer claims."""
+    return _COMMUNITY_LEVEL_RE.sub(" ", COMMUNITY_ID_RE.sub(" ", text))
+
+
+def is_finding_title(name: str, steps: list[dict[str, Any]]) -> bool:
+    """Allow a shortened community name in prose only when it resolves to a selected title."""
+    short = norm(re.sub(r"\b(?:L[01]|community)\b", " ", mask_community_context(name), flags=re.I))
+    return len(short.split()) >= 2 and sum(
+        f" {short} " in f" {_community_title(row)} " for row in _finding_rows(steps)
+    ) == 1
+
+
+def _community_mentions(
+    text: str, rows: list[dict[str, Any]], titles: list[str], spans: dict[str, set[int]],
+) -> set[int]:
+    ids = {m.group().casefold().removeprefix("research:") for m in COMMUNITY_ID_RE.finditer(text)}
+    explicit = {i for i, r in enumerate(rows) if str(r["community_id"]).casefold().removeprefix("research:") in ids}
+    phrase = f" {norm(mask_community_context(text))} "
+    named = explicit or {i for i, title in enumerate(titles) if title and f" {title} " in phrase}
+    if named:
+        return named
+    return {
+        next(iter(owners)) for span, owners in spans.items()
+        if len(owners) == 1 and f" {span} " in phrase
+    }
 
 
 def check_community_number_attribution(answer: str, steps: list[dict[str, Any]]) -> list[str]:
-    """Reject prose sentences that attach a community number to a sub-entity rather than its owning community title."""
-    findings_rows: list[dict[str, Any]] = []
-    for step in steps or []:
-        if step.get("result_kind") == "findings":
-            for row in step.get("rows") or []:
-                if isinstance(row, dict) and row.get("community_id"):
-                    findings_rows.append(row)
-    if not findings_rows:
+    """Bind typed community numbers to a named community in the same sentence."""
+    rows = _finding_rows(steps)
+    if not rows:
         return []
+    titles = [_community_title(row) for row in rows]
+    spans: dict[str, set[int]] = {}
+    owners: dict[float, set[int]] = {}
+    sub_entities = set()
+    for i, (row, title) in enumerate(zip(rows, titles, strict=True)):
+        words = title.split()
+        for start, word in enumerate(words):
+            for end in range(start + 2, len(words) + 1):
+                part = words[start:end]
+                if word not in _TITLE_FILLER and sum(t not in _TITLE_FILLER for t in part) >= 2:
+                    spans.setdefault(" ".join(part), set()).add(i)
+        for item in row.get("numbers") or []:
+            if isinstance(item, dict) and type(item.get("value")) in (int, float):
+                owners.setdefault(float(item["value"]), set()).add(i)
+        sub_entities.update(norm(str(e)) for e in row.get("sub_entities") or [] if e)
 
-    years = {float(y) for y in range(CORPUS_YEARS[0], CORPUS_YEARS[1] + 1)}
-    num_owners: dict[float, list[int]] = {}
-    row_meta: list[dict[str, Any]] = []
-    for idx, row in enumerate(findings_rows):
-        cid = str(row["community_id"])
-        short_id = _short_comm_id(cid)
-        title = str(row.get("title") or row.get("scope") or short_id)
-        title_clean = re.sub(r"^(?:Research\s+)?[Cc]ommunity\s+(?:research:)?L[01]:\d+\s*[-:]\s*", "", title).strip()
-        title_norm = norm(title_clean)
-        short_norm = norm(_short_comm_id(cid))
-        own_nums: set[float] = set()
-        for num in row.get("numbers") or []:
-            if isinstance(num, dict) and isinstance(num.get("value"), (int, float)) and not isinstance(num["value"], bool):
-                fval = float(num["value"])
-                if fval not in years:
-                    own_nums.add(fval)
-                    num_owners.setdefault(fval, []).append(idx)
-        sub_entities: list[str] = []
-        for ent in row.get("sub_entities") or []:
-            ne = norm(str(ent))
-            if len(ne) >= 4 and ne != title_norm and ne not in title_norm:
-                sub_entities.append(ne)
-        row_meta.append({
-            "cid": cid,
-            "short_norm": short_norm,
-            "title": title_clean,
-            "title_norm": title_norm,
-            "own_nums": own_nums,
-            "sub_entities": sub_entities,
-        })
-
-    if not num_owners:
-        return []
-
-    errors: list[str] = []
-    for para in answer.split("\n"):
-        if not para.strip() or LIST_LINE_RE.match(para):
+    errors = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n", answer):
+        if LIST_LINE_RE.match(sentence):
             continue
-        for sent in re.split(r"(?<=[.!?])\s+", para.strip()):
-            if not sent.strip():
-                continue
-            # Ignore [step N] bracket refs and 'N of M' count ratio tokens when collecting sentence numbers.
-            cleaned = STEP_REF_RE.sub(" ", N_OF_M_CLAIM_RE.sub(" ", sent))
-            sent_nums = {v for tok in NUMBER_RE.findall(cleaned) for v in number_readings(tok)} - years
-            matched_nums = [v for v in sent_nums if v in num_owners]
-            if not matched_nums:
-                continue
-
-            norm_s = f" {norm(sent)} "
-            named_indices = [
-                i for i, meta in enumerate(row_meta)
-                if (meta["title_norm"] and f" {meta['title_norm']} " in norm_s)
-                or (meta["short_norm"] and f" {meta['short_norm']} " in norm_s)
-            ]
-
-            for v in matched_nums:
-                owners = set(num_owners[v])
-                # Check if a sub-entity (topic/method/task NOT equal to community title) is named alongside v.
-                bad_subs = [
-                    sub
-                    for oi in owners
-                    for sub in row_meta[oi]["sub_entities"]
-                    if f" {sub} " in norm_s
-                    and not any(f" {sub} " in f" {row_meta[ni]['title_norm']} " or row_meta[ni]["title_norm"] == sub for ni in named_indices)
-                ]
-                if bad_subs:
-                    errors.append(
-                        f"community number {int(v) if v.is_integer() else v} cannot be attributed to sub-entity '{bad_subs[0]}'"
-                    )
+        sentence_named = _community_mentions(sentence, rows, titles, spans)
+        for clause in _COMPARE_CLAUSE_RE.split(sentence):
+            cleaned = _YEAR_RE.sub(" ", mask_community_context(STEP_REF_RE.sub(" ", clause)))
+            explicit_ids = COMMUNITY_ID_RE.search(clause)
+            named = _community_mentions(clause, rows, titles, spans) or (
+                sentence_named if len(sentence_named) == 1 else set()
+            )
+            # Test the number as written, including its sign and decimal separators.
+            for match in re.finditer(r"-?" + NUMBER_RE.pattern, cleaned):
+                values = number_readings(match.group()) & owners.keys()
+                if not values:
                     continue
-                # If specific communities are named in the sentence, none can borrow another community's unique number.
-                if named_indices and not (set(named_indices) & owners):
-                    errors.append(
-                        f"community number {int(v) if v.is_integer() else v} does not belong to the named community"
-                    )
-                    continue
-                # If no community is named at all alongside a non-total community number, require the owning community name.
-                if not named_indices:
-                    errors.append(
-                        f"name the owning community title or ID when stating community number {int(v) if v.is_integer() else v}"
-                    )
+                prefix = f" {norm(cleaned[:match.start()])} "
+                # A task may be discussed alongside its community, but it cannot be the
+                # subject of the community count. Protect names that are themselves titles.
+                sub = next((entity for entity in sorted(sub_entities, key=len, reverse=True)
+                            if not any(titles[i] == entity or (explicit_ids and f" {entity} " in f" {titles[i]} ") for i in named)
+                            and re.search(rf" {re.escape(entity)} (?:\w+ ){{0,2}}"
+                                          r"(?:with|has|had|contains?|at|totaling|for|from) $", prefix)
+                            and not re.search(rf" {re.escape(entity)} (?:research )?communit", prefix)), None)
+                value = f"{min(values):g}"
+                if sub:
+                    errors.append(f"community number {value} cannot be attributed to sub-entity '{sub}'")
+                elif not any(named & owners[v] for v in values):
+                    if named:
+                        errors.append(f"community number {value} does not belong to the named community")
+                    else:
+                        errors.append(f"name the owning community title or ID when stating community number {value}")
     return list(dict.fromkeys(errors))

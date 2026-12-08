@@ -25,7 +25,8 @@ import unicodedata
 from scientific_network.rag.grounding import (
     check_community_number_attribution,
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
-    format_typed_number_text, format_value, period_bounds_for_step, step_allowed_numbers,
+    format_typed_number_text, format_value, is_finding_title, mask_community_context,
+    period_bounds_for_step, step_allowed_numbers,
     step_row_blobs, step_totals_numbers,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
@@ -430,6 +431,9 @@ def check_results_used(answer: str, steps: list[dict[str, Any]], trace: dict[str
     said = _norm(answer)
     if any(name in said for name in names):
         return []
+    cited = set(_PAPER_ID_RE.findall(answer))
+    if any(row.get("cite") in cited for step in shown for row in step["rows"]):
+        return []
     values = [
         value for s in shown for row in s["rows"] for label, value in row.items()
         if label not in ("cite", "papers", "Rank", "Year") and _norm(str(value)) not in names
@@ -476,7 +480,10 @@ def check_citations(answer: str, paper_ids: set[str]) -> list[str]:
     return list(dict.fromkeys(errors))
 
 
-def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: Iterable[str] = ()) -> list[str]:
+def verify_answer(
+    answer: str, trace: dict[str, Any], question: str, paper_ids: Iterable[str] = (),
+    *, findings: list[dict[str, Any]] | None = None,
+) -> list[str]:
     """Why the answer is not supported by ``trace``; empty when it is."""
     if not answer.strip():
         return ["the answer is empty"]
@@ -485,10 +492,12 @@ def verify_answer(answer: str, trace: dict[str, Any], question: str, paper_ids: 
     facts = re.sub(r'"(?:step|rows_in_prompt|rows_shown)"\s*:\s*\d+', "", stated)
     allowed = numbers_in(facts) | numbers_in(question)
     known_papers = set(paper_ids) | set(_PAPER_ID_RE.findall(stated))
-    errors = [f"number {n} is not in the results" for n in unsupported_numbers(answer, allowed)]
+    prose = mask_community_context(answer) if findings else answer
+    errors = [f"number {n} is not in the results" for n in unsupported_numbers(prose, allowed)]
     errors += [
         f"name '{n}' is not in the results"
-        for n in unsupported_names(answer, "\n".join([stated, question, _ALWAYS_KNOWN]))
+        for n in unsupported_names(prose, "\n".join([stated, question, _ALWAYS_KNOWN]))
+        if not findings or not is_finding_title(n, findings)
     ]
     errors += check_row_correspondence(answer, trace, question)
     errors += check_citations(answer, known_papers)
@@ -732,8 +741,10 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     allowed = question_values.union(*(step_allowed_numbers(s) for s in steps))
     shared = question_values.union(*(step_totals_numbers(s) for s in steps))
     shared |= numbers_in(json.dumps([s.get("caveats") or [] for s in steps], ensure_ascii=False))
-    errors = [f"number {n} is not in the selected rows or totals" for n in unsupported_numbers(text, allowed)]
-    for mismatch in check_sentence_entity_numbers(text, entity_numbers_for_steps(steps), shared):
+    has_findings = any(is_findings_step(s) for s in steps)
+    prose = mask_community_context(text) if has_findings else text
+    errors = [f"number {n} is not in the selected rows or totals" for n in unsupported_numbers(prose, allowed)]
+    for mismatch in check_sentence_entity_numbers(prose, entity_numbers_for_steps(steps), shared):
         errors.append(f"use the row's own values: {mismatch}")
     citation_keys = {"citations", "in_citations", "in_corpus_citations"}
     for start, end in _sentence_spans(text):
@@ -749,7 +760,11 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     known = [question, _ALWAYS_KNOWN, *(str(s.get("title") or "") for s in steps)]
     for step in steps:
         known.extend(step_row_blobs(step))
-    errors.extend(f"name {name!r} is not in the selected results" for name in unsupported_names(text, "\n".join(known)))
+    errors.extend(
+        f"name {name!r} is not in the selected results"
+        for name in unsupported_names(prose, "\n".join(known))
+        if not has_findings or not is_finding_title(name, steps)
+    )
     errors.extend(f"do not copy field label {label}" for label in find_raw_field_labels(text))
     errors.extend(check_community_number_attribution(text, steps))
     return errors
@@ -779,9 +794,8 @@ def write_answer(
             "\n- Code renders every community item with its exact title, scope, claim and typed numbers below. "
             "Write ONLY a short synthesis (two or three plain sentences, never a bullet list or re-listing items): "
             "state the leading pattern, at most one comparison, and any caveat or unresolved limit. "
-            "Do NOT copy paper counts, entity counts or numbers into this synthesis unless you also write the owning "
-            "community's exact ID (e.g. L1:0) or full community title in the same sentence, and never attach a community count "
-            "to a task, method or topic name."
+            "Leave exact community counts to the items. Answer in words, describing the evidence and how it differs "
+            "across the communities asked about."
         )
     elif text_only and any(s.get("tool") == "search_communities" for s in steps):
         system += (
@@ -789,10 +803,16 @@ def write_answer(
             "meaning and community scope from Typed numbers (never state a community paper count as a topic count or "
             "corpus total)."
         )
+    elif text_only:
+        system += "\nSupport excerpt-based synthesis with a specific paper citation from the results."
     if listed:
         system += ("\nWrite a brief direct answer. The code adds the rows below, so give only the leading finding and "
                    "any essential scope. Avoid claims about all, both, or each entry and leave comparisons of exact values to the rows.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
+    if findings_steps:
+        version = "ask-answer-findings-v2"
+    elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
+        version = "ask-answer-text-v1.2"
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
     for fstep in findings_steps:
@@ -809,10 +829,15 @@ def write_answer(
     fallback_tokens = 0
     errors: list[str] = []
     for attempt in (0, 1):
-        retry = "" if attempt == 0 else (
-            f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Write it again using only numbers and "
-            "names exactly as the results write them, name the owning community for any community number, and do not re-list items."
-        )
+        retry = ""
+        if attempt:
+            retry = f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Use only the selected results."
+            if findings_steps:
+                retry += " Leave exact counts to the items and give the main findings in words."
+            elif text_only:
+                retry += " Cite a specific paper whose excerpt supports your answer."
+            elif listed:
+                retry += " Give the scope and leading finding without repeating the items."
         try:
             result = llm.complete(
                 prompt_version=version if attempt == 0 else f"{version}-retry",
@@ -835,7 +860,7 @@ def write_answer(
         if listed or findings_steps:
             text = "\n".join(line for line in text.splitlines() if not _LIST_LINE_RE.match(line)).strip()
         errors = (
-            verify_answer(text, trace, asked, paper_ids)
+            verify_answer(text, trace, asked, paper_ids, findings=findings_steps)
             + check_hybrid_prose(text, steps, asked)
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )

@@ -434,3 +434,46 @@ def test_r17_comparison_resolver_splits_titles_with_and_and_flags_unresolved():
     assert partial["is_comparison"] is True
     assert partial["sides"][0]["resolved"] is True
     assert partial["sides"][1]["resolved"] is False
+
+
+def test_community_number_labels_and_named_scope():
+    steps = [{
+        "result_kind": "findings",
+        "rows": [
+            {"community_id": "research:L1:0", "title": "Multi-Agent Pathfinding and Reasoning",
+             "numbers": [{"value": 764}, {"value": 10}]},
+            {"community_id": "research:L1:10",
+             "title": "Causal inference and counterfactual reasoning dominate research in 2024-2025",
+             "numbers": [{"value": 341}, {"value": 0}]},
+        ],
+    }]
+    check = check_community_number_attribution
+    assert not check(
+        "Multi-Agent Pathfinding and Reasoning (research:L1:0) saw a rapid expansion with 764 papers in 2025, "
+        "while the causal inference and counterfactual reasoning community (L1:10) had 341 papers.", steps,
+    )
+    assert not check(
+        "At Level-1, the 10th report is the causal inference and counterfactual reasoning community, "
+        "whereas Multi-Agent Pathfinding and Reasoning had 764 papers.", steps,
+    )
+    assert not check("In the causal inference and counterfactual reasoning community, it had 341 papers.", steps)
+    assert check("Multi-Agent Pathfinding and Reasoning had 341 papers, while L1:10 had 764 papers.", steps)
+
+
+def test_community_number_rejects_task_count_even_alongside_owner():
+    steps = [{
+        "result_kind": "findings",
+        "rows": [
+            {"community_id": "research:L1:5", "title": "Generative modeling research in China (2021-2025)",
+             "numbers": [{"value": 1190}], "sub_entities": ["diffusion models"]},
+            {"community_id": "research:L1:3", "title": "Rapid growth in computer vision research",
+             "numbers": [{"value": 866}]},
+        ],
+    }]
+    check = check_community_number_attribution
+    assert not check(
+        "Generative modeling research in China is characterized by a surge in diffusion models, "
+        "with the main community L1:5 containing 1,190 papers total, "
+        "while the computer vision community L1:3 shows a total of 866 papers.", steps,
+    )
+    assert check("In community L1:5, diffusion models had 1,190 papers.", steps)
