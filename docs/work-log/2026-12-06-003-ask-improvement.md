@@ -981,3 +981,25 @@ misattributions, false claims, non-answer-step numbers, or list misses. Restored
 2 slots × `8,192` ctx (`r17/model-restored.json`), `uv run pytest -q` passed
 (**993 passed, 1 skipped**, exit 0), and `make test-quick` passed (**5/5**,
 exit 0). `main` untouched at `226fd28`; no push, paid run, or `qa-eval-v1` run.
+
+### R18 intermediate checkpoint (2026-12-08T11:30:10+07:00)
+
+Resumed on `ask-w5` from reviewer-pushed `main` `04b1461`. Saved the inherited
+writer diff in `r18/inherited.patch`. Kept the community-label, shortened-title
+and sentence ownership approach. Dropped cross-sentence inference, free-text
+numeric allowances, broad excerpt matching and unrelated footer changes.
+`d33cba6` passed the focused tests and repaired 14 of 16 captured global
+fallbacks. One previously accepted single draft claiming hierarchy counts was
+also rejected by the new check. The 2-slot global recordings in `r18/a-v1` and
+`r18/a-v2` scored 7/27 fallbacks, 1.000 whole-corpus answer coverage and a
+combined median of 18.348 s (R17 16/27, 1.000, 15.548 s). The registered
+fallback and latency limits both failed. The 1-slot dev result is pending.
+The bounded retry will shorten the findings prompt and keep typed counts in
+the rendered evidence, based on the v1 count repetition and writer timings.
+
+Frozen `conv-dev-v1` in `1dc98a4` (16 conversations, 34 turns, SHA-256
+`80dd6700ce54aef6ac2694c741bcf3a61dcba0b17720eb04f81666a8b542b2dd`).
+`8b2b837` accounts for subject anchors in executed aggregate arguments in
+the new grader before any W7 recording. The frozen questions and assertion
+definitions are identical. Runtime sources for the three Part A recording
+heads are byte-identical (`r18/part-a-first-source.txt`).
