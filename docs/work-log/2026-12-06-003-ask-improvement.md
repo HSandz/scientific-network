@@ -1442,3 +1442,52 @@ Offline simplification round with zero live model calls:
   `ask_scope_replay.py` (0 R1, 0 R2+, 0 writer diffs; 33/36 capability).
 - `uv run pytest -q` (1,030 passed, 1 skipped, 0) and `make test-quick`
   (5/5, 0) passed. Work stayed local on `ask-w5`.
+
+### R24 checkpoint (2026-12-08T20:36:00+07:00)
+
+Implemented code-side execution for the remaining capability dimensions
+while keeping planner prompts, `catalog.py`, and all no-condition turns
+byte-identical:
+
+- Frozen before code (`7d4c8dd` on `ask-w5`):
+  - `capability-dev-v2.jsonl` (52 cases: all 36 `capability-dev-v1` questions
+    with exact Neo4j/byline-triple expectations replacing `unsupported`,
+    plus 8 `co_sector` and 8 `venue_compare` cases; `.sha256` verified).
+  - `capability-confirm-v4.jsonl` (12 cases, seed `240812`, 0 overlap with
+    `confirm-v1..v3`; `.sha256` verified).
+  - Updated `build_capability_suites.py --v2` and `ask_capability_eval.py`.
+- Code-side executors (`4c0c11c`, `4e56baf`, `a64ba08` on `ask-w5`):
+  - `constraints.py`: detects `author_position` (`first`/`last`), `team_size`,
+    `citing_direction` (`incoming`), `multi_country`, `co_sector`
+    (joint academia+industry only; `sector-1` comparison unchanged), and
+    `venue_compare` (AAAI vs IJCAI); rewrites/scopes queries in `apply_scope`.
+  - `tools.py`: `Neo4jToolBackend` and `InMemoryGraphBackend` filter by
+    `AUTHORED.byline_position` joined with `AffiliationIndex.researchers_at`
+    triples, `Paper.official_author_count`, `(c:Paper)-[:CITES]->(p:Paper)`
+    (`c.id <> p.id`, self-citation caveat disclosed), multi-country pairs
+    (lower-bound caveat), co-sector intersection, and per-venue `venue_compare`
+    counts/totals/shares.
+  - `agent.py` & `answer.py`: single-org injection for `author_position` /
+    `citing_direction`, deterministic `_run_condition_fallback` via `run.call`
+    when the planner declines/clarifies a condition-active question, caveat
+    propagation, and `venue_compare` rendering.
+  - `tests/test_rag_constraints.py` & `tests/test_rag_ask_acceptance.py`:
+    unit tests for same-name researchers, multi-affiliation first author,
+    missing country, self-citation caveat, team size, co-sector vs sector
+    comparison, venue compare, and fallback recovery.
+- Offline gate (`ask_scope_replay.py` vs `r22d/baseline-all-rounds.json` on
+  `a64ba08`): **0** round-1, **0** round-2+, and **0** writer diffs on `dev`
+  (67), `conversation` (34), and `global` (12); **52/52** `capability-dev-v2`
+  Neo4j offline checks passed.
+- One-slot live check (`r24/live/`):
+  - `capability-dev-v2`: initial `38/52` -> retry (`4e56baf`, `run.execute` bug)
+    `41/52` -> `cap-dev-v2-fix` (`a64ba08`) **49/52 (94.2%, 0 substitutions)**.
+  - `dev-v1.1`: **48/67** structural (render 65/67, 3,552 median tokens vs
+    `r22d` 3,548, `ask_regression_gate.py --writer-gate` vs `r18/a-retry-dev`
+    `pass_gate: true`, 0 misattributions, 0 raw labels, 0% fallback);
+    median latency **5.2487 s** (wall-clock variance above the `4.763 s`
+    +10% ceiling vs `r22d` `4.33 s` despite 0 offline diffs and `p95` 13.17 s
+    below `r18` 13.28 s).
+  - `capability-confirm-v4`: **11/12 (91.7%, 0 substitutions)**.
+- Restored 2 slots × 8,192 context; `uv run pytest -q` (1,035 passed, 1
+  skipped) and `make test-quick` (5/5) passed. Work stayed local on `ask-w5`.

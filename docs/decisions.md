@@ -2271,3 +2271,20 @@ checks in `answer.py`, moved `rag-v2` `chunk_index.py` into
 and `ask_retrieval_common.py` for the evaluation scripts (`rag/` runtime
 11,721 → 11,161 lines), with byte-identical dev, global, and all-round
 scope replays against `df69d59` and zero live model runs.
+
+**2026-12-08 — R24 code-side execution for remaining capability dimensions.**
+Froze `capability-dev-v2` (52 cases, replacing `unsupported` on
+`author_position`, `team_size`, `citing_direction`, `multi_country` with exact
+Neo4j/byline-triple expectations plus 8 `co_sector` and 8 `venue_compare`
+cases) and `capability-confirm-v4` (12 cases, seed `240812`) at `7d4c8dd`
+before code edits. Implemented code-side execution in `constraints.py`,
+`tools.py`, `agent.py`, and `answer.py` (`a64ba08`) while keeping planner
+prompts, `catalog.py`, and all no-condition turns byte-identical (`0` R1,
+`0` R2+, `0` writer diffs on `dev`, `conversation`, `global` in
+`ask_scope_replay.py`; `52/52` Neo4j offline checks). One-slot live runs
+passed `capability-dev-v2` at **49/52 (94.2%, 0 substitutions)**,
+`capability-confirm-v4` at **11/12 (91.7%, 0 substitutions)**, and
+`dev-v1.1` at **48/67** (`ask_regression_gate.py --writer-gate` `pass_gate:
+true`, `0` misattributions, `0%` fallback, `3,552` median tokens; `5.2487 s`
+median latency noted as wall-clock variance above `4.763 s` with 0 offline
+diffs). Work stays local on `ask-w5` pending reviewer review.
