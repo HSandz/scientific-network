@@ -1517,3 +1517,37 @@ Release preparation only on `ask-w5` (no push, merge, or deploy):
   author `243`, `hello` chat reply); syntax-checked (`py_compile`, exit 0),
   not executed.
 - `uv run pytest -q` and `make test-quick` passed. Work stays local on `ask-w5`.
+
+### R27 checkpoint (2026-12-08T22:00:00+07:00)
+
+Tested replacing word-list detectors with exposed planner options + LLM
+self-check on local 4B (1 slot), then reverted after failing the A/B gate:
+- Froze before code (`e831e26` on `ask-w5`):
+  - `capability-paraphrase-v1.jsonl` (30 cases, sha256
+    `2747e0eed5b1f7bd893020a8b0724a0094ae87f32fed8beb7b4cd3dfd91e5342`).
+  - `capability-confirm-v5.jsonl` (12 cases, seed `270812`, sha256
+    `54f607c02bf6c40750caaffdb9b266f79f18ec6b81f8e069536e4914eae9d3d6`).
+- Candidate implementation (`38f3dc4`, `cbf6e6a`):
+  - Exposed `country`, `author_position`, `team_size`, `team_size_min`,
+    `team_size_max`, `citing_direction`, `multi_country`, `co_sector`, and
+    `venue_compare` in `catalog.py`/`tools.py` (`system_prompt()` `9,112 ->
+    9,795` chars, `+683`; retry `10,098`, `+986`).
+  - Added `src/scientific_network/rag/self_check.py` (`render_executed_plan`
+    + `run_self_check`, 1 re-plan on mismatch, decline if still mismatched)
+    and removed `src/scientific_network/rag/constraints.py` (`275` insertions,
+    `570` deletions in `src/scientific_network/rag/`).
+  - Offline checks passed: `uv run pytest -q` (`1,012 passed, 1 skipped`) and
+    `check_renderer.py` (`50` r24 capability + `58` r22d dev plans rendered,
+    `0` errors).
+- Same-session 1-slot 4B A/B on `capability-paraphrase-v1` (A = `fe7f169`):
+  - A (`fe7f169`): **10/30** exact, `6` wrong-number, `14` declined.
+  - B1 (`38f3dc4`): **4/30** exact, `5` wrong-number, `21` declined, `12`
+    self-check firings (`1` fixed).
+  - B2 (`cbf6e6a`, wording-only retry): **7/30** exact, `10` wrong-number,
+    `13` declined, `6` self-check firings (`0` fixed).
+  - Failed adoption rule (`>= A + 3 = 13/30`); remaining A/B suites and
+    `capability-confirm-v5` were not run.
+- Reverted runtime and tests to `fe7f169` at `5e181ab` (frozen suites
+  `e831e26` retained), removed `/tmp/ask-r24-baseline`, restored 2 slots ×
+  8,192 context; `uv run pytest -q` (`1,035 passed, 1 skipped`) and
+  `make test-quick` (`5/5`) passed. Work stays local on `ask-w5`.

@@ -2307,3 +2307,22 @@ navigator artifacts under `/opt/scientific-network/navigator-artifacts/46576755`
 and `r25/smoke.py` (30,000-token cap, `qwen/qwen3.5-9b` via `primeintellect/flex`,
 5 questions) was prepared and syntax-checked. No push, merge, or deploy was
 performed.
+
+**2026-12-08 — R27 model-driven planning + LLM self-check rejected on 4B A/B; reverted to `fe7f169`.**
+Following the user's decision to reject rule-based regex/word-list question
+parsing in favor of exposing graph options directly to the planner and adding a
+post-execution LLM self-check, R27 froze `capability-paraphrase-v1` (30 natural
+questions, sha256 `2747e0eed5b1...`) and `capability-confirm-v5` (12 questions,
+sha256 `54f607c02bf6...`) at `e831e26`, exposed all executor filters on
+`catalog.py`/`tools.py` (planner prompt `9,112 -> 9,795` chars, then `10,098`
+after wording retry), added `self_check.py`, and removed `constraints.py`
+(`-295` net runtime lines at `38f3dc4`). On the same-session 1-slot 4B A/B
+against `fe7f169` (`capability-paraphrase-v1`), A scored **10/30** (`6`
+wrong-number, `14` declined) while B scored **4/30** (`5` wrong-number, `21`
+declined, `12` self-check firings, `1` fixed) and B-retry (`cbf6e6a`) scored
+**7/30** (`10` wrong-number, `13` declined, `6` self-check firings, `0` fixed),
+missing the `>= 13/30` adoption rule. Per the fixed rule, runtime and tests
+were reverted to `fe7f169` at `5e181ab` (frozen suites `e831e26` retained).
+The 4B model struggles to both select among the expanded filter schema and
+judge executed plans without false positives; `capability-confirm-v5` was not
+run.
