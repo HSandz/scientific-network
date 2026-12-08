@@ -2,42 +2,22 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
 import json
 from pathlib import Path
-import random
 
+from ask_blind_pool import (
+    VERDICTS,
+    make_pool,
+    paired_changes,
+    paired_stats,
+    read_verdicts,
+    write_json,
+    write_pool_chunks,
+)
 from ask_prose_eval_bundle import build_prose_eval_items
 
 
-VERDICTS = ("correct_and_complete", "partial", "incorrect", "unverifiable")
 SYSTEMS = ("r9", "g1", "h1-retry")
-
-
-def make_pool(bundles, seed):
-    """Shuffle matching cases and export only the evidence visible to each evaluator."""
-    entries = []
-    questions_by_case = None
-    for system, items in bundles.items():
-        questions = {item["id"]: item["question"] for item in items}
-        if not questions or len(questions) != len(items):
-            raise ValueError(f"{system}: missing or duplicate cases")
-        if questions_by_case is None:
-            questions_by_case = questions
-        if questions != questions_by_case:
-            raise ValueError(f"{system}: cases or questions differ from the reference")
-        entries.extend((system, item) for item in items)
-
-    rng = random.Random(seed)
-    rng.shuffle(entries)
-    pool, key = [], {}
-    for system, item in entries:
-        opaque = f"{rng.getrandbits(96):024x}"
-        if opaque in key:
-            raise ValueError("duplicate opaque ID")
-        key[opaque] = {"system": system, "case": item["id"]}
-        pool.append({"id": opaque, **{k: item[k] for k in ("question", "answer", "returned_rows")}})
-    return pool, key
 
 
 def make_text_bundles(baseline, candidate):
@@ -56,53 +36,6 @@ def make_text_bundles(baseline, candidate):
                 selected.add(row["id"])
     return {name: [item for item in build_prose_eval_items(group, include_conversations=True)
                    if item["id"] in selected] for name, group in records.items()}
-
-
-def read_verdicts(paths, key):
-    result = {}
-    for path in paths:
-        for item in json.loads(path.read_text())["verdicts"]:
-            opaque, verdict, reason = (item[k] for k in ("id", "verdict", "reason"))
-            if opaque not in key or opaque in result or verdict not in VERDICTS or not reason.strip():
-                raise ValueError(f"invalid or duplicate verdict for {opaque}")
-            result[opaque] = {"verdict": verdict, "reason": reason.strip()}
-    if result.keys() != key.keys():
-        raise ValueError(f"missing {len(key.keys() - result.keys())} verdicts")
-    return result
-
-
-def paired_stats(a, b):
-    n = len(a)
-    agreed = sum(x == y for x, y in zip(a, b, strict=True))
-    counts_a, counts_b = Counter(a), Counter(b)
-    chance = sum(counts_a[v] * counts_b[v] for v in VERDICTS) / (n * n)
-    return {
-        "a": {v: counts_a[v] for v in VERDICTS}, "b": {v: counts_b[v] for v in VERDICTS},
-        "agreed": agreed, "items": n, "agreement": agreed / n,
-        "kappa": (agreed / n - chance) / (1 - chance) if chance < 1 else None,
-    }
-
-
-def paired_changes(baseline, candidate, system, *, reference="r9"):
-    complete = VERDICTS[0]
-    changes = {}
-    for case, before in sorted(baseline.items()):
-        after = candidate[case]
-        previous = [before[g]["verdict"] for g in ("a", "b")]
-        current = [after[g]["verdict"] for g in ("a", "b")]
-        if previous == current:
-            continue
-        flip = [(y == complete) - (x == complete) for x, y in zip(previous, current)]
-        if flip[0] == flip[1] == 1:
-            agreement = "gain"
-        elif flip[0] == flip[1] == -1:
-            agreement = "loss"
-        elif previous[0] == previous[1] and current[0] == current[1]:
-            agreement = "other agreed transition"
-        else:
-            agreement = None
-        changes[case] = {"agreement": agreement, reference: before, system: after}
-    return changes
 
 
 def unblind(key, a, b):
@@ -133,12 +66,6 @@ def unblind(key, a, b):
     if target == "h2":
         report["h1_changes"] = paired_changes(by_system["r9"], by_system["h1-retry"], "h1-retry")
     return report
-
-
-def write_json(path, data):
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(data, stream, ensure_ascii=False, separators=(",", ":"))
-        stream.write("\n")
 
 
 def main(argv=None):
@@ -179,13 +106,7 @@ def main(argv=None):
                 if len(bundles[system]) != 53:
                     parser.error(f"{system}: expected 53 canonical cases from run 1")
         pool, key = make_pool(bundles, args.seed)
-        blind = args.out / "blind"
-        blind.mkdir(parents=True, mode=0o700)
-        private = args.out / "private"
-        private.mkdir(mode=0o700)
-        write_json(private / "key.json", key)
-        for start in range(0, len(pool), args.chunk_size):
-            write_json(blind / f"chunk-{start // args.chunk_size + 1:02}.json", pool[start:start + args.chunk_size])
+        write_pool_chunks(pool, key, blind_dir=args.out / "blind", private_dir=args.out / "private", chunk_size=args.chunk_size)
         print(f"Pooled {len(pool)} items with seed {args.seed}")
     else:
         key = json.loads(args.key.read_text())

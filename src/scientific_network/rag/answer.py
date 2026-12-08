@@ -24,11 +24,34 @@ import unicodedata
 
 from scientific_network.rag.constraints import scope_sentence, unapplied_claims
 from scientific_network.rag.grounding import (
+    ALWAYS_KNOWN as _ALWAYS_KNOWN,
+    BRACKET_RE as _BRACKET_RE,
+    CORPUS_YEARS as _CORPUS_YEARS,
+    DISPLAYED_SIZE_RE as _DISPLAYED_SIZE_RE,
+    FALSE_REST_RE as _FALSE_REST_RE,
+    INTERNAL_ID_RE as _INTERNAL_ID_RE,
+    LIST_LINE_RE as _LIST_LINE_RE,
+    N_OF_M_CLAIM_RE as _N_OF_M_CLAIM_RE,
+    PAPER_ID_RE as _PAPER_ID_RE,
+    STEP_REF_RE as _STEP_REF_RE,
     check_community_number_attribution,
-    check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
-    format_typed_number_text, format_value, is_finding_title, mask_community_context,
-    period_bounds_for_step, step_allowed_numbers,
-    step_row_blobs, step_totals_numbers,
+    check_sentence_entity_numbers,
+    display_row,
+    entity_numbers_for_steps,
+    find_raw_field_labels,
+    format_typed_number_text,
+    format_value,
+    is_finding_title,
+    is_number_supported as _supported,
+    mask_community_context,
+    number_readings,
+    numbers_in,
+    period_bounds_for_step,
+    step_allowed_numbers,
+    step_row_blobs,
+    step_totals_numbers,
+    unsupported_names,
+    unsupported_numbers,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
@@ -83,41 +106,6 @@ _TEXT_ANSWER_SYSTEM = (
     "- Never answer from your own knowledge and never guess."
 )
 
-_PAPER_ID_RE = re.compile(r"paper:(?:aaai|ijcai):\d{4}:[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
-_BRACKET_RE = re.compile(r"\[([^\[\]\n]+)\]")
-_STEP_REF_RE = re.compile(r"\[\s*(?:steps?|bước)\s+(\d+)(?:\s*(?:,|and|và|&|-|–)\s*(\d+))*\s*\]", re.I)
-_INTERNAL_ID_RE = re.compile(r"\b(?:method|task|dataset|organization|researcher|topic|venue):[\w.-]*\w")
-_LIST_LINE_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(.*)$")
-_LIST_MARKER_RE = re.compile(r"(?m)^\s*(?:\d+[.)]|[-*•])\s+")
-# Digits that are part of a name ("GPT-4", "3D", "N2") or an ordinal ("2nd") are not quantities.
-_NUMBER_RE = re.compile(r"(?<![^\W_])(?<![^\W\d_]-)\d+(?:[.,]\d+)*(?![^\W\d_])")
-_WORD_RE = re.compile(r"[^\W_][\w'’]*(?:[.\-][\w'’]+)*")
-_CONNECTORS = frozenset({"of", "the", "and", "for", "de", "di", "la", "&"})
-_FALSE_REST_RE = re.compile(
-    r"\b(?:table\s+has\s+the\s+rest|table\s+containing\s+the\s+rest|"
-    r"more\s+in\s+the\s+table|rest\s+(?:are|is)\s+in\s+the\s+table|table\s+has\s+no\s+more)\b",
-    re.I,
-)
-_DISPLAYED_SIZE_RE = re.compile(
-    r"\b(?:only|just)\s+\d[\d,]*\s+(?:rows?|items?|results?|entries|papers?|organizations?|researchers?|methods?|tasks?|datasets?|topics?)\s+"
-    r"(?:are|is|were)?\s*(?:shown|displayed|listed|returned|included)\b"
-    r"|\b(?:shows?|showing|display(?:s|ed|ing)?|lists?|listed)\s+(?:only\s+|just\s+|first\s+|top\s+)?\d[\d,]*\s+"
-    r"(?:rows?|items?|results?|entries)\b"
-    r"|\b\d[\d,]*\s+(?:rows?|items?|results?|entries)\s+(?:are|is|were)\s+(?:shown|displayed|listed|returned)\b",
-    re.I,
-)
-_N_OF_M_CLAIM_RE = re.compile(
-    r"\b(?:showing|shows?|show|displayed|display|listed|list|top|first|only)?\s*"
-    r"(\d[\d,]*)\s+(?:out\s+)?of\s+(?:the\s+)?(\d[\d,]*)\b",
-    re.I,
-)
-#: How the collection and its venues are named; true of every answer.
-_ALWAYS_KNOWN = (
-    "AAAI Conference on Artificial Intelligence; International Joint Conference on Artificial Intelligence; "
-    "Research Trend Navigator"
-)
-_CORPUS_YEARS = (2021, 2025)
-
 _MAX_ROWS_FINAL = 10
 _MAX_ROWS_EARLIER = 4
 _MAX_TRACE_CHARS = 9000
@@ -151,20 +139,6 @@ def message(language: str, key: str) -> str:
 
 
 # ── what the writer reads ───────────────────────────────────────────────────
-
-
-def display_row(row: dict[str, Any], columns: list[dict[str, str]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for item in columns:
-        if item["key"] in row:
-            text = format_value(row[item["key"]], item.get("format", "text"))
-            if text not in (None, ""):
-                out[item["label"]] = text
-    if row.get("type") == "Paper" and _PAPER_ID_RE.fullmatch(str(row.get("id"))):
-        out["cite"] = row["id"]
-    elif row.get("paper_ids") and "claim" in row:
-        out["papers"] = list(row["paper_ids"])[:3]
-    return out
 
 
 def writer_trace(
@@ -242,134 +216,6 @@ def writer_trace(
 
 def _norm(text: str) -> str:
     return " ".join(re.sub(r"[\W_]+", " ", unicodedata.normalize("NFC", str(text)).casefold()).split())
-
-
-def number_readings(token: str) -> set[float]:
-    """The values a written number can stand for: "1,234" and "1.234" read both ways, "4,9" as 4.9."""
-    readings: set[float] = set()
-    if "," in token and "." in token:
-        decimal = "," if token.rfind(",") > token.rfind(".") else "."
-        thousands = "." if decimal == "," else ","
-        candidates = [token.replace(thousands, "").replace(decimal, ".")]
-    else:
-        candidates = []
-        separator = "," if "," in token else "." if "." in token else None
-        if separator is None:
-            candidates = [token]
-        else:
-            head, *groups = token.split(separator)
-            if len(groups) == 1:
-                candidates.append(f"{head}.{groups[0]}")
-            if all(len(g) == 3 for g in groups) and head != "0":
-                candidates.append(head + "".join(groups))
-    for candidate in candidates:
-        try:
-            readings.add(float(candidate))
-        except ValueError:
-            continue
-    return readings
-
-
-def numbers_in(text: str) -> set[float]:
-    return set().union(*(number_readings(t) for t in _NUMBER_RE.findall(text)), set())
-
-
-def _decimals(token: str) -> int:
-    found = re.search(r"[.,](\d+)$", token)
-    return len(found.group(1)) if found else 0
-
-
-def _supported(token: str, allowed: set[float]) -> bool:
-    decimals = _decimals(token)
-    for value in number_readings(token):
-        for known in allowed:
-            if abs(value - known) < 1e-9:
-                return True
-            # A shorter rounding of a decimal the results state.
-            if not float(known).is_integer() and abs(round(known, decimals) - value) < 1e-9:
-                return True
-    return False
-
-
-def unsupported_numbers(text: str, allowed: set[float]) -> list[str]:
-    bare = _LIST_MARKER_RE.sub("", _BRACKET_RE.sub(" ", text))
-    years = set(float(y) for y in range(_CORPUS_YEARS[0], _CORPUS_YEARS[1] + 1))
-    return [t for t in dict.fromkeys(_NUMBER_RE.findall(bare)) if not _supported(t, allowed | years)]
-
-
-def capitalized_names(text: str) -> list[tuple[str, bool]]:
-    """(phrase, starts a sentence) for runs of two or more capitalized words, in any alphabet."""
-    found: list[tuple[str, bool]] = []
-    for line in _BRACKET_RE.sub(". ", text).split("\n"):
-        line = _LIST_MARKER_RE.sub("", line)
-        run: list[re.Match[str]] = []
-        pending: list[re.Match[str]] = []
-
-        def close() -> None:
-            if len(run) > 1:
-                before = line[: run[0].start()].rstrip(" \t\"'“”‘’(")
-                found.append((line[run[0].start(): run[-1].end()], not before or before[-1] in ".!?:"))
-            run.clear()
-            pending.clear()
-
-        previous_end = None
-        for match in _WORD_RE.finditer(line):
-            adjacent = previous_end is not None and not line[previous_end:match.start()].strip(" \t")
-            if not adjacent:
-                close()
-            previous_end = match.end()
-            word = match.group()
-            # "3D" is a capitalized word; a bare number has no letter and ends a name.
-            if next((c for c in word if c.isalpha()), "").isupper():
-                run.append(match)
-                pending.clear()
-            elif run and word.lower() in _CONNECTORS and len(pending) < 2:
-                pending.append(match)
-            else:
-                close()
-        close()
-    return found
-
-
-def _strip_possessive(text: str) -> str:
-    return re.sub(r"(?:'s|’s)\b", "", text)
-
-
-def unsupported_names(text: str, known: str) -> list[str]:
-    corpus = f" {_norm(_strip_possessive(known))} "
-
-    def stated(name: str) -> bool:
-        normed = _norm(_strip_possessive(name))
-        return f" {normed} " in corpus or f" {normed.removeprefix('the ')} " in corpus
-
-    def multi_word(name: str) -> bool:
-        return sum(next((c for c in w if c.isalpha()), "").isupper() for w in name.split()) > 1
-
-    missing: list[str] = []
-    for phrase, starts_sentence in capitalized_names(text):
-        subparts = re.split(r"\s+(?:in|at|on)\s+", phrase)
-        for idx, sub in enumerate(subparts):
-            if not multi_word(sub):
-                continue
-            words = sub.split()
-            candidates = [sub]
-            # The first word of a sentence is capitalized whether or not it belongs to the name.
-            if starts_sentence and idx == 0:
-                rest = words[1:]
-                while rest and rest[0].lower() in _CONNECTORS:
-                    rest = rest[1:]
-                if sum(next((c for c in w if c.isalpha()), "").isupper() for w in rest) < 2:
-                    continue
-                candidates.append(" ".join(rest))
-            if any(stated(c) for c in candidates):
-                continue
-            # "A and B" may be two stated names side by side rather than one unstated name.
-            parts = re.split(r"\s+(?:and|&)\s+", candidates[-1])
-            if len(parts) > 1:
-                missing.extend(p for p in parts if multi_word(p) and not stated(p))
-            else:
-                missing.append(candidates[-1])
-    return list(dict.fromkeys(missing))
 
 
 def check_step_references(answer: str, step_numbers: set[int]) -> list[str]:
@@ -467,9 +313,6 @@ def check_table_size_claims(answer: str, trace: dict[str, Any]) -> list[str]:
         if (n_val, m_val) not in caveat_pairs:
             errors.append(f"do not state table-size ratio '{m.group(0)}' (code adds truncation note when needed)")
     return list(dict.fromkeys(errors))
-
-
-check_shown_claims = check_table_size_claims
 
 
 def check_citations(answer: str, paper_ids: set[str]) -> list[str]:

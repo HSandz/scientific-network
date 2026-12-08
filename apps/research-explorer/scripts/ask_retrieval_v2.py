@@ -12,29 +12,21 @@ from typing import Any
 
 import numpy as np
 
-from scientific_network.rag.chunk_index import ChunkIndex, digest, load_config, load_embedder, paper_links
+from ask_retrieval_common import (
+    distinct_papers as distinct,
+    encode_query,
+    jsonl,
+    load_abstract_ids,
+    search_v1_candidates,
+    write_json,
+)
+from scientific_network.rag.experimental.chunk_index import ChunkIndex, digest, load_config, load_embedder, paper_links
 from scientific_network.rag.linking import linked_subject_ids
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
-from ask_retrieval_dev import jsonl
 
 
 SYSTEMS = ("rag-v1", "v2-vector", "v2-hybrid", "v2-guided")
-
-
-def write_json(path: Path, value: Any) -> None:
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(value, stream, ensure_ascii=False, indent=2)
-        stream.write("\n")
-
-
-def distinct(records: list[dict], limit: int) -> list[dict]:
-    papers = {}
-    for row in records:
-        papers.setdefault(row["metadata"]["paper_id"], row)
-        if len(papers) == limit:
-            break
-    return list(papers.values())
 
 
 def group_gold(links: dict[str, set[str]], subjects: list[list[str]], abstracts: set[str]) -> set[str]:
@@ -90,19 +82,14 @@ def retrieve(args) -> dict:
     toolset = RAGToolset(InMemoryGraphBackend(graph))
     links = paper_links(graph)
     titles = {n["id"]: n["name"] for n in graph["nodes"] if n["label"] == "Paper"}
-    abstracts = {r["id"] for r in jsonl(args.texts) if r["text"].partition("\n")[2].strip()}
+    abstracts = load_abstract_ids(args.texts)
     frame = list(jsonl(args.frame / "questions.jsonl"))
     if len(frame) != 40:
         raise ValueError("expected forty frozen questions")
 
-    def encode(text):
-        return model.encode([text], normalize_embeddings=True, show_progress_bar=False)[0]
-
     def search(system, query, vector, limit, subjects):
         if system == "rag-v1":
-            candidates = v1.search("abstract_chunk", vector, top_k=8 * limit)
-            if len(distinct(candidates, limit)) < limit and len(candidates) == 8 * limit:
-                candidates = v1.search("abstract_chunk", vector, top_k=12_000)
+            candidates = search_v1_candidates(v1, vector, top_k=8 * limit, min_papers=limit)
         elif system == "v2-guided":
             candidates = index.guided_search(query, vector, 2 * limit, subjects=subjects)
         else:
@@ -110,7 +97,7 @@ def retrieve(args) -> dict:
         return distinct(candidates, limit)
 
     warm_query = "research papers"
-    warm_vec = encode(warm_query)
+    warm_vec = encode_query(model, warm_query)
     toolset.find_mentions(warm_query)
     for system in SYSTEMS:
         search(system, warm_query, warm_vec, 10, ())
@@ -118,7 +105,7 @@ def retrieve(args) -> dict:
     for i, case in enumerate(frame):
         q = case["question"]
         start = perf_counter()
-        vector = encode(q)
+        vector = encode_query(model, q)
         encoding_ms = (perf_counter() - start) * 1000
         start = perf_counter()
         subjects = linked_subject_ids(toolset.find_mentions(q))

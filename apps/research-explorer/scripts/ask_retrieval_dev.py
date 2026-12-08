@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 from random import Random
 
-from scientific_network.rag.chunk_index import digest, paper_links
+from ask_retrieval_common import jsonl, load_abstract_ids
+from scientific_network.rag.experimental.chunk_index import digest, paper_links
 
 
 SEED = 1501
@@ -25,11 +26,6 @@ ASK_SUBJECTS = {
     "text-2": [["task:86e15a3ee5911d7d"]],
     "text-3": [["method:Q110797734", "task:Q110797734"]],
 }
-
-
-def jsonl(path):
-    with path.open(encoding="utf-8") as source:
-        yield from (json.loads(line) for line in source if line.strip())
 
 
 def generate(graph, abstracts, ask):
@@ -66,7 +62,7 @@ def main():
         parser.add_argument(f"--{key}", type=Path, required=True)
     args = parser.parse_args()
     graph = json.loads(args.graph.read_bytes())
-    abstracts = {r["id"] for r in jsonl(args.texts) if r["text"].partition("\n")[2].strip()}
+    abstracts = load_abstract_ids(args.texts)
     cases = generate(graph, abstracts, jsonl(args.ask))
     manifest = {
         "version": "retrieval-dev-v1", "seed": SEED, "graph_version": graph["graph_version"],

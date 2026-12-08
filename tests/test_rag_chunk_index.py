@@ -2,7 +2,7 @@ import json
 
 import numpy as np
 
-from scientific_network.rag.chunk_index import (
+from scientific_network.rag.experimental.chunk_index import (
     ChunkIndex, abstract_windows, diverse_indices, reciprocal_ranks, write_chunks,
 )
 from scientific_network.rag.retrieval import local_search

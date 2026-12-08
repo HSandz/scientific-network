@@ -498,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             exit_code = 0
         elif args.command == "rag-chunks":
-            from scientific_network.rag.chunk_index import build_chunk_index
+            from scientific_network.rag.experimental.chunk_index import build_chunk_index
             result = build_chunk_index(args.config, args.texts, args.graph, args.output, device=args.device)
             exit_code = 0
         elif args.command == "enrich":

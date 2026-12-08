@@ -2263,3 +2263,11 @@ passing (4.33 s median, `-5.96%` vs baseline, 1 fallback = 1.49%, 0
 misattributions), and `capability-dev-v1` 34/36 with 0 substitutions.
 `capability-confirm-v3` (10/12, 0 substitutions) stands unchanged.
 Deployment remains with the reviewer.
+
+**2026-12-08 — R23 offline simplification.** Removed shadowed
+`select_community_reports` in `retrieval.py` and duplicate grounding
+checks in `answer.py`, moved `rag-v2` `chunk_index.py` into
+`scientific_network.rag.experimental`, and extracted `ask_blind_pool.py`
+and `ask_retrieval_common.py` for the evaluation scripts (`rag/` runtime
+11,721 → 11,161 lines), with byte-identical dev, global, and all-round
+scope replays against `df69d59` and zero live model runs.

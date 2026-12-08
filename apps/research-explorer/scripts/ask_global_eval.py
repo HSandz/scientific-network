@@ -11,8 +11,15 @@ import re
 import statistics
 import unicodedata
 
+from ask_blind_pool import (
+    VERDICTS,
+    make_pool,
+    per_case_verdicts,
+    read_verdicts,
+    score_systems,
+    write_pool_chunks,
+)
 from ask_prose_eval_bundle import build_prose_eval_items
-from ask_prose_eval_pool import VERDICTS, make_pool, paired_stats, read_verdicts
 from ask_regression import APP, ROOT, get_json, git, record_turn, setup_in_process
 
 DEV_SUITE = APP / "tests" / "ask-regression" / "dev-v1.1.jsonl"
@@ -356,15 +363,16 @@ def cmd_pool(args: argparse.Namespace) -> int:
     for opaque, entry in key.items():
         entry["suite"] = _suite_of_case_id(entry["case"])
     out = args.out.resolve()
-    blind = out / "pool" / "blind"
-    private = out / "pool" / "private"
-    blind.mkdir(parents=True, mode=0o700, exist_ok=True)
-    private.mkdir(parents=True, mode=0o700, exist_ok=True)
-    (private / "key.json").write_text(json.dumps(key, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    for idx in range(0, len(entries), args.chunk_size):
-        chunk_file = blind / f"chunk-{idx // args.chunk_size + 1:02}.json"
-        chunk_file.write_text(json.dumps(entries[idx : idx + args.chunk_size], ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Blind global pool: {len(entries)} items in {(len(entries) + args.chunk_size - 1) // args.chunk_size} chunks ({base_name} vs {cand_name})")
+    chunks = write_pool_chunks(
+        entries,
+        key,
+        blind_dir=out / "pool" / "blind",
+        private_dir=out / "pool" / "private",
+        chunk_size=args.chunk_size,
+        indent=2,
+        overwrite=True,
+    )
+    print(f"Blind global pool: {len(entries)} items in {chunks} chunks ({base_name} vs {cand_name})")
     return 0
 
 
@@ -378,24 +386,14 @@ def cmd_score(args: argparse.Namespace) -> int:
     cand_name = next(s for s in system_names if s != base_name)
 
     judges = {g: read_verdicts(sorted((out / "eval" / g).glob("chunk-*/verdicts.json")), key) for g in ("a", "b")}
-    counts = {}
-    for name in (base_name, cand_name):
-        ids = [opaque for opaque, entry in key.items() if entry["system"] == name]
-        counts[name] = paired_stats(*([result[i]["verdict"] for i in ids] for result in judges.values()))
-    paired = paired_stats(*([result[i]["verdict"] for i in key] for result in judges.values()))
+    counts, paired = score_systems(key, judges, (base_name, cand_name))
 
     suites = sorted({entry.get("suite") or _suite_of_case_id(entry["case"]) for entry in key.values()})
     by_suite: dict[str, Any] = {}
     for sname in suites:
-        s_counts = {}
         s_all_ids = [o for o, e in key.items() if (e.get("suite") or _suite_of_case_id(e["case"])) == sname]
-        for name in (base_name, cand_name):
-            ids = [o for o in s_all_ids if key[o]["system"] == name]
-            s_counts[name] = paired_stats(*([result[i]["verdict"] for i in ids] for result in judges.values()))
-        by_suite[sname] = {
-            "systems": s_counts,
-            "pooled": paired_stats(*([result[i]["verdict"] for i in s_all_ids] for result in judges.values())),
-        }
+        s_counts, s_paired = score_systems(key, judges, (base_name, cand_name), subset_ids=s_all_ids)
+        by_suite[sname] = {"systems": s_counts, "pooled": s_paired}
 
     metric = VERDICTS[0]
     prose_checks = {g: counts[cand_name][g][metric] >= counts[base_name][g][metric] for g in judges}
@@ -455,13 +453,7 @@ def cmd_score(args: argparse.Namespace) -> int:
         "prose_accepted": all(prose_checks.values()) and (all(v2_checks.values()) if v2_checks else True),
         "accepted": all(checks.values()),
         "latency": latency_info,
-        "per_case": {
-            name: {
-                entry["case"]: {g: judges[g][opaque] for g in judges}
-                for opaque, entry in key.items() if entry["system"] == name
-            }
-            for name in (base_name, cand_name)
-        },
+        "per_case": per_case_verdicts(key, judges, (base_name, cand_name)),
     }
     (out / "results.json").write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in result.items() if k != "per_case"}, indent=2))

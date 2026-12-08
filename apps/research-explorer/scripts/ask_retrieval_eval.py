@@ -10,7 +10,8 @@ from time import perf_counter
 
 import numpy as np
 
-from scientific_network.rag.chunk_index import ChunkIndex, digest, load_config, load_embedder, paper_links
+from ask_retrieval_common import encode_query, jsonl as rows, search_v1_candidates, top_papers
+from scientific_network.rag.experimental.chunk_index import ChunkIndex, digest, load_config, load_embedder, paper_links
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore
 
 
@@ -19,11 +20,6 @@ GNN = "method:Q107750691"
 FEW_SHOT = {"task:Q110797734", "method:Q110797734"}
 _HALLUCINATION = re.compile(r"\bhallucinat\w*\b", re.I)
 _LANGUAGE_MODEL = re.compile(r"\b(?:language models?|llms?)\b", re.I)
-
-
-def rows(path):
-    with path.open(encoding="utf-8") as source:
-        yield from (json.loads(line) for line in source if line.strip())
 
 
 def gold_sets(papers, links, leading_methods_or_topics):
@@ -80,10 +76,6 @@ def prepare(args):
     }
 
 
-def top_papers(results, k=10):
-    return list(dict.fromkeys(record["metadata"]["paper_id"] for record in results))[:k]
-
-
 def recall_at_10(predicted, relevant):
     return len(set(predicted[:10]) & set(relevant)) / len(relevant)
 
@@ -97,30 +89,21 @@ def measure(args):
     index = ChunkIndex(args.rag_v2, cfg)
     v1 = SQLiteVectorStore(args.rag_v1)
 
-    def baseline(query, vector):
-        candidates = v1.search("abstract_chunk", vector, top_k=80)
-        if len(top_papers(candidates)) < 10 and len(candidates) == 80:
-            candidates = v1.search("abstract_chunk", vector, top_k=12_000)
-        return candidates
-
     engines = {
-        "rag-v1": baseline,
+        "rag-v1": lambda q, vec: search_v1_candidates(v1, vec),
         "v2-vector": lambda q, vec: index.search(q, vec, top_k=20, hybrid=False),
         "v2-hybrid": lambda q, vec: index.search(q, vec, top_k=20),
     }
 
-    def encode(query):
-        return model.encode([query], normalize_embeddings=True, show_progress_bar=False)[0]
-
     warm_query = "research papers"
-    warm = encode(warm_query)
+    warm = encode_query(model, warm_query)
     for retrieve in engines.values():
         retrieve(warm_query, warm)
     results = []
     for i, case in enumerate(frame["cases"]):
         query = case["query"]
         start = perf_counter()
-        vector = encode(query)
+        vector = encode_query(model, query)
         embedding_ms = (perf_counter() - start) * 1000
         ordered = list(engines.items())
         for name, retrieve in ordered[i % len(engines):] + ordered[:i % len(engines)]:

@@ -1418,3 +1418,27 @@ One-slot live check on `12b645b` (`r22d/live/`) **ADOPTED**:
 Restored 2 slots × 8,192 context (0). Final `uv run pytest -q` (1,030
 passed, 1 skipped, 0) and `make test-quick` (5/5, 0) passed. Work stayed
 local on `ask-w5`.
+
+### R23 checkpoint (2026-12-08T19:43:00+07:00)
+
+Offline simplification round with zero live model calls:
+- Removed shadowed `select_community_reports` in `retrieval.py` (-99 lines),
+  removed duplicate grounding helpers/constants and unused
+  `check_shown_claims` in `answer.py` (-157 net lines), and moved
+  `chunk_index.py` (304 lines) out of the runtime path into
+  `src/scientific_network/rag/experimental/chunk_index.py` (updating 6
+  offline/test callers).
+- Audited writer checks across 2,209 stored non-chat records (`r16`–`r22d`):
+  merged duplicate `unsupported_numbers` (10+15) and `unsupported_names`
+  (2+6) into `grounding.py`, and kept all distinct grounded checks.
+- Extracted `ask_blind_pool.py` (used by `ask_prose_eval_pool.py`,
+  `ask_global_eval.py`, `ask_retrieval_live.py`) and
+  `ask_retrieval_common.py` (used by `ask_retrieval_dev.py`,
+  `ask_retrieval_eval.py`, `ask_retrieval_v2.py`, `ask_retrieval_live.py`).
+- Line counts: `rag/` runtime `11,721 -> 11,161` (`305` in
+  `rag/experimental/`); `scripts/` `5,108 -> 5,177` (net shared modules).
+- Byte-identical offline replays vs `df69d59`: `r18/a-retry-dev`,
+  `r22d/live/dev`, `global-v1`/`global-v2` rescores, and
+  `ask_scope_replay.py` (0 R1, 0 R2+, 0 writer diffs; 33/36 capability).
+- `uv run pytest -q` (1,030 passed, 1 skipped, 0) and `make test-quick`
+  (5/5, 0) passed. Work stayed local on `ask-w5`.

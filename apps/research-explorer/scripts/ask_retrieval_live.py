@@ -7,12 +7,11 @@ import json
 import os
 from pathlib import Path
 
+from ask_blind_pool import VERDICTS, make_pool, per_case_verdicts, read_verdicts, score_systems, write_pool_chunks
 from ask_prose_eval_bundle import build_prose_eval_items
-from ask_prose_eval_pool import VERDICTS, make_pool, paired_stats, read_verdicts
 from ask_regression import ROOT, get_json, git, record_turn, setup_in_process
-from ask_retrieval_dev import jsonl
-from ask_retrieval_v2 import write_json
-from scientific_network.rag.chunk_index import digest
+from ask_retrieval_common import jsonl, write_json
+from scientific_network.rag.experimental.chunk_index import digest
 
 
 SYSTEMS = ("rag-v1", "adopted")
@@ -74,32 +73,18 @@ def pool(args):
     if any(len(rows) != 40 for rows in bundles.values()):
         raise ValueError("expected a complete forty-question recording per system")
     entr, key = make_pool(bundles, args.seed)
-    blind = args.out / "pool/blind"
-    private = args.out / "pool/private"
-    blind.mkdir(parents=True, mode=0o700)
-    private.mkdir(mode=0o700)
-    write_json(private / "key.json", key)
-    for i in range(0, len(entr), 27):
-        write_json(blind / f"chunk-{i // 27 + 1:02}.json", entr[i:i + 27])
+    write_pool_chunks(entr, key, blind_dir=args.out / "pool/blind", private_dir=args.out / "pool/private", chunk_size=27)
     print(f"Blind answer pool: {len(entr)} items")
 
 
 def score(out):
     key = json.loads((out / "pool/private/key.json").read_bytes())
     judges = {g: read_verdicts(sorted((out / "eval" / g).glob("chunk-*/verdicts.json")), key) for g in ("a", "b")}
-    counts = {}
-    for name in SYSTEMS:
-        ids = [opaque for opaque, entry in key.items() if entry["system"] == name]
-        counts[name] = paired_stats(*([result[i]["verdict"] for i in ids] for result in judges.values()))
-    paired = paired_stats(*([result[i]["verdict"] for i in key] for result in judges.values()))
+    counts, paired = score_systems(key, judges, SYSTEMS)
     metric = VERDICTS[0]
     checks = {g: counts["adopted"][g][metric] >= counts["rag-v1"][g][metric] - 2 for g in judges}
     result = {"assessment": "AI-assessed", "systems": counts, "pooled": paired, "checks": checks,
-              "accepted": all(checks.values()), "per_case": {
-                  name: {entry["case"]: {g: result[opaque] for g, result in judges.items()}
-                         for opaque, entry in key.items() if entry["system"] == name}
-                  for name in SYSTEMS
-              }}
+              "accepted": all(checks.values()), "per_case": per_case_verdicts(key, judges, SYSTEMS)}
     write_json(out / "results.json", result)
     print(json.dumps({k: v for k, v in result.items() if k != "per_case"}, indent=2))
 
