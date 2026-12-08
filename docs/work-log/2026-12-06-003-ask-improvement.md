@@ -1187,3 +1187,45 @@ distinct in-collection citation counts. The frozen three-hop drop
 The reviewer accepted the 7/67 code fallbacks and tool-free
 `edge-1` reply as production limitations. The release changes only
 the runtime's hosted provider routing.
+
+### R21 production close-out (2026-12-08T16:55:22+07:00)
+
+`4657675` pins Qwen3.5-9B completions and warmup to
+`primeintellect/flex`, disables fallback and leaves local requests
+unchanged. Final `uv run pytest -q` (999 passed, 1 skipped),
+`make test-quick` (5/5), and focused pinning and artifact tests (23
+passed) each exited 0. The frozen prompts, writer, data and suites
+are byte-identical.
+
+Rebuilt 56,273 affiliation observations for 2,047 organizations and
+exported 51 verified runtime artifacts (53,378,114 bytes, including v4
+at the frozen v3 lookup name). Local and VM hash checks, VM backup,
+configuration and CI installation exited 0. The disk gate initially
+had 5.1 GiB free. Archived three inactive Docker images locally,
+verified their OCI identities and blobs, then removed their VM copies.
+The gate cleared at 8.27 GiB. The active API and immediate rollback
+images and all volumes stayed on the VM.
+
+Fast-forward and push exited 0. Actions `48032700046` and the
+Cloudflare Pages check succeeded on `4657675`. The production Pages
+HTML matched the exact deployment alias. Public API health and all
+eight read-only endpoint checks passed, and the old Neo4j and Caddy
+containers stayed up.
+
+The VM smoke harness invoked the deployed image's ASGI route with the
+production environment and counted provider receipts. CAS returned 576,
+the follow-up showed 50 CAS papers from 2024 and also selected an
+all-years total, and the IJCAI reinforcement learning count was 12.
+Vietnamese ranking, cached SSE demo and tool-free chat passed. The
+initial meter stopped before sending the third question (1). The
+remaining four checks completed after bounding message bytes rather
+than the provider's separate output schema (0). No paid turn repeated.
+All 12 OpenRouter responses verified the approved route and used 22,944
+tokens. The single follow-up scope failure did not trigger rollback.
+
+Saved Compose, `.env`, approval, CI state and scripts in VM
+`/opt/scientific-network/operator-backups/r21-46576755` (0700).
+Confirmed the previous `bb04a16` image is still available. Receipt:
+[production record](../reference/navigator-ask-v2-production-2026-12-08.json).
+Exact commands and exits are in `r21/commands.txt`. Only the release
+commit was pushed. The course report Site was untouched.

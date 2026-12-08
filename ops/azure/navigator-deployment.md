@@ -96,8 +96,7 @@ That is intended; do not edit the fingerprint file list to get round it.
    publications?" should give Chinese Academy of Sciences with **576** (not 840); the follow-up
    "Which papers did it publish in 2024?" should list that organization's papers; "How many IJCAI
    2023 papers use reinforcement learning?" gives **12**; one Vietnamese ranking; one cached demo;
-   one unrelated message. D047 changed every Ask prompt, and none has been run on the production
-   Qwen3.5-9B. Treat a wrong or rejected tool call, or an answer replaced by rows on most of these,
+   one unrelated message. Treat a wrong or rejected tool call, or an answer replaced by rows on most of these,
    as a release blocker. These counts were measured on the local course model and graph. Expect
    several model calls per question: on the local model, tokens per question roughly tripled.
 6. Roll back by restoring the saved Compose, `.env`, approval and scripts and the previous image.
@@ -107,3 +106,6 @@ The new pages show saved results of the earlier shape with generic tables, no ch
 graph. How the earlier pages draw new results was not tested. Release the API and pages in one window
 and start a new conversation to smoke test. If the API is rolled back while a browser holds answers
 from the new one, follow-ups can be refused (HTTP 422) until a new conversation is started.
+
+R21 activated Ask v2 on 8 December 2026. See the
+[production receipt](../../docs/reference/navigator-ask-v2-production-2026-12-08.json).

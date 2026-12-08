@@ -2142,3 +2142,14 @@ limitations: 7/67 writer fallbacks and a tool-free reply on `edge-1`.
 The fallbacks rendered verified rows, with zero measured misattributions,
 false table claims and raw labels. The runtime is frozen except for the
 OpenRouter Qwen3.5-9B route pinned to Prime Intellect flex with no fallback.
+
+**2026-12-08 — Ask v2 live.** Azure Actions run `48032700046` activated
+`4657675`. The existing Cloudflare Pages project deployed the same commit.
+The 51-file Navigator bundle uses affiliation index v2, `rag-v1` and
+demo cache v4 at the frozen lookup name. Neo4j and Caddy kept their
+containers and volumes. Six smoke checks used 22,944 tokens across 12
+verified Prime Intellect flex responses. CAS returned 576 and IJCAI 2023
+reinforcement learning returned 12. The follow-up listed the 2024 CAS papers
+and added an all-years total. That scope error is one smoke failure and
+falls below the rollback threshold. The reviewed writer remains frozen.
+See the [production receipt](reference/navigator-ask-v2-production-2026-12-08.json).
