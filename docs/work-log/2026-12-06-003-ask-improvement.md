@@ -1003,3 +1003,28 @@ Frozen `conv-dev-v1` in `1dc98a4` (16 conversations, 34 turns, SHA-256
 the new grader before any W7 recording. The frozen questions and assertion
 definitions are identical. Runtime sources for the three Part A recording
 heads are byte-identical (`r18/part-a-first-source.txt`).
+
+### R18 Part A accepted (2026-12-08T13:47:42+07:00)
+
+`7d783f1` compacted the synthesis prompt and retained code-rendered typed
+counts. On the R17 drafts, 19 of 35 rejected drafts passed the retry validator,
+and 13 of 16 original fallback turns could use a saved draft. One formerly
+passing draft copied Level-0 display counts and had no saved second draft.
+Remaining original fallback turns: `gdev-cmp-3` and `gdev-cmp-4` assigned
+child counts to parent scopes, and `gdev2-subj-3` attached a count to text
+classification and left other counts without an owner. `text-1` still failed
+on its uncited saved drafts but passed in both live dev runs. `cooc-1` and
+`collab-2` replayed without fallback. Their recorded numeric rejections were
+preserved.
+
+Live retry: 2/27 global fallbacks, 1.000 whole-corpus answer coverage and
+12.803/24.559 s median/p95. R17: 16/27, 1.000 and 15.548/28.258 s. The blind
+pooled GPT-6.2-Sol medium judgments were 9/27 and 8/27 complete for R17,
+10/27 and 10/27 for the retry (AI-assessed, pooled κ 0.927). The retry had
+2 and 3 incorrect judgments versus 0 and 0. It passed the registered
+complete-count rule. Dev general and writer gates passed (48/67 structural,
+64/67 render, 49/59 row kind, 10/14 conversation turns, 0 fallbacks and
+raw labels, 3,446/12,708 median/p95 tokens). Global recordings used 2 slots,
+dev used 1. Focused pytest: 8 passed. Full pytest: 995 passed, 1 skipped (0).
+`make test-quick`: 5/5 (0). Evidence: `r18/a-retry-decision.json`,
+`r18/a-retry-gate.json`, `r18/replay/` and `r18/a-retry-prose/`.

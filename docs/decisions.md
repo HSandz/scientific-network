@@ -1985,3 +1985,15 @@ structural, `64/67 × 3` render, `67/67` same-plan, `0` raw labels /
 misattributions / false claims / list misses, `9/201` fallbacks). One footer
 detail remains open: `findings_count_footer` reported mapped `side_counts`
 rather than post-filter returned row counts on `gdev2-cmp-1..3`.
+
+**2026-12-08 — R18 community grounding accepted.** Check numbers against
+sentence-local community IDs and titles, with comparison clauses and
+sub-entity checks preserving ownership. IDs, ordinals and hierarchy levels
+are labels. The compact findings writer synthesizes the selected claims
+while code renders the typed numbers. On the two global development sets
+fallbacks decreased from 16/27 to 2/27, whole-corpus answer coverage stayed
+1.000, and median latency went from 15.548 to 12.803 seconds. The same-batch
+blind AI-assessed complete counts were 9/27 and 8/27 for R17 and 10/27 and
+10/27 for R18 (pooled κ 0.927). Incorrect counts went from 0 and 0 to 2 and
+3. The registered prose rule and both dev gates passed. Local text retrieval
+continues to use `rag-v1`. See the [R18 log](work-log/2026-12-06-003-ask-improvement.md).
