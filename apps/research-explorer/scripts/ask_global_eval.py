@@ -42,7 +42,7 @@ def _load_global_cases() -> tuple[list[dict], dict]:
 
 
 def _summarize_records(records: list[dict], l1_ids: set[str]) -> dict:
-    all_latencies = [float(r["latency_s"]) for r in records if isinstance(r.get("latency_s"), (int, float))]
+    all_latencies = [float(r["elapsed"]) for r in records if isinstance(r.get("elapsed"), (int, float))]
     comm_latencies: list[float] = []
     whole_corpus_coverages: list[float] = []
     per_case: list[dict] = []
@@ -67,15 +67,15 @@ def _summarize_records(records: list[dict], l1_ids: set[str]) -> dict:
         l1_hits = len(set(unique_used) & l1_ids)
         cov = round(l1_hits / len(l1_ids), 4) if l1_ids and comm_steps else None
 
-        if comm_steps and isinstance(rec.get("latency_s"), (int, float)):
-            comm_latencies.append(float(rec["latency_s"]))
+        if comm_steps and isinstance(rec.get("elapsed"), (int, float)):
+            comm_latencies.append(float(rec["elapsed"]))
         is_whole = rec["id"] == "global-1" or rec["id"].startswith("gdev-corpus-")
         if is_whole and cov is not None:
             whole_corpus_coverages.append(cov)
 
         per_case.append({
             "id": rec["id"],
-            "latency_s": rec.get("latency_s"),
+            "elapsed": rec.get("elapsed"),
             "terminal": rec.get("terminal"),
             "tools": [s.get("tool") for s in steps],
             "used_search_communities": bool(comm_steps),
@@ -158,7 +158,7 @@ def cmd_record(args: argparse.Namespace) -> int:
                 stream.write(json.dumps(item, ensure_ascii=False) + "\n")
                 stream.flush()
                 errors += int(item["terminal"] == "error")
-                print(f"turn {i}/{len(cases)} {case['id']}: terminal={item['terminal']} lat={item.get('latency_s'):.2f}s", flush=True)
+                print(f"turn {i}/{len(cases)} {case['id']}: terminal={item['terminal']} elapsed={item.get('elapsed')}s", flush=True)
 
     summary = _summarize_records(records, l1_ids)
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
