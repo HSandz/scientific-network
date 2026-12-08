@@ -108,7 +108,7 @@ class Scripted:
         self.replies, self.calls = list(replies), []
 
     def complete(self, *, prompt_version, system, user, schema=None, schema_name="answer", max_tokens=None):
-        self.calls.append({"prompt_version": prompt_version, "user": user, "schema": schema})
+        self.calls.append({"prompt_version": prompt_version, "system": system, "user": user, "schema": schema})
         if not self.replies:
             raise LLMError("request failed: scripted model has no more replies")
         value = self.replies.pop(0)
@@ -822,6 +822,9 @@ def test_code_applies_country_scope_without_changing_planner_decision(country_to
     model = Scripted(decide(RANK_ORGS))
     result = run_ask("Which countries publish the most papers?", toolset=country_toolset, llm=model)
     assert model.calls[0]["schema"] == agent.decision_schema(False)
+    assert model.calls[0]["system"] == agent.system_prompt()
+    assert '"country":' not in json.dumps(model.calls[0]["schema"])
+    assert '"country":' not in model.calls[0]["user"]
     step, = result["steps"]
     assert step["args"]["by"] == "country"
     assert step["scope_rewrites"] == {"by": "country"}
@@ -842,9 +845,11 @@ def test_lookup_reference_and_detected_sector_reach_executed_filter(country_tool
 
 
 def test_wrong_planned_scope_is_never_presented_as_the_answer(country_toolset):
-    model = Scripted(decide(("aggregate", {"by": "organization", "filters": {"country": ["CA"]}})))
+    model = Scripted(decide(find("Canada", "Organization"), ("aggregate", {
+        "by": "organization", "entity_ids": ["$step1.ids"],
+    })))
     result = run_ask("Rank organizations in Japan", toolset=country_toolset, llm=model)
-    assert result["steps"][0]["args"]["filters"] == {"country": ["CA"]}
+    assert result["steps"][1]["args"]["filters"] == {"country": ["CA"]}
     assert result["outcome"] == "unsupported"
     assert not result["answer_steps"]
     assert len(model.calls) == 1
@@ -856,7 +861,8 @@ def test_unsupported_scope_prevents_substitution_even_if_model_would_claim_it(co
                      toolset=country_toolset, llm=model)
     assert "can't" in result["answer"] and "first author" in result["answer"]
     assert result["outcome"] == "unsupported"
-    assert result["steps"] == result["answer_steps"] == model.calls == []
+    assert result["steps"] == result["answer_steps"] == []
+    assert len(model.decisions()) == 1
 
 
 def test_country_population_total_uses_count_shape_and_leads_with_total(country_toolset):
@@ -893,3 +899,18 @@ def test_country_rank_keeps_unknown_sector_affiliations(country_toolset):
     assert result["steps"][0]["args"]["filters"] == {"country": ["JP"]}
     assert result["steps"][0]["scope_rewrites"]["all_sectors_removed"]
     assert {row["id"] for row in result["steps"][0]["rows"]} == {ORG["beta"], ORG["gamma"]}
+
+
+def test_applied_scope_reaches_writer_and_stays_out_of_later_planner_calls(country_toolset):
+    model = Scripted(
+        decide(RANK_ORGS, then="continue"),
+        decide(action="answer", question="Rank organizations in Japan"),
+        "Shared Name leads [step 1].",
+    )
+    result = run_ask("Rank organizations in Japan", toolset=country_toolset, llm=model)
+    assert result["steps"][0]["args"]["filters"] == {"country": ["JP"]}
+    assert '"country":' not in model.decisions()[1]
+    remembered = conversation.result_context(result)
+    assert remembered["calls"][0]["args"]["by"] == "organization"
+    assert "country" not in remembered["calls"][0]["args"].get("filters", {})
+    assert "The results use affiliations in Japan." in model.calls[2]["user"]

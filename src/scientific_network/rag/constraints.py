@@ -164,7 +164,7 @@ def apply_scope(
             filters[key] = changes[key] = list(dict.fromkeys(values))
     if tool == "aggregate" and ids != graph_ids:
         args["entity_ids"] = graph_ids
-    if conditions.countries and not conditions.sectors and set(filters.get("sector", ())) == set(_SECTORS):
+    if (conditions.countries or grouping) and not conditions.sectors and set(filters.get("sector", ())) == set(_SECTORS):
         # Selecting all known categories would still exclude affiliations with an unknown sector.
         del filters["sector"]
         changes["all_sectors_removed"] = True
@@ -185,7 +185,7 @@ def apply_scope(
     if tool == "neighbors" and grouping == "country_pair" and lookups["country"] and ids and not graph_ids:
         tool, args = "aggregate", {"by": grouping, "limit": args.get("limit", 10)}
         changes["by"] = grouping
-    if tool == "aggregate" and grouping and args["by"] in {"organization", "organization_year", "year"}:
+    if tool == "aggregate" and grouping and args["by"] in {"organization", "organization_year", "sector", "sector_year", "year"}:
         group = "country_year" if args["by"] == "organization_year" and grouping == "country" else grouping
         if args["by"] != group:
             args["by"] = changes["by"] = group

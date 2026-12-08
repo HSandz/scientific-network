@@ -115,7 +115,7 @@ def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str
     return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
-def system_prompt(*, country: bool = False) -> str:
+def system_prompt() -> str:
     return (
         "You answer questions about AAAI and IJCAI main-track papers from 2021 to 2025 (papers, researchers, "
         "organizations, topics, methods, tasks, datasets, citations, collaborations, trends) by calling read-only "
@@ -161,7 +161,7 @@ def system_prompt(*, country: bool = False) -> str:
         '{"tool":"find","args":{"text":"<method>","entity_type":"Method"}},'
         '{"tool":"papers","args":{"filters":{"organization_id":["$step1.ids[0]"],"method_id":["$step2.ids[0]"]}}}]'
         ', then "answer".\n'
-        "Tools (* = required):\n" + catalog_text(country=country)
+        "Tools (* = required):\n" + catalog_text()
     )
 
 
@@ -171,6 +171,15 @@ class _Ambiguous(Exception):
         self.mention = mention
         self.candidates = candidates
 
+
+def _trace_args(args: dict[str, Any]) -> dict[str, Any]:
+    shown_args = dict(args)
+    for key in ("entity_ids", "node_id"):
+        values = shown_args.get(key)
+        if isinstance(values, list) and len(values) > TRACE_IDS:
+            shown_args[key] = values[:TRACE_IDS]
+            shown_args[f"{key}_count"] = len(values)
+    return shown_args
 
 class _Run:
     """The state of one question: what ran, what it returned, and which IDs are known."""
@@ -202,6 +211,7 @@ class _Run:
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
         self.conditions = detect_conditions(context.question)
+        self.planned_calls: dict[int, dict[str, Any]] = {}
 
     def mention_context(self, question: str) -> str:
         records = []
@@ -215,8 +225,6 @@ class _Run:
             )
         )
         self.conditions = detect_conditions(question, protected)
-        hits = [hit for hit in hits if not country_code(hit["text"])]
-        records.extend({"matches": [{"filters": {"country": [code]}}]} for code in self.conditions.countries)
         self.context.text_subjects = linked_subject_ids(hits)
         for hit in hits:
             matches = []
@@ -383,6 +391,7 @@ class _Run:
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
             args, unstated = self._stated_venues(args)
             repairs += unstated
+            planned_tool, planned_args = tool, args
             tool, args, rewrites = apply_scope(self.conditions, tool, args)
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
@@ -393,6 +402,9 @@ class _Run:
             self.problems.append(f"{tool} with these arguments already ran as step {self.seen_calls[key]}.")
             return None
         self.seen_calls[key] = number
+        if rewrites:
+            planned = {"tool": planned_tool, "args": _trace_args(planned_args)}
+            self.planned_calls[number] = planned
         for _, value in id_arguments(tool, args):
             self.used_ids.append(value)
             if value in self.provider:
@@ -431,22 +443,17 @@ class _Run:
             step["input_sets"] = consumed
         if rewrites:
             step["scope_rewrites"] = rewrites
+            step["planned_call"] = planned
         return step
 
     def _record(
         self, number: int, tool: str, args: dict[str, Any], depends: set[int], status: str, note: str,
         result: ToolResult | None = None,
     ) -> dict[str, Any]:
-        shown_args = dict(args)
-        for key in ("entity_ids", "node_id"):
-            values = shown_args.get(key)
-            if isinstance(values, list) and len(values) > TRACE_IDS:
-                shown_args[key] = values[:TRACE_IDS]
-                shown_args[f"{key}_count"] = len(values)
         step = {
             "step": number,
             "tool": tool,
-            "args": shown_args,
+            "args": _trace_args(args),
             "status": status,
             "empty": status != "ok",
             "note": note,
@@ -503,8 +510,9 @@ class _Run:
     # ── what the model reads ────────────────────────────────────────────────
     def observations(self) -> str:
         def describe(step: dict[str, Any], rows: int) -> str:
-            args = json.dumps(step["args"], ensure_ascii=False, separators=(",", ":"))[:260]
-            head = f"step {step['step']}: {step['tool']} {args} -> {step['status']}. {step['note'][:300]}"
+            call = self.planned_calls.get(step["step"], step)
+            args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))[:260]
+            head = f"step {step['step']}: {call['tool']} {args} -> {step['status']}. {step['note'][:300]}"
             lines = [head]
             for row in step["rows"][:rows]:
                 if "claim" in row:
@@ -733,7 +741,7 @@ def stream_ask(
     earlier = conversation.history_text(history, run.known) if history else ""
     started = clock()
     mentions = run.mention_context(question)
-    system = system_prompt(country=bool(run.conditions.countries or run.conditions.grouping))
+    system = system_prompt()
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
@@ -789,14 +797,6 @@ def stream_ask(
     other_tools_s = 0.0
 
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
-    if run.conditions.unsupported:
-        text = limitation_text(run.conditions)
-        yield from _tokens(text)
-        yield {"event": "done", "data": _payload(
-            run, question=question, language=run.conditions.language, answer=text, answer_steps=[],
-            outcome="unsupported", stopped_reason="unsupported",
-        )}
-        return
     while True:
         rounds += 1
         retrying = bool(feedback)
@@ -826,17 +826,28 @@ def stream_ask(
                 schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
-        except InvalidJSONError:
-            planner_s += max(0.0, time.monotonic() - t_plan)
-            if run.substantive() or run.lookup_only():
-                exhausted = True
-                break
-            text = message(language, "not_run")
+        except LLMError as error:
+            if not run.conditions.unsupported:
+                if not isinstance(error, InvalidJSONError):
+                    raise
+                planner_s += max(0.0, time.monotonic() - t_plan)
+                if run.substantive() or run.lookup_only():
+                    exhausted = True
+                    break
+                text = message(language, "not_run")
+                yield from _tokens(text)
+                yield {"event": "done", "data": _payload(
+                    run, question=question, language=language, answer=text, outcome="unsupported")}
+                return
+        planner_s += max(0.0, time.monotonic() - t_plan)
+        if run.conditions.unsupported:
+            text = limitation_text(run.conditions)
             yield from _tokens(text)
             yield {"event": "done", "data": _payload(
-                run, question=question, language=language, answer=text, outcome="unsupported")}
+                run, question=question, language=run.conditions.language, answer=text, answer_steps=[],
+                outcome="unsupported", stopped_reason="unsupported",
+            )}
             return
-        planner_s += max(0.0, time.monotonic() - t_plan)
         if rounds == 1:
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)

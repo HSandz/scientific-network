@@ -93,7 +93,6 @@ _FILTER_PROPERTIES: dict[str, dict[str, Any]] = {
     "year_max": _i(),
     "query_text": _s(),
     "sector": _list(_s(enum=list(SECTORS))),
-    "country": _list(_s()),
     **{key: _list(_s(), id=True) for key in ALL_SUBJECT_FILTERS},
 }
 _FILTERS: dict[str, Any] = {"type": "object", "properties": _FILTER_PROPERTIES}
@@ -247,13 +246,13 @@ def _find(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     chosen = context.chosen.get(args["text"].strip().lower())
     asked = args.get("entity_type")
     result = context.toolset.find(asked, args["text"], limit=8)
-    if result.empty and asked and asked != "Country":
+    if result.empty and asked:
         anywhere = context.toolset.find(None, args["text"], limit=8)
         if not anywhere.empty:
             result = anywhere.model_copy(update={
                 "note": f"No {asked} is named {args['text']!r}; the rows are matches of other kinds. {anywhere.note}",
             })
-    if chosen and not any(row.get("type") in {"Country", "Sector"} for row in result.rows):
+    if chosen:
         rows = [r for r in result.rows if r["id"] == chosen] or [
             {**n, "type": n["label"]} for n in context.toolset.backend.get_nodes_by_ids([chosen])
         ]
@@ -520,7 +519,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "kind of thing such as 'university', 'researcher' or 'paper' (to rank all of a kind, use aggregate by "
         "that kind with no entity_ids). Set entity_type only when sure: a research idea may be a Method, Task, Dataset or Topic. "
         "Rows are the best matches, best first. Several researchers can share a name.",
-        {"text": _s(), "entity_type": _s(enum=[*ENTITY_TYPES, "Country"])}, ("text",), _find,
+        {"text": _s(), "entity_type": _s(enum=list(ENTITY_TYPES))}, ("text",), _find,
     ),
     ToolSpec(
         "aggregate",
@@ -533,7 +532,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
         "counts that organization's output. For partners by shared papers, use neighbors. "
         "IDs of other kinds restrict the papers. by=organization_year only for a year-by-year series. Without a venue filter both venues "
         "are counted together. by=sector or sector_year groups by affiliation sector, optionally by year. limit: how many top groups.",
-        {"by": _s(enum=list(GROUPINGS)),
+        {"by": _s(enum=[kind for kind in GROUPINGS if kind not in {"country", "country_year", "country_pair"}]),
          "metric": _s(enum=["paper_count", "citations", "share", "share_growth", "count_growth"]),
          "entity_ids": _list(_s(), id=True), "filters": _FILTERS, "limit": _i(),
          "after_year": _i(), "only_increased": {"type": "boolean"},
@@ -621,7 +620,7 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
 
 
 def tool_call_schema() -> dict[str, Any]:
-    """Compile the planner vocabulary. Country arguments are supplied by the executor."""
+    """Compile the same tool vocabulary the executor validates into a llama.cpp grammar."""
     def closed(spec: dict[str, Any]) -> dict[str, Any]:
         out = {key: value for key, value in spec.items() if key != "id"}
         if spec.get("id") and out["type"] == "string":
@@ -636,29 +635,23 @@ def tool_call_schema() -> dict[str, Any]:
         if "anyOf" in out:
             out["anyOf"] = [closed(branch) for branch in out["anyOf"]]
         if "properties" in out:
-            out["properties"] = {name: closed(value) for name, value in out["properties"].items()
-                                 if name != "country"}
+            out["properties"] = {name: closed(value) for name, value in out["properties"].items()}
             out["additionalProperties"] = False
         return out
 
     def arguments(tool: ToolSpec) -> dict[str, Any]:
-        params = dict(tool.params)
-        if tool.name == "find":
-            params["entity_type"] = _s(enum=list(ENTITY_TYPES))
-        if tool.name == "aggregate":
-            params["by"] = _s(enum=[kind for kind in GROUPINGS if not kind.startswith("country")])
-        schema = {"type": "object", "properties": params, "required": list(tool.required)}
+        schema = {"type": "object", "properties": tool.params, "required": list(tool.required)}
         if tool.name != "aggregate":
             return schema
 
         growth = {"share_growth", "count_growth"}
-        ordinary = {name: spec for name, spec in params.items() if name not in GROWTH_OPTION_KEYS}
+        ordinary = {name: spec for name, spec in tool.params.items() if name not in GROWTH_OPTION_KEYS}
         ordinary["metric"] = _s(enum=[metric for metric in tool.params["metric"]["enum"] if metric not in growth])
         return {"anyOf": [
             {**schema, "properties": ordinary},
             {
                 **schema,
-                "properties": {**params, "metric": _s(enum=sorted(growth))},
+                "properties": {**tool.params, "metric": _s(enum=sorted(growth))},
                 "required": [*tool.required, "metric", "after_year"],
             },
         ]}
@@ -684,7 +677,7 @@ def _type_text(spec: dict[str, Any]) -> str:
     return {"integer": "int", "boolean": "bool", "string": "text"}[spec["type"]]
 
 
-def catalog_text(*, country: bool = False) -> str:
+def catalog_text() -> str:
     """The tools as the model reads them."""
     lines = []
     for spec in TOOLS.values():
@@ -692,16 +685,10 @@ def catalog_text(*, country: bool = False) -> str:
             f"{name}{'*' if name in spec.required else ''}: {_type_text(item)}" for name, item in spec.params.items()
         )
         lines.append(f"- {spec.name}({params})\n  {spec.description}")
-        if country and spec.name == "aggregate":
-            lines.append(
-                "  For country ranks, annual counts or collaboration pairs, use aggregate; code sets the country grouping."
-            )
     filters = ", ".join(
         f"{k}: {_type_text(v)}" if k != "venue" else 'venue: "AAAI" or "IJCAI"'
-        for k, v in _FILTER_PROPERTIES.items() if k != "country"
+        for k, v in _FILTER_PROPERTIES.items()
     )
-    if country:
-        lines.append("Code applies named countries to paper filters using ISO alpha-2 affiliation codes.")
     lines.append(
         f"filters is {{{filters}}}. All must hold; several IDs under one key mean any of them. "
         "For example dataset_id means any listed dataset, dataset_all requires them all in the same paper. "
