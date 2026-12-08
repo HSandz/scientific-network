@@ -1344,3 +1344,42 @@ exited 1. The live gate was skipped and confirm-v3 stays unused.
 passed 1,028 with one skip (0). Two 8,192-token slots were verified.
 After rollback, quick passed 5/5 (0). Exact commands and captured
 requests are under `r22c/`. All work stayed local.
+
+### R22c continuation (2026-12-08)
+
+The reviewer approved the `r22/baseline-cap` recording as the source for
+country rankings missing from R22b. A missing call is a replay coverage
+gap. A replayed mismatch or substitution still blocks live checks.
+`d9134f1` restored the exact `b98df41` runtime and `da282dc`
+recorded the coverage rule in the replay harness.
+
+All 149 first planner and 86 unaffected writer requests matched.
+The approved fallback recording also has no calls in `country_rank-1`,
+`country_rank-2` or `country_rank-4`. The other 33 capability cases
+matched with zero substitutions. The comparison exited 0. The single
+one-slot live sequence is recorded under `r22c/live/`.
+
+The one-slot live sequence on `da282dc` passed capability dev at 34/36
+with zero substitutions. `country_rank-2` passed live. The other two
+replay gaps still returned no tool call. Standard dev passed both gates
+at 48/67 (render 65/67, one zero-tool answerable turn, no lost tool
+traces or writer defects), 4.9830 s median (+8.22%), and 3,552 median
+tokens. `rank-org-2` and `informal-1` gained the academia scope.
+`conv-A-3` ended partial after a corrected query. `conv-C-2` requested
+coauthors from a paper with an incompatible edge predicate.
+
+Dialogue passed 5/18 against 6/18. `paper-scope-2` alone changed its
+verdict. The rendered baseline and live first requests for
+`paper-scope-1` matched. That turn produced a different aggregate call,
+omitting `method_all` and `limit`. The recorded live history changed the
+next request, and `paper-scope-2` returned a ranking instead of papers.
+The unchanged-context exception does not apply. The request hashes and
+history excerpts are in `r22c/live/dialogue-context.json`.
+
+Confirm-v3 ran once and passed 10/12 with zero substitutions. The country
+total used an organization ranking, and the country-year turn stopped at a
+name lookup. All four live commands, the standard gate and slot restoration
+exited 0. The adoption check exited 1 for dialogue. `c2fa77c` restored
+baseline `src/` byte-for-byte. The model returned to two 8,192-token slots.
+After rollback, pytest passed 999 with one skip (0) and quick passed
+5/5 (0). All work stayed local.

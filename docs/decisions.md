@@ -2230,3 +2230,21 @@ recordings have calls for those cases under the earlier grammar.
 The registered replay uses the R22b records. No live check or
 confirmation ran. `54e366a` restored the baseline runtime. The
 offline harness, evidence and unused confirm-v3 set remain available.
+
+**2026-12-08 — R22c live close-out under the reviewer coverage rule.**
+`da282dc` accepts the earlier baseline capability plans for gaps in the
+R22b recording. Both recordings lacked calls for three country rankings.
+The revised offline gate passed with 33 matched capability cases, zero
+mismatches or substitutions and three coverage gaps. All 149 first planner
+and 86 unaffected writer requests remained byte-identical.
+
+The single one-slot run passed capability dev at 34/36 and confirm-v3 at
+10/12, each with zero substitutions. Standard dev passed both gates at
+48/67. Its 4.9830 s median was 8.22% above the 4.6045 s baseline. Dialogue
+passed 5/18 against 6/18. The only changed follow-up, `paper-scope-2`,
+received different planner input. The prior turn had the same first request
+but its live plan omitted the stored `method_all` filter and explicit limit.
+The follow-up selected an organization aggregate instead of a paper list.
+The dialogue exception requires byte-identical follow-up input, so the
+candidate was reverted in `c2fa77c`. The runtime matches `db38a21` and
+confirm-v3 is spent.
