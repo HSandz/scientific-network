@@ -2125,3 +2125,20 @@ appearances (29/45 position-consistent wins). Candidate-only A/B κ was
 wins. The v1 and v2 figures are AI-assessed from different evaluator
 batches and families. They are descriptive and do not establish a
 change in prose quality. The v1 artifacts are unchanged.
+
+**2026-12-08 — R21 reviewer note.** The frozen 0/25 citation score uses
+an abstract-support rubric. A/B returned unclear on 24/25 and 18/25
+and unsupported on 1/25 and 2/25. The sampled claims are rendered
+graph rows whose in-collection citation counts cannot be checked
+against abstracts. The supplementary mechanical check, with no AI
+judgments, confirmed 25/25 graph papers, 25/25 rendered row identities
+and 25/25 exact citation counts against distinct citing papers in
+`enriched-cb371912e308`. The original score stands.
+
+Three-hop factual mean fell from 0.6466 to 0.2030. The measured overall
+means remain 0.4273 and 0.4405, with overlapping intervals. No tuning
+followed the test. The reviewer approved release with two known 9B
+limitations: 7/67 writer fallbacks and a tool-free reply on `edge-1`.
+The fallbacks rendered verified rows, with zero measured misattributions,
+false table claims and raw labels. The runtime is frozen except for the
+OpenRouter Qwen3.5-9B route pinned to Prime Intellect flex with no fallback.

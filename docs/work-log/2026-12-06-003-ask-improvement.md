@@ -1175,3 +1175,15 @@ exit codes are in `r20/commands.txt`. The runtime and frozen
 benchmark files match `fc7ef31`; `main` and `origin/main` stayed at
 that commit. R21 is the reviewer's coordinated rollout. Review the
 9B gate failures and run the section 5 smoke tests before activation.
+
+### R21 reviewer checkpoint (2026-12-08)
+
+The reviewer accepted R20 and pushed `8b6fef9`. The frozen citation
+result stays 0/25 under its abstract-support rubric. A/B judged
+24/25 and 18/25 unclear, with 1/25 and 2/25 unsupported. The mechanical
+audit independently confirmed 25/25 graph papers, row identities and
+distinct in-collection citation counts. The frozen three-hop drop
+(0.6466 to 0.2030) and overall means (0.4273 and 0.4405) stand.
+The reviewer accepted the 7/67 code fallbacks and tool-free
+`edge-1` reply as production limitations. The release changes only
+the runtime's hosted provider routing.

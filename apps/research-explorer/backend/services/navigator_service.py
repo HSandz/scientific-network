@@ -24,7 +24,7 @@ from scientific_network.rag.affiliations import AffiliationIndex  # noqa: E402
 from scientific_network.rag.agent import stream_ask  # noqa: E402
 from scientific_network.rag.answer import label_answer_evidence  # noqa: E402
 from scientific_network.rag.dev_eval import SCRIPTED_DEMO_QUESTIONS  # noqa: E402
-from scientific_network.rag.llm import LLMClient, LLMConfig  # noqa: E402
+from scientific_network.rag.llm import LLMClient, LLMConfig, LLMError  # noqa: E402
 from scientific_network.rag.sqlite_vectors import SQLiteVectorStore  # noqa: E402
 from scientific_network.rag.tools import (  # noqa: E402
     InMemoryGraphBackend,
@@ -434,7 +434,7 @@ class NavigatorService:
                         enable_thinking=False,
                         timeout=6.0,
                         cache_dir=None,
-                        extra_body={"reasoning": {"effort": "none"}} if spec["provider"] == "openrouter" else {},
+                        extra_body=self._llm_routing(spec),
                     )
                     with LLMClient(probe_cfg) as probe:
                         probe.complete(
@@ -492,6 +492,19 @@ class NavigatorService:
             "timeout": float(llm_cfg.get("timeout", 60.0)),
         }
 
+    def _llm_routing(self, spec: dict[str, Any]) -> dict[str, Any]:
+        if spec["provider"] != "openrouter":
+            return {}
+        route = self.settings.llm_provider_order or "primeintellect/flex"
+        tier = self.settings.llm_service_tier or "flex"
+        if (spec["model"], route, tier) != ("qwen/qwen3.5-9b", "primeintellect/flex", "flex"):
+            raise LLMError("OpenRouter requires Qwen3.5-9B on Prime Intellect flex")
+        return {
+            "reasoning": {"effort": "none"},
+            "provider": {"order": [route], "allow_fallbacks": False},
+            "service_tier": tier,
+        }
+
     def _get_llm(self) -> LLMClient:
         if self._injected_llm is not None:
             return self._injected_llm
@@ -507,7 +520,7 @@ class NavigatorService:
                 max_tokens=spec["max_tokens"],
                 enable_thinking=spec["enable_thinking"],
                 timeout=spec["timeout"],
-                extra_body={"reasoning": {"effort": "none"}} if spec["provider"] == "openrouter" else {},
+                extra_body=self._llm_routing(spec),
             )
             self._llm_client = LLMClient(cfg)
         return self._llm_client

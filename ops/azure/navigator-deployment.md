@@ -72,7 +72,7 @@ reviewed configuration, push `main`, and verify both GitHub Actions and the
 existing Pages project's exact production commit. This push does not publish the
 `data-v1` draft, change the course report Site, or change frozen evaluations.
 
-## 5. Ask release (D046 and D047): prepared, not deployed
+## 5. Ask v2 release (D046, D047 and D049)
 
 This needs a **coordinated operator release**. `backend/config.py` is part of the runtime-contract
 fingerprint, so after a push the build runs and activation stops at `Artifact contract changed`.
@@ -81,12 +81,15 @@ That is intended; do not edit the fingerprint file list to get round it.
 1. Build the v2 index from the unchanged release graph
    (`build_affiliation_index.py --output data/processed/navigator-affiliations-v2/index.json.gz`).
    Expect 56,273 observations and 2,047 organizations.
-2. Export into a **new** artifact directory with `prepare-navigator-artifacts.py`. The bundle must
-   hold `navigator-affiliations-v2/` and `rag-v1/demo-cache-v3.json`, and no `chunks.json`. No graph
+2. Export into a **new** artifact directory with `prepare-navigator-artifacts.py --activate-demo-cache-v4`.
+   The bundle must hold `navigator-affiliations-v2/` and v4 bytes at the frozen
+   `rag-v1/demo-cache-v3.json` lookup name, and no `chunks.json`. No graph
    or vector store changes, so the database volume stays as it is.
 3. Back up the VM's Compose file, `.env`, `.ci-approval.json` and verification scripts, as in
    section 4. Install the new `compose.yaml` and point `EXPLORER_NAVIGATOR_ARTIFACT_DIR` at the new
-   directory. `verify.sh` now expects the v2 path, so install it only with those two changes.
+   directory. Set `EXPLORER_LLM_PROVIDER_ORDER=primeintellect/flex` and
+   `EXPLORER_LLM_SERVICE_TIER=flex` on the VM. OpenRouter must use `qwen/qwen3.5-9b` and
+   sends the pinned endpoint with fallback disabled. `verify.sh` expects the v2 path.
 4. After reviewing the diff to the contract files, move the old approval aside and run
    `install-ci-vm.sh` from the released commit, then re-run the deploy workflow.
 5. Smoke test, a few calls only (production uses a paid model): "Which organization has the most

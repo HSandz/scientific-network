@@ -60,3 +60,13 @@ def test_prepare_navigator_bundle_excludes_chunks_and_hashes_all(tmp_path: Path)
     assert gzip.decompress((out / "navigator-affiliations-v2/index.json.gz").read_bytes()) == gzip.decompress(affiliation.read_bytes())
     assert (out / "analysis-v2/smallworld/smallworld.json").is_file()
     assert json.loads((out / "qa-eval-v1/results.json").read_text())["protocol_version"] == "qa-eval-v1"
+
+    rag = root / "reports/final-exam/rag-v1"
+    (rag / "demo-cache-v3.json").write_text('{"demos": [], "version": 3}')
+    (rag / "demo-cache-v4.json").write_text('{"demos": [], "version": 4}')
+    release = tmp_path / "release"
+    manifest = mod.build_navigator_bundle(root, release, activate_demo_cache_v4=True)
+    cache = next(entry for entry in manifest["files"] if entry["dest"] == "rag-v1/demo-cache-v3.json")
+    assert cache["source"].endswith("/demo-cache-v4.json")
+    assert cache["sha256"] == mod.digest(release / cache["dest"]) == mod.digest(rag / "demo-cache-v4.json")
+    assert json.loads((rag / "demo-cache-v3.json").read_text())["version"] == 3

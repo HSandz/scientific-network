@@ -18,7 +18,7 @@ from backend.main import create_app  # noqa: E402
 from backend.repositories.artifact_store import ArtifactStore  # noqa: E402
 from backend.services import navigator_service  # noqa: E402
 from backend.tests.test_unit import FakeNeo4jRepository  # noqa: E402
-from scientific_network.rag.llm import LLMResult  # noqa: E402
+from scientific_network.rag.llm import LLMError, LLMResult  # noqa: E402
 
 
 @pytest.fixture()
@@ -243,7 +243,7 @@ def test_node360_explorer_enriched_and_ask_cache_and_sse(nav_client: TestClient)
 
 def test_hosted_llm_env_config_and_graceful_fallback(tmp_path: Path, monkeypatch, nav_client: TestClient):
     monkeypatch.setenv("EXPLORER_LLM_BASE_URL", "https://openrouter.example.invalid/v1")
-    monkeypatch.setenv("EXPLORER_LLM_MODEL", "qwen/qwen3.5-4b")
+    monkeypatch.setenv("EXPLORER_LLM_MODEL", "qwen/qwen3.5-9b")
     monkeypatch.setenv("EXPLORER_LLM_PROVIDER", "openrouter")
     monkeypatch.setenv("EXPLORER_LLM_API_KEY_ENV", "TEST_HOSTED_LLM_SECRET")
     monkeypatch.delenv("TEST_HOSTED_LLM_SECRET", raising=False)
@@ -265,7 +265,7 @@ def test_hosted_llm_env_config_and_graceful_fallback(tmp_path: Path, monkeypatch
     hosted_client = TestClient(create_app(cfg, repo=FakeNeo4jRepository(), store=store, background_warmup=False))
 
     about = hosted_client.get("/api/about-data").json()
-    assert about["runtime_model"]["model_id"] == "qwen/qwen3.5-4b"
+    assert about["runtime_model"]["model_id"] == "qwen/qwen3.5-9b"
     assert about["runtime_model"]["provider"] == "openrouter"
     assert "TEST_HOSTED_LLM_SECRET" not in json.dumps(about)
 
@@ -477,18 +477,49 @@ def test_node_cluster_agrees_with_the_communities_tab(nav_client: TestClient) ->
     assert org in listed
 
 
-def test_openrouter_production_model_is_disclosed_without_relabelling_frozen_eval(nav_client: TestClient):
+def test_openrouter_production_model_is_disclosed_without_relabelling_frozen_eval(nav_client: TestClient, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("EXPLORER_LLM_PROVIDER_ORDER", "primeintellect/flex")
+    monkeypatch.setenv("EXPLORER_LLM_SERVICE_TIER", "flex")
+    routing = load_settings()
     service = nav_client.app.state.navigator_service
     service.settings = replace(
         service.settings, llm_base_url="https://openrouter.ai/api/v1",
         llm_model="qwen/qwen3.5-9b", llm_provider="openrouter",
         llm_api_key_env="OPENROUTER_API_KEY",
+        llm_provider_order=routing.llm_provider_order,
+        llm_service_tier=routing.llm_service_tier,
     )
     about = nav_client.get("/api/about-data").json()
     assert about["runtime_model"]["model_id"] == "qwen/qwen3.5-9b"
     assert "exceeds the course 9B limit" in about["runtime_model"]["production_exception"]
     assert "not evaluations of this hosted runtime" in about["runtime_model"]["production_exception"]
-    assert service._get_llm().config.extra_body == {"reasoning": {"effort": "none"}}
+    body = service._get_llm()._body([], None, "", None)
+    assert body["reasoning"] == {"effort": "none"}
+    assert body["provider"] == {"order": ["primeintellect/flex"], "allow_fallbacks": False}
+    assert body["service_tier"] == "flex"
+
+
+@pytest.mark.parametrize("override", [
+    {"llm_model": "qwen/qwen3.5-4b"},
+    {"llm_provider_order": "another-provider"},
+    {"llm_service_tier": "default"},
+])
+def test_openrouter_rejects_an_unapproved_route_before_calling(nav_client: TestClient, override):
+    service = nav_client.app.state.navigator_service
+    service.settings = replace(service.settings, llm_provider="openrouter", llm_model="qwen/qwen3.5-9b")
+    service.settings = replace(service.settings, **override)
+    with pytest.raises(LLMError, match="requires Qwen3.5-9B on Prime Intellect flex"):
+        service._get_llm()
+
+
+def test_local_model_ignores_hosted_routing(nav_client: TestClient):
+    service = nav_client.app.state.navigator_service
+    service.settings = replace(
+        service.settings, llm_provider="local-llama.cpp", llm_api_key_env=None,
+        llm_provider_order="primeintellect/flex", llm_service_tier="flex",
+    )
+    assert service._get_llm().config.extra_body == {}
 
 
 class _ScriptedLLM:

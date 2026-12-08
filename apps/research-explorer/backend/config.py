@@ -110,6 +110,8 @@ class Settings:
     llm_model: str | None = None
     llm_provider: str | None = None
     llm_api_key_env: str | None = None
+    llm_provider_order: str | None = None
+    llm_service_tier: str | None = None
     #: Replaces the per-client request limit for a test server; 0 turns it off. Ignored in production.
     test_rate_limit_max_requests: int | None = None
 
@@ -289,4 +291,6 @@ def load_settings() -> Settings:
         llm_model=os.environ.get("EXPLORER_LLM_MODEL") or None,
         llm_provider=os.environ.get("EXPLORER_LLM_PROVIDER") or None,
         llm_api_key_env=os.environ.get("EXPLORER_LLM_API_KEY_ENV") or None,
+        llm_provider_order=os.environ.get("EXPLORER_LLM_PROVIDER_ORDER") or None,
+        llm_service_tier=os.environ.get("EXPLORER_LLM_SERVICE_TIER") or None,
     )

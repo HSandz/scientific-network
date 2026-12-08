@@ -20,7 +20,9 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
-def build_navigator_bundle(root: Path, output: Path, *, allow_existing: bool = False) -> dict[str, Any]:
+def build_navigator_bundle(
+    root: Path, output: Path, *, allow_existing: bool = False, activate_demo_cache_v4: bool = False,
+) -> dict[str, Any]:
     """Copy precomputed analysis, RAG JSONs (never chunks.json), vectors.sqlite, and eval results into ``output``."""
     root = root.resolve()
     output = output.resolve()
@@ -31,6 +33,7 @@ def build_navigator_bundle(root: Path, output: Path, *, allow_existing: bool = F
     output.mkdir(parents=True)
 
     analysis_root = root / "reports" / "final-exam" / "analysis-v2"
+    rag_root = root / "reports" / "final-exam" / "rag-v1"
     analysis_files = sorted(
         p for p in analysis_root.rglob("*") if p.is_file() and not p.name.endswith(".svg")
     )
@@ -38,8 +41,8 @@ def build_navigator_bundle(root: Path, output: Path, *, allow_existing: bool = F
         "analysis-v2": [(p, str(p.relative_to(analysis_root))) for p in analysis_files],
         "rag-v1": [
             (p, p.name)
-            for p in sorted((root / "reports" / "final-exam" / "rag-v1").glob("*.json"))
-            if p.name != "chunks.json"
+            for p in sorted(rag_root.glob("*.json"))
+            if p.name != "chunks.json" and not (activate_demo_cache_v4 and p.name == "demo-cache-v3.json")
         ],
         "enrichment-v3": [
             (root / "reports" / "enrichment-v3" / "graph-summary.json", "graph-summary.json"),
@@ -58,6 +61,8 @@ def build_navigator_bundle(root: Path, output: Path, *, allow_existing: bool = F
             (root / "configs" / "rag-v1.yaml", "rag-v1.yaml"),
         ],
     }
+    if activate_demo_cache_v4:
+        file_groups["rag-v1"].append((rag_root / "demo-cache-v4.json", "demo-cache-v3.json"))
 
     copied: list[dict[str, Any]] = []
     for subdir, items in file_groups.items():
@@ -117,5 +122,9 @@ if __name__ == "__main__":
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
     ap.add_argument("--allow-existing", action="store_true")
+    ap.add_argument("--activate-demo-cache-v4", action="store_true")
     args = ap.parse_args()
-    print(json.dumps(build_navigator_bundle(args.root, args.output, allow_existing=args.allow_existing), indent=2))
+    print(json.dumps(build_navigator_bundle(
+        args.root, args.output,
+        allow_existing=args.allow_existing, activate_demo_cache_v4=args.activate_demo_cache_v4,
+    ), indent=2))
