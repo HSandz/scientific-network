@@ -2153,3 +2153,40 @@ reinforcement learning returned 12. The follow-up listed the 2024 CAS papers
 and added an all-years total. That scope error is one smoke failure and
 falls below the rollback threshold. The reviewed writer remains frozen.
 See the [production receipt](reference/navigator-ask-v2-production-2026-12-08.json).
+
+**2026-12-08 — R22 reviewer release rule and capability protocol.**
+The reviewer found that R12–R19 pushes updated Pages while Azure API
+deploys failed the disk gate and lacked a guest receipt. Pages and API
+therefore served different revisions from 7 to 8 December. Future pushes
+and releases that touch API workflow paths belong to the reviewer, after
+checking that the API deployment can succeed.
+
+The exploratory 24-question audit is AI-assessed and excluded from the
+new suites. `2450c82` froze 36 development and 12 confirmation questions
+with different seeds and wording. Country gold counts use independent
+read-only Cypher, joining the per-paper affiliation projection to graph
+organization metadata and counting distinct papers. The candidate derived
+country counts from the same per-paper attribution semantics. It measured
+13,181 of 13,617 papers with a country through an observed affiliation,
+and 2,047 of 2,312 organizations with country codes. The counts are lower
+bounds. `7d788e4` normalized venue spelling in raw traces before measuring
+the candidate, without changing either suite.
+
+**2026-12-08 — R22 reverted under the registered gate.** The baseline
+passed 2/36 capability questions with 10 substitutions. Trial
+`4c665c7` passed 7/36 with six substitutions. The first-round decoding
+schema omitted the scope record, so it could not enforce unsupported
+conditions. Retry `cf832f1` wired the record into the grammar, reused
+resolved country codes, and passed 12/36 with one substitution. It
+declined all author-position and citing-direction cases correctly, but
+classified the single-country counts as multi-country restrictions and
+could still accept organization-year rows for country-year questions.
+All four multi-country development cases got generic refusals.
+
+Dev structural was 45/67 and 30/67 against 48/67. Median dev latency
+rose from 4.6045 s to 6.0570 s and 5.6365 s. Both writer gates passed.
+Dialogue follow-ups were 5/18 and 3/18 against a fresh 5/18 baseline.
+The one final-candidate confirmation was 4/12 with one substitution,
+below the 9/12 and zero-substitution requirements. Runtime returns to
+`ef15686`; both frozen suites, the generator and the mechanical
+evaluation are retained. No deployment followed this experiment.

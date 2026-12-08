@@ -1229,3 +1229,48 @@ Confirmed the previous `bb04a16` image is still available. Receipt:
 [production record](../reference/navigator-ask-v2-production-2026-12-08.json).
 Exact commands and exits are in `r21/commands.txt`. Only the release
 commit was pushed. The course report Site was untouched.
+
+### R22 checkpoint (2026-12-08)
+
+The reviewer recorded that Pages updated on R12–R19 while the API
+deploys failed the VM disk gate and left no guest receipt. The reviewer
+owns future API-path releases and checks deployment prerequisites
+before publishing. R22 runs locally.
+
+`2450c82` froze 36 capability development questions and 12 differently
+worded confirmation questions, with fixed seeds and checked SHA-256s.
+Independent read-only Neo4j queries join the frozen graph's per-paper
+affiliation projection to organization attributes and paper editions.
+`7d788e4` normalized venue spelling in traces before any candidate run.
+Baseline replay scored 2/36 with 10 unsupported substitutions.
+
+### R22 close-out (2026-12-08)
+
+The first trial (`4c665c7`) scored 7/36 with six substitutions. The
+prompt asked for scope, but the first-round decoding schema did not
+include the field. The bounded retry (`cf832f1`) added the field, a
+schema test and country-code forwarding. It scored 12/36 with one
+substitution. Both trials got all four country rankings right. The
+retry correctly declined all four author-position and all four
+citing-direction requests. It marked all four single-country counts
+as multi-country requests, missed the yearly country shape, and
+gave generic refusals for all four multi-country requests.
+
+Against R18's 48/67 structural passes and 4.6045 s median, the first
+trial scored 45/67 at 6.0570 s (+31.5%) and the retry 30/67 at
+5.6365 s (+22.4%). Both dev captures exited 0 and both combined gate
+commands exited 1. The writer gate passed both times. The retry lost
+every tool step on 21 cases that had run one in R18. Dialogue
+follow-ups were 5/18 baseline, 5/18 first trial and 3/18 retry, with
+several scope assertions regressing even when the first trial's
+follow-up pass count held. The final-candidate-only confirmation ran
+once and scored 4/12 with one substitution (capture 0, adoption 1).
+
+`fb03bce` and `ddaa6f5` restored the `ef15686` runtime. The
+country fixture and guard tests passed on the candidates. Candidate
+pytest passed 1,005 with one skip (0), and browser passed 3/3 with
+97 Playwright tests (0). After the reverts, pytest passed 999 with
+one skip (0), and quick passed 5/5 (0). The model returned to two
+8,192-token slots (0). The frozen capability suites, mechanical
+scorer and measurement receipts remain; exact commands and exits are
+in `r22/commands.txt`. All work stayed local.
