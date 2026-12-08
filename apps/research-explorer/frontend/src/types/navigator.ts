@@ -325,7 +325,8 @@ export interface AskContext {
   entities: AskContextEntity[];
   subjects: AskContextEntity[];
   metric?: string | null;
-  filters?: { venue?: string; year_min?: number; year_max?: number };
+  intent?: { kind: string; by?: string | null; measure?: string | null };
+  filters?: { venue?: string | string[]; year_min?: number; year_max?: number };
   /** The successful tool calls that answered the question. */
   calls?: Array<{ tool: string; args: Record<string, unknown> }>;
 }

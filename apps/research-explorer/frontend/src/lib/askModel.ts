@@ -1167,6 +1167,11 @@ function resultFollowUps(context: AskContext): string[] {
     out.push(`Which organizations publish the most papers on ${subject.name}?`);
   }
   const filters = context.filters || {};
+  const intent = context.intent;
+  if (context.calls?.at(-1)?.args.page) out.unshift("Show more");
+  if (intent?.kind === "ranking" && intent.by === "organization" && intent.measure === "paper_count") {
+    out.push("Which ranked organizations received the most citations?");
+  }
   if (first && first.type !== "Paper" && !filters.venue) out.splice(2, 0, "Only count AAAI papers");
   else if (first?.type === "Paper" && filters.year_min == null) out.push("What about 2025?");
   return out;

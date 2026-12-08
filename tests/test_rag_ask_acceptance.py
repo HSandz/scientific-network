@@ -744,3 +744,53 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
     pattern = branches["series"]["properties"]["entity_ids"]["items"]["pattern"]
     assert re.fullmatch(pattern, "organization:synthetic") and re.fullmatch(pattern, "$step1.ids[0]")
     assert not re.fullmatch(pattern, "ordinarywords:synthetic")
+
+
+def test_paging_reruns_the_selected_call_at_the_next_position():
+    from scientific_network.rag import conversation
+    from scientific_network.rag.agent import _page_result
+    from scientific_network.rag.tools import ToolResult
+
+    rows = [{"id": f"organization:Q{i}", "name": f"Organization {i}", "rank": i} for i in range(1, 15)]
+    args = {"by": "organization", "filters": {"venue": ["IJCAI"], "year_min": 2024}, "limit": 5}
+    before = {
+        "step": 1, "tool": "aggregate", "args": args, "result_kind": "ranking", "rows": rows[:5],
+        "total_count": len(rows),
+    }
+    history = [conversation.result_context({"status": "ok", "steps": [before], "answer_steps": [1]})]
+    assert history[0]["filters"] == {"venue": ["IJCAI"], "year_min": 2024}
+    assert history[0]["intent"] == {"kind": "ranking", "by": "organization", "measure": None}
+    assert conversation.ranking_page(history) == ("aggregate", args, 5, 14)
+    queried = ToolResult(tool="aggregate", args={**args, "limit": 10}, result_kind="ranking",
+                         rows=rows[:10], total_count=len(rows))
+    page = _page_result(queried, 5)
+    assert page.rows == rows[5:10]
+    assert page.details == {"page_start": 5, "page_end": 10}
+    assert page.total_count == 14
+    assert page.args["filters"] == args["filters"]
+    assert page.ids == [r["id"] for r in rows[5:10]]
+
+
+def test_ordinal_uses_position_and_preserves_displayed_ties():
+    from scientific_network.rag import conversation
+
+    entries = [{"id": f"researcher:Q{i}", "rank": rank} for i, rank in enumerate([1, 2, 2, 4], 1)]
+    known = {entry["id"]: {"name": f"Person {n}", "type": "Researcher"} for n, entry in enumerate(entries, 1)}
+    history = [{"entities": entries, "question": "Who published most?"}]
+    assert conversation.tied_position(history, 3, known) == ("researcher:Q3", ["Person 2", "Person 3"])
+    assert conversation.tied_position(history, 5, known) is None
+    assert "3. Person 3 (Researcher, researcher:Q3) (rank 2)" in conversation.history_text(history, known)
+
+
+def test_replay_keeps_scope_and_returns_later_rows_through_the_ask_loop(toolset):
+    first = ask(toolset, "Top organization at AAAI", decide(
+        ("aggregate", {"by": "organization", "limit": 1, "filters": {"venue": ["AAAI"]}}),
+    ))
+    history = [{"question": first["question"], **conversation.result_context(first)}]
+    decision = {**decide(action="replay"), "page_size": 2}
+    second = ask(toolset, "What comes next?", decision, history=history)
+    step = second["steps"][-1]
+    assert second["answer_steps"] == [1]
+    assert step["tool"] == "aggregate" and step["args"]["filters"] == {"venue": ["AAAI"]}
+    assert rows_of(second) == reference_ranking(venue="aaai")[1:3]
+    assert step["details"]["page_start"] == 1
