@@ -65,7 +65,7 @@ def _synthetic_reports_and_communities():
             "community_id": l1_id,
             "network": "research",
             "level": 1,
-            "members": [sub, f"method:m{idx}"],
+            "members": [{"id": sub, "label": "Topic", "name": sub}, {"id": f"method:m{idx}", "label": "Method"}],
             "children": [l0_a, l0_b],
         }
         communities[l0_a] = {
@@ -73,7 +73,7 @@ def _synthetic_reports_and_communities():
             "network": "research",
             "level": 0,
             "parent_id": l1_id,
-            "members": [sub],
+            "members": [{"id": sub, "label": "Topic", "name": sub}],
             "children": [],
         }
         communities[l0_b] = {
@@ -81,7 +81,7 @@ def _synthetic_reports_and_communities():
             "network": "research",
             "level": 0,
             "parent_id": l1_id,
-            "members": [f"method:m{idx}"],
+            "members": [{"id": f"method:m{idx}", "label": "Method"}],
             "children": [],
         }
     return reports, communities

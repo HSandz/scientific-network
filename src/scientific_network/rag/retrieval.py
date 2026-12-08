@@ -42,29 +42,27 @@ GLOBAL_MAP_V4_SCHEMA: dict[str, Any] = {
     "properties": {
         "points": {
             "type": "array",
-            "maxItems": 6,
+            "maxItems": 4,
             "items": {
                 "type": "object",
                 "required": ["claim", "community_id", "importance", "numbers", "paper_ids"],
                 "properties": {
-                    "claim": {"type": "string", "maxLength": 240},
+                    "claim": {"type": "string", "maxLength": 200},
                     "community_id": {"type": "string"},
                     "importance": {"type": "integer", "minimum": 1, "maximum": 10},
                     "numbers": {
                         "type": "array",
-                        "maxItems": 4,
+                        "maxItems": 2,
                         "items": {
                             "type": "object",
-                            "required": ["value", "meaning", "scope", "report"],
+                            "required": ["value", "meaning"],
                             "properties": {
                                 "value": {"type": "number"},
-                                "meaning": {"type": "string", "maxLength": 80},
-                                "scope": {"type": "string", "maxLength": 120},
-                                "report": {"type": "string"},
+                                "meaning": {"type": "string", "maxLength": 45},
                             },
                         },
                     },
-                    "paper_ids": {"type": "array", "maxItems": 3, "items": {"type": "string"}},
+                    "paper_ids": {"type": "array", "maxItems": 2, "items": {"type": "string"}},
                 },
             },
         },
@@ -176,6 +174,17 @@ def _is_l1_research(report: dict[str, Any]) -> bool:
     return report.get("network") == "research" and int(report.get("level", -1)) == 1
 
 
+def _member_ids(comm: dict[str, Any]) -> set[str]:
+    out: set[str] = set()
+    for item in comm.get("members") or []:
+        if isinstance(item, dict):
+            if item.get("id"):
+                out.add(str(item["id"]))
+        elif item:
+            out.add(str(item))
+    return out
+
+
 def select_community_reports(
     query: str,
     *,
@@ -202,11 +211,11 @@ def select_community_reports(
         direct_l0_ids: set[str] = set()
         for comm in l1_comms:
             cid = str(comm.get("community_id") or "")
-            l1_members = set(comm.get("members") or [])
+            l1_members = _member_ids(comm)
             children = [str(ch) for ch in (comm.get("children") or [])]
             l0_hit = False
             for ch in children:
-                ch_members = set((communities.get(ch) or {}).get("members") or [])
+                ch_members = _member_ids(communities.get(ch) or {})
                 if ch_members & subjects:
                     direct_l0_ids.add(ch)
                     l0_hit = True
@@ -420,11 +429,10 @@ def map_community_findings(
     eff_workers = min(eff_workers, len(batches))
 
     map_system = (
-        "Extract at most 6 concise single-sentence claims from these community reports relevant to the question. "
-        "For each claim, set community_id to the exact report community_id and populate numbers with typed entries "
-        '{"value": number, "meaning": what it measures (use "papers in the community" for a report paper_count), '
-        '"scope": community scope, "report": community_id}. Use ONLY numbers and paper_ids present in that report; '
-        "keep each claim under 220 characters with at most 3 paper_ids."
+        "Extract at most 4 concise single-sentence claims from these community reports relevant to the question. "
+        "Set community_id to the exact report community_id and record up to 2 numbers per claim with exact meaning "
+        '(use "papers in the community" for a report paper_count). Use ONLY numbers and up to 2 paper_ids from that '
+        "report; keep each claim under 190 characters."
     )
 
     def _run_batch(batch_idx: int, batch: list[dict[str, Any]]) -> dict[str, Any]:
@@ -442,11 +450,18 @@ def map_community_findings(
                 [
                     {
                         "community_id": r["community_id"],
-                        "scope": f"{r['community_id']}: {r.get('title') or r['community_id']}",
+                        "title": r.get("title") or r["community_id"],
                         "paper_count": r.get("paper_count"),
                         "size": r.get("size"),
                         "summary": r.get("summary"),
-                        "key_findings": r.get("key_findings", [])[:3],
+                        "key_findings": [
+                            {
+                                "claim": kf.get("claim") or kf.get("statement") or "",
+                                "paper_ids": (kf.get("paper_ids") or [])[:2],
+                            }
+                            for kf in r.get("key_findings", [])[:2]
+                            if isinstance(kf, dict)
+                        ],
                     }
                     for r in batch
                 ],
