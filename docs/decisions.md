@@ -2248,3 +2248,18 @@ The follow-up selected an organization aggregate instead of a paper list.
 The dialogue exception requires byte-identical follow-up input, so the
 candidate was reverted in `c2fa77c`. The runtime matches `db38a21` and
 confirm-v3 is spent.
+
+**2026-12-08 — R22d adopted under the all-round parity and live gates.**
+All-round replay (`ask_scope_replay.py`) against `db38a21` established 0
+round-1 differences (149/149), 0 round-2+ differences (97 dev + 36
+dialogue rounds), and 0 writer differences (57 dev + 29 dialogue) on
+turns with no detected condition; `paper-scope-1` ran in `rounds=1`
+under identical round-1 prompts. `12b645b` gated code-side scope
+execution and post-processing behind `Conditions.active`, verified 36/36
+capability replay identity with `b98df41` (33/36 matched, 0
+substitutions, 3 coverage gaps), and passed the one-slot live gate:
+`conv-dev-v1.1` 6/18 (4.08885 s median), `dev-v1.1` 48/67 with both gates
+passing (4.33 s median, `-5.96%` vs baseline, 1 fallback = 1.49%, 0
+misattributions), and `capability-dev-v1` 34/36 with 0 substitutions.
+`capability-confirm-v3` (10/12, 0 substitutions) stands unchanged.
+Deployment remains with the reviewer.

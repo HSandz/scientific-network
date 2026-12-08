@@ -1383,3 +1383,38 @@ exited 0. The adoption check exited 1 for dialogue. `c2fa77c` restored
 baseline `src/` byte-for-byte. The model returned to two 8,192-token slots.
 After rollback, pytest passed 999 with one skip (0) and quick passed
 5/5 (0). All work stayed local.
+
+### R22d checkpoint (2026-12-08T19:36:00+07:00)
+
+Extended `ask_scope_replay.py` to render and compare every planner round
+(`planner_rounds`) after each Neo4j-replayed step alongside round 1 and
+writer requests. Replaying the restored R22c candidate (`b98df41`)
+against `034217e` (`db38a21`) showed **0** round-1 diffs (149/149),
+**0** round-2+ diffs (97 dev + 36 conversation rounds), **0** writer
+diffs (57 dev + 29 conversation), and 33/36 capability matches (0
+mismatches, 0 substitutions, 3 coverage gaps). `paper-scope-1` ran in
+`rounds=1` with identical round-1 request hashes in both baseline and
+R22c; its `method_all`/`limit` difference came from llama.cpp
+single-round variation rather than a round-2 observation change.
+
+Added `Conditions.active` in `src/scientific_network/rag/constraints.py`,
+gated `apply_scope`, `missing_scope`, `paper_total` shortcut,
+`scope_sentence`, and `country_notes` behind `conditions.active` in
+`src/scientific_network/rag/agent.py`, and added multi-round parity unit
+tests in `tests/test_rag_constraints.py`. Committed `12b645b` after
+passing the offline all-round gate (0 round-1/round-2+/writer diffs,
+33/36 capability matches, 36/36 capability replay identity vs `b98df41`).
+
+One-slot live check on `12b645b` (`r22d/live/`) **ADOPTED**:
+- `conv-dev-v1.1`: **6/18** follow-ups (5/10 conversations, 4.08885 s median)
+- `dev-v1.1`: **48/67** structural (render 65/67, 4.33 s median, `-5.96%`
+  vs 4.6045 s baseline, 3,548 median tokens); general and writer gates
+  exited 0 (`1` fallback = 1.49%, 0 misattributions, 0 false claims, 0
+  raw labels, 0 list coverage failures)
+- `capability-dev-v1`: **34/36** (94.4%) with **0** substitutions
+- `capability-confirm-v3` **10/12** with **0** substitutions stands via
+  36/36 capability replay identity with `b98df41`.
+
+Restored 2 slots × 8,192 context (0). Final `uv run pytest -q` (1,030
+passed, 1 skipped, 0) and `make test-quick` (5/5, 0) passed. Work stayed
+local on `ask-w5`.
