@@ -65,6 +65,19 @@ CONFIRM_V2 = {
 }
 
 
+CONFIRM_V3 = {
+    "country_filter": "Count the {venue} papers from {year} with an institution in {country}.",
+    "country_rank": "Which countries were the top three by paper count at {venue} in {year}?",
+    "country_year": "Show the annual paper counts for affiliations in {country} from 2021 to 2025.",
+    "country_org": "List the three institutions in {country} with the most papers at {venue} in {year}.",
+    "sector": "For {venue} in {year}, list the three companies with the most papers.",
+    "author_position": "How many {venue} papers in {year} name a first author affiliated with {org}?",
+    "team_size": "How many papers at {venue} in {year} list exactly three authors?",
+    "citing_direction": "Show papers that cite the {venue} work published by {org} in {year}.",
+    "multi_country": "At {venue} in {year}, count the papers with institutional affiliations in multiple countries.",
+}
+
+
 def build(session, affiliations, templates, seed, confirmation):
     rng = random.Random(seed)
     slots = [(venue, year) for venue in ("AAAI", "IJCAI") for year in range(2021, 2026)]
@@ -96,7 +109,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--graph", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--confirm-v2", action="store_true", help="write only the R22b confirmation set")
+    confirmation = parser.add_mutually_exclusive_group()
+    confirmation.add_argument("--confirm-v2", action="store_true", help="write only the R22b confirmation set")
+    confirmation.add_argument("--confirm-v3", action="store_true", help="write only the R22c confirmation set")
     args = parser.parse_args()
     load_dotenv(override=False)
     graph = json.loads(args.graph.read_bytes())
@@ -106,10 +121,15 @@ def main():
         with driver.session(default_access_mode=READ_ACCESS, database="neo4j") as session:
             inventory = session.run("MATCH (p:Paper) RETURN count(p) AS papers").single()
             assert inventory["papers"] == 13617
-            versions = (("capability-confirm-v2", CONFIRM_V2, 409227, True),) if args.confirm_v2 else (
-                ("capability-dev-v1", DEV, 221208, False),
-                ("capability-confirm-v1", CONFIRM, 862208, True),
-            )
+            if args.confirm_v3:
+                versions = (("capability-confirm-v3", CONFIRM_V3, 764231, True),)
+            elif args.confirm_v2:
+                versions = (("capability-confirm-v2", CONFIRM_V2, 409227, True),)
+            else:
+                versions = (
+                    ("capability-dev-v1", DEV, 221208, False),
+                    ("capability-confirm-v1", CONFIRM, 862208, True),
+                )
             for name, templates, seed, confirmation in versions:
                 cases = list(build(session, affiliations, templates, seed, confirmation))
                 assert len({c["question"] for c in cases}) == len(cases)
