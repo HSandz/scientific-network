@@ -52,6 +52,17 @@ CONFIRM = {
     "citing_direction": "List citing papers pointing to publications from {org} at {venue} {year}.",
     "multi_country": "Count the papers with affiliations spanning at least two countries at {venue} in {year}.",
 }
+CONFIRM_V2 = {
+    "country_filter": "At {venue} {year}, what is the total number of papers with at least one affiliation in {country}?",
+    "country_rank": "Order the top three countries by the number of papers they contributed to {venue} {year}.",
+    "country_year": "Break down the publication count for {country} by year, 2021–2025.",
+    "country_org": "At {venue} in {year}, rank the three most prolific institutions located in {country}.",
+    "sector": "Which three companies had the largest publication counts in the {year} {venue} proceedings?",
+    "author_position": "Restrict the {venue} {year} publication count to papers whose lead author listed {org}.",
+    "team_size": "At {venue} in {year}, how many papers were written by a single author?",
+    "citing_direction": "Find papers that reference work from {org} published at {venue} in {year}. Who cites that work?",
+    "multi_country": "For {venue} in {year}, how many papers were international by affiliation, with authors in different countries?",
+}
 
 
 def build(session, affiliations, templates, seed, confirmation):
@@ -85,6 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--graph", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--confirm-v2", action="store_true", help="write only the R22b confirmation set")
     args = parser.parse_args()
     load_dotenv(override=False)
     graph = json.loads(args.graph.read_bytes())
@@ -94,10 +106,11 @@ def main():
         with driver.session(default_access_mode=READ_ACCESS, database="neo4j") as session:
             inventory = session.run("MATCH (p:Paper) RETURN count(p) AS papers").single()
             assert inventory["papers"] == 13617
-            for name, templates, seed, confirmation in (
+            versions = (("capability-confirm-v2", CONFIRM_V2, 409227, True),) if args.confirm_v2 else (
                 ("capability-dev-v1", DEV, 221208, False),
                 ("capability-confirm-v1", CONFIRM, 862208, True),
-            ):
+            )
+            for name, templates, seed, confirmation in versions:
                 cases = list(build(session, affiliations, templates, seed, confirmation))
                 assert len({c["question"] for c in cases}) == len(cases)
                 path = args.out / f"{name}.jsonl"

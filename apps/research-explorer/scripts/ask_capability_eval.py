@@ -75,11 +75,11 @@ def assess(case, final):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=("dev", "confirm"), required=True)
+    parser.add_argument("--suite", choices=("dev", "confirm", "confirm-v2"), required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--replay", type=Path)
     args = parser.parse_args()
-    path = SETS / f"capability-{args.suite}-v1.jsonl"
+    path = SETS / ("capability-confirm-v2.jsonl" if args.suite == "confirm-v2" else f"capability-{args.suite}-v1.jsonl")
     cases = jsonl(path)
     out = args.out.resolve()
     assert out.is_relative_to(ROOT / "reports/runs")
