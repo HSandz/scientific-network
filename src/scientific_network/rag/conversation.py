@@ -39,6 +39,9 @@ HISTORY_CALL_CHARS = 320
 _OLDER_RESULTS = 3
 _ENTITY_KINDS = ("organization", "researcher", "method", "task", "dataset", "topic", "paper")
 _FILTER_KEYS = ("venue", "year_min", "year_max")
+PAGE_TOOLS = {"aggregate": 250, "rank": 50, "papers": 200, "neighbors": 250, "trend": 100}
+PAGE_KINDS = {"ranking", "paper_list", "neighborhood", "trend"}
+PAGE_MAX = 200
 
 
 class MeteredLLM:
@@ -77,7 +80,7 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
             continue
         raw = call.get("args") or {}
         try:
-            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count")})
+            args = prepare_args(tool, {k: v for k, v in raw.items() if k not in ("entity_ids_count", "node_id_count", "page")})
         except UnsupportedRequest:
             continue
         # A trace can show a prefix of a large set. It cannot be reused as the full set.
@@ -86,6 +89,37 @@ def _history_calls(turn: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]
                 args[f"{key}_count"] = raw[f"{key}_count"]
                 args.pop(key, None)
         yield tool, args
+
+
+def ranking_page(history: list[dict[str, Any]]) -> tuple[str, dict[str, Any], int, int] | None:
+    """Resume an earlier selected ordered result within the underlying tool's limit."""
+    if not history or not history[-1].get("calls"):
+        return None
+    call = history[-1]["calls"][-1]
+    tool = call.get("tool")
+    raw = call.get("args") or {}
+    page = raw.get("page")
+    if tool not in PAGE_TOOLS or not isinstance(page, dict):
+        return None
+    if {"entity_ids_count", "node_id_count"} & raw.keys():
+        return None
+    end, total = page.get("end"), page.get("total")
+    if type(end) is not int or type(total) is not int or not 0 < end < min(total, PAGE_TOOLS[tool]):
+        return None
+    return next(((tool, args, end, total) for tool, args in _history_calls({"calls": [call]})), None)
+
+
+def tied_position(history: list[dict[str, Any]], position: int, known: dict[str, dict[str, str]]) -> tuple[str, list[str]] | None:
+    """Identify the requested displayed item and the other displayed entries at its rank."""
+    if not history:
+        return None
+    entries = [item for item in history[-1].get("entities") or [] if not item.get("next")]
+    if not 1 <= position <= len(entries):
+        return None
+    item = entries[position - 1]
+    rank = item.get("rank")
+    tied = [known[e["id"]]["name"] for e in entries if rank and e.get("rank") == rank and e["id"] in known]
+    return item["id"], tied
 
 
 def _call_text(tool: str, args: dict[str, Any], known: dict[str, dict[str, str]]) -> str:
@@ -165,8 +199,10 @@ def history_text(history: list[dict[str, Any]], known: dict[str, dict[str, str]]
             lines.append(f"  listed{by}, in this order:")
             for position, (entity, text) in enumerate(shown, 1):
                 extra = " (shown after the answer)" if entity.get("next") else ""
+                if entity.get("rank") and entity["rank"] != position:
+                    extra += f" (rank {entity['rank']})"
                 # No values: a new answer has to come from a new query, not from what was said before.
-                lines.append(f"    {entity.get('rank') or position}. {text}{extra}")
+                lines.append(f"    {position}. {text}{extra}")
         elif turn.get("results"):
             names = [_one_line(r, HISTORY_NAME_CHARS) for r in turn["results"][:HISTORY_MAX_RESULTS]]
             lines.append(f"  listed: {'; '.join(names)}")
@@ -261,8 +297,9 @@ def _row_entities(row: dict[str, Any]) -> list[tuple[str, str]]:
     """(ID, name) of the entities a result row names."""
     if "source_name" in row and "target_name" in row:  # one hop of a path
         return [(str(row.get("source")), str(row.get("source_name"))), (str(row.get("target")), str(row.get("target_name")))]
-    if row.get("id") and isinstance(row.get("name"), str) and row["name"]:
-        return [(str(row["id"]), row["name"])]
+    name = row.get("name") or row.get("title")
+    if row.get("id") and isinstance(name, str) and name:
+        return [(str(row["id"]), name)]
     return []
 
 
@@ -306,15 +343,29 @@ def result_context(result: dict[str, Any]) -> dict[str, Any] | None:
         for item in result.get("linked") or []
         if item.get("id") and item.get("entity_type") != "Venue"
     }
-    filters = (last.get("args") or {}).get("filters") or {}
+    last_args = last.get("args") or {}
+    filters = last_args.get("filters") or {}
+    calls = []
+    for step in (finals if declared is not None else steps):
+        if step.get("status", "ok") != "ok" or step["tool"] == "find":
+            continue
+        args = {k: v for k, v in (step.get("args") or {}).items() if v not in (None, "", [], {})}
+        total = step.get("total_count")
+        end = (step.get("details") or {}).get("page_end", len(step.get("rows") or []))
+        maximum = PAGE_TOOLS.get(step["tool"])
+        if (step is last and step.get("result_kind") in PAGE_KINDS and maximum
+                and type(total) is int and end < min(total, maximum)):
+            args["page"] = {"end": end, "total": total}
+        calls.append({"tool": step["tool"], "args": args})
     return {
         "entities": list(entities.values()),
         "subjects": list(subjects.values())[:HISTORY_MAX_SUBJECTS],
         "metric": last.get("metric_label") or None,
-        "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (str, int))},
-        "calls": [
-            {"tool": s["tool"], "args": {k: v for k, v in (s.get("args") or {}).items() if v not in (None, "", [], {})}}
-            for s in (finals if declared is not None else steps)
-            if s.get("status", "ok") == "ok" and s.get("tool") != "find"
-        ][-HISTORY_MAX_CALLS:],
+        "filters": {k: filters[k] for k in _FILTER_KEYS if isinstance(filters.get(k), (list, str, int))},
+        "intent": {
+            "kind": last.get("result_kind") or "",
+            "by": last_args.get("by"),
+            "measure": last.get("metric"),
+        },
+        "calls": calls[-HISTORY_MAX_CALLS:],
     }
