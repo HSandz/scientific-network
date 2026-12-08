@@ -31,6 +31,7 @@ from scientific_network.rag.answer import (
     label_answer_evidence,
     message,
     numbers_in,
+    render_step_items,
     unsupported_numbers,
     write_answer,
     display_row,
@@ -115,20 +116,10 @@ def decision_schema(retrieved: bool, *, reconsidering: bool = False, page: bool 
         fields["calls"] = {**fields["calls"], "items": tool_call_schema(history=True)}
     if new_subject:
         fields["refers_back"] = {"type": "boolean"}
-    regular = {**DECISION_SCHEMA, "properties": fields}
-    if not page:
-        return regular
-    return {"anyOf": [regular, {
-        "type": "object",
-        "properties": {
-            "action": {"type": "string", "const": "replay"},
-            "page_size": {"type": "integer", "minimum": 0, "maximum": conversation.PAGE_MAX},
-            "language": properties["language"],
-            "question": properties["question"],
-        },
-        "required": ["action", "page_size", "language", "question"],
-        "additionalProperties": False,
-    }]}
+    if page:
+        actions.extend(("replay", "replay_all"))
+        fields["page_size"] = {"type": "integer", "minimum": 1, "maximum": conversation.PAGE_MAX}
+    return {**DECISION_SCHEMA, "properties": fields}
 
 
 def system_prompt() -> str:
@@ -234,7 +225,7 @@ class _Run:
         self.said = ""
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
-        self.mentioned_scope: dict[str, list[str]] = defaultdict(list)
+        self.mentioned_scope: dict[str, Any] = defaultdict(list)
         self.ordinals: set[int] = set()
         self.scope = (history[-1].get("scope") or {}) if history else {}
         self.scope = {key: value for key, value in self.scope.items()
@@ -867,8 +858,8 @@ def stream_ask(
             parts.append("For a newly named subject, set refers_back=true only if the message refers to the previous answer.")
         if can_replay:
             parts.append(
-                'For a later page of the same list reply {"action":"replay","page_size":8,"language":"en","question":"..."} '
-                "for eight rows. Use page_size=0 only for the entire remaining list. Use 10 if no size was requested."
+                "Use action=replay and calls=[] to continue the latest list. Set page_size to exactly the requested "
+                "number, or omit it for ten. Use action=replay_all only if the person asks for the entire remainder."
             )
         if mentions:
             parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
@@ -888,7 +879,7 @@ def stream_ask(
         t_plan = time.monotonic()
         try:
             decided = llm.complete(
-                prompt_version=f"{AGENT_PROMPT_VERSION}-w7.2" if earlier else f"{AGENT_PROMPT_VERSION}-evidence",
+                prompt_version=f"{AGENT_PROMPT_VERSION}-w7.3" if earlier else f"{AGENT_PROMPT_VERSION}-evidence",
                 system=system, user="\n\n".join(parts),
                 schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps,
                                        page=can_replay, history=bool(earlier), new_subject=fresh_subject),
@@ -909,6 +900,8 @@ def stream_ask(
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)
             context.question = standalone or question
+            if earlier:
+                run.mentioned_scope.update(conversation.rewritten_year_scope(question, standalone))
             run.said = f"{question}\n{standalone}\n{earlier}"
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
@@ -916,13 +909,16 @@ def stream_ask(
         page_start, page_capped = None, False
         references_rows = bool(fresh_subject and re.search(r'"\$row(?:[1-9]|10)"', json.dumps(calls)))
         carry_scope = bool(earlier and (not fresh_subject or references_rows or decided.get("refers_back") is True))
-        if action == "replay" and can_replay:
+        if action in ("replay", "replay_all") and can_replay:
             tool, args, page_start, total = page
             size = decided.get("page_size")
             counts = re.findall(r"(?<![\w.-])[0-9]+(?!\w|[.,]\d)", question)
             if len(counts) == 1:
                 size = int(counts[0])
-            wanted = total - page_start if size == 0 else max(1, size or 10)
+            if action == "replay_all" and not counts:
+                wanted = total - page_start
+            else:
+                wanted = max(1, size or 10)
             available = max(0, min(total, conversation.PAGE_TOOLS[tool]) - page_start)
             limit = min(wanted, available)
             page_capped = available < min(wanted, total - page_start)
@@ -1074,10 +1070,16 @@ def stream_ask(
     for step in answering:
         step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    written = write_answer(
-        question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, assumptions=run.assumptions,
-    )
+    if len(answering) == 1 and "page_start" in (answering[0].get("details") or {}):
+        step = answering[0]
+        lead = "Các kết quả tiếp theo" if language == "vi" else "More results from the same query"
+        body = [f"{lead} [step {step['step']}].", *render_step_items(step, language)]
+        written = {"answer": "\n".join(body), "source": "results", "errors": [], "attempts": 0}
+    else:
+        written = write_answer(
+            question, answering or queries, llm, final_numbers=finals, language=language,
+            standalone=standalone, assumptions=run.assumptions,
+        )
     for ref_position in sorted(run.ordinals | ({position} if position else set())):
         chosen = conversation.tied_position(history, ref_position, run.known)
         if chosen is None:

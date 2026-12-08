@@ -108,6 +108,17 @@ def displayed_position(question: str) -> int | None:
     return next(iter(positions)) if len(positions) == 1 else None
 
 
+def rewritten_year_scope(question: str, standalone: str) -> dict[str, int]:
+    """Use an exact year explicitly named in the question and resolved as such by the planner."""
+    mentioned = re.findall(r"\b(?:19|20)\d{2}\b", question)
+    if len(mentioned) != 1:
+        return {}
+    year = mentioned[0]
+    if re.search(rf"\b(?:in|during|for|năm)\s+(?:the year\s+)?{year}\s*[?.!]*$", standalone, re.I):
+        return {"year_min": int(year), "year_max": int(year)}
+    return {}
+
+
 def scope_dimension(key: str) -> str:
     if key in ("year_min", "year_max"):
         return "year"
@@ -137,7 +148,7 @@ def selected_scope(step: dict[str, Any]) -> dict[str, Any]:
 
 
 def merge_scope(
-    tool: str, args: dict[str, Any], previous: dict[str, Any], linked: dict[str, list[str]], *, followup: bool,
+    tool: str, args: dict[str, Any], previous: dict[str, Any], linked: dict[str, Any], *, followup: bool,
 ) -> dict[str, Any]:
     """Carry applied restrictions, preserving explicit planner replacements within each dimension."""
     if not followup or "filters" not in TOOLS[tool].params:
