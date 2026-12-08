@@ -195,11 +195,12 @@ const resultViews = [
   ["trend", "chart", "Chart"], ["growth", "chart", "Chart"], ["neighborhood", "graph", "Graph"],
   ["path", "graph", "Graph"], ["paper_list", "papers", "Papers"], ["context", "excerpts", "Excerpts"],
   ["findings", "excerpts", "Excerpts"], ["report", "excerpts", "Excerpts"], ["profile", "card", "Table"],
+  ["community", "table", "Table"],
 ] as const;
 
 for (const [kind, primary, tab] of resultViews) {
   test(`the selected ${kind} determines its primary evidence view`, () => {
-    const lookup = ranking({ step: 1, tool: "find" });
+    const lookup = ranking({ step: 1, tool: "find", result_kind: "entity" });
     const unused = ranking({ step: 2 });
     const chosen = ranking({
       step: 3, result_kind: kind,

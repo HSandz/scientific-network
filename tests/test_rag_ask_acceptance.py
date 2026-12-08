@@ -744,3 +744,43 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
     pattern = branches["series"]["properties"]["entity_ids"]["items"]["pattern"]
     assert re.fullmatch(pattern, "organization:synthetic") and re.fullmatch(pattern, "$step1.ids[0]")
     assert not re.fullmatch(pattern, "ordinarywords:synthetic")
+
+
+def test_text_writer_drops_a_topic_absent_from_the_retrieved_excerpt(toolset):
+    class Excerpts:
+        def search(self, kind, vector, *, top_k):
+            if kind != "abstract_chunk":
+                return []
+            return [{"text": "We evaluate graph neural networks for matching.",
+                     "metadata": {"paper_id": pid(4)}}]
+
+    result = ask(
+        toolset, "What does the retrieved passage discuss?",
+        decide(("search_text", {"query": "graph neural networks"})),
+        "The passage identifies the topic Quantum Orchard Planning [step 1].",
+        f"Study number 4 evaluates graph neural networks for matching [{pid(4)}].",
+        vector_store=Excerpts(), embed_fn=lambda _: [1.0],
+    )
+    assert result["answer_source"] == "model"
+    assert result["agent"]["writer_attempts"] == 2
+    assert "Quantum Orchard Planning" not in result["answer"]
+    assert all(row["type"] == "Paper" for row in result["steps"][0]["rows"])
+
+
+def test_filtered_neighbor_count_uses_distinct_papers_after_repeated_support(tmp_path):
+    fixture = graph()
+    first, second = "researcher:openalex:A2", "researcher:openalex:A3"
+    additions = [
+        {**edge, "edge_id": f"repeat-{edge['edge_id']}"}
+        for edge in fixture["edges"]
+        if edge["relation"] == "AUTHORED" and edge["target_id"] == pid(3)
+    ]
+    fixture["edges"].extend(additions)
+    fixture["edges"].append({
+        "edge_id": "coauthors", "relation": "COAUTHORED_WITH", "source_id": first, "target_id": second,
+        "evidence_ids": [], "properties": {"support_count": len(additions) * 2},
+    })
+    tools = RAGToolset(InMemoryGraphBackend(fixture), analysis_dir=tmp_path, rag_dir=tmp_path)
+    result = tools.neighbors(first, predicates=["COAUTHORED_WITH"], filters={"year_min": 2023, "year_max": 2023})
+    assert [(row["id"], row["support_count"]) for row in result.rows] == [(second, 1)]
+    assert result.paper_ids == [pid(3)]
