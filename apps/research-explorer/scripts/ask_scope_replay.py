@@ -86,14 +86,48 @@ def call_args(step, results):
     return args
 
 
+def render_planner_step(record, run, service, *, earlier: str, mentions: str, round_number: int) -> str:
+    render = Render(service._get_llm())
+    forced = agent._MODE_TOOLS.get(record.get("mode", "auto"))
+    parts = [
+        f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
+        "in your calls, changing or dropping only what the new message changes."
+    ] if earlier else []
+    if mentions:
+        parts.append(f"Available name matches (copy only the id field for entity ID arguments):\n{mentions}")
+    parts.append(f"Message: {record['question']}")
+    if forced:
+        parts.append(f"The user asked for the {forced} view: call {forced}.")
+    if run.steps or run.problems:
+        parts.append(f"Results so far:\n{run.observations()}")
+        calls_used = len(run.steps)
+        parts.append(
+            f"You have {agent.MAX_CALLS - calls_used} more calls in {agent.MAX_ROUNDS - round_number + 1} more replies."
+        )
+    try:
+        render.complete(
+            prompt_version=f"{agent.AGENT_PROMPT_VERSION}-evidence",
+            system=agent.system_prompt(),
+            user="\n\n".join(parts),
+            schema=agent.decision_schema(bool(run.steps)),
+            schema_name="decision",
+            max_tokens=agent.DECISION_MAX_TOKENS,
+        )
+    except Captured:
+        return render.request
+    raise AssertionError(f"No planner request rendered for {record['id']} round {round_number}")
+
+
 def replay(record, service, *, capability=False):
     final = record["final"]
     context = ToolContext(
         toolset=service._get_toolset(), llm=Render(service._get_llm()),
         question=final.get("read_as") or record["question"],
     )
-    run = agent._Run(context, record.get("history") or [])
-    run.mention_context(record["question"])
+    history = list(record.get("history") or [])[-conversation.HISTORY_MAX_TURNS:]
+    run = agent._Run(context, history)
+    earlier = conversation.history_text(history, run.known) if history else ""
+    mentions = run.mention_context(record["question"])
     conditions = getattr(run, "conditions", None)
     detected = {} if conditions is None else {
         **conditions.filters,
@@ -108,6 +142,7 @@ def replay(record, service, *, capability=False):
         return {"detected": detected, "guarded": guarded}
 
     snapshots = []
+    planner_rounds = []
     for old in final.get("steps", ()):
         tool = old["tool"]
         if tool == "search_communities" or old["status"] in {"skipped", "unsupported", "error"}:
@@ -116,6 +151,13 @@ def replay(record, service, *, capability=False):
             snapshots.append(old["step"])
             run.steps.append(old)
             run.results.append(None)
+            if not capability:
+                planner_rounds.append(
+                    render_planner_step(
+                        record, run, service,
+                        earlier=earlier, mentions=mentions, round_number=len(planner_rounds) + 2,
+                    )
+                )
             continue
         if tool == "search_text":
             context.vector_store = service._get_vector_store()
@@ -141,6 +183,13 @@ def replay(record, service, *, capability=False):
         )
         if rewrites:
             step["scope_rewrites"] = rewrites
+        if not capability:
+            planner_rounds.append(
+                render_planner_step(
+                    record, run, service,
+                    earlier=earlier, mentions=mentions, round_number=len(planner_rounds) + 2,
+                )
+            )
     selected = conversation.select_answer_steps(run.steps, final.get("answer_steps"))
     if capability:
         if missing_scope(conditions, selected):
@@ -151,7 +200,11 @@ def replay(record, service, *, capability=False):
                        if selected and not conditions.paper_total else None),
             "no_stored_calls": not final.get("steps"),
         }
-    return {"detected": detected, "snapshots": snapshots, "writer": writer_request(record, run.steps, selected, service)}
+    return {
+        "detected": detected, "snapshots": snapshots,
+        "planner_rounds": planner_rounds,
+        "writer": writer_request(record, run.steps, selected, service),
+    }
 
 
 def capability_result(case, evidence):
@@ -215,8 +268,20 @@ def compare(base, candidate):
                     "planner_differences": [b["id"] for a, b in pairs if a["planner"] != b["planner"]]}
         if group in {"dev", "conversation"}:
             unchanged = [(a, b) for a, b in pairs if not b.get("detected") and "replay_error" not in b and "replay_error" not in a]
+            round_diffs = []
+            for a, b in unchanged:
+                ar = a.get("planner_rounds") or []
+                br = b.get("planner_rounds") or []
+                if len(ar) != len(br):
+                    round_diffs.append({"id": b["id"], "reason": "count", "base": len(ar), "cand": len(br)})
+                else:
+                    for idx, (ra, rb) in enumerate(zip(ar, br), start=2):
+                        if ra != rb:
+                            round_diffs.append({"id": b["id"], "round": idx})
             findings.update(
                 firings=[{k: b[k] for k in ("id", "question", "detected")} for _, b in pairs if b.get("detected")],
+                planner_round_count=sum(len(b.get("planner_rounds") or []) for _, b in unchanged),
+                planner_round_differences=round_diffs,
                 writer_count=sum(a.get("writer") is not None or b.get("writer") is not None for a, b in unchanged),
                 no_writer_count=sum(a.get("writer") is None and b.get("writer") is None for a, b in unchanged),
                 writer_differences=[b["id"] for a, b in unchanged if a.get("writer") != b.get("writer")],
@@ -252,8 +317,8 @@ def main():
     if args.baseline:
         report = compare(json.loads(args.baseline.read_bytes()), evidence)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        if any(v["planner_differences"] or v.get("writer_differences") or v.get("replay_errors")
-               or v.get("failed") or v.get("substitutions")
+        if any(v["planner_differences"] or v.get("planner_round_differences") or v.get("writer_differences")
+               or v.get("replay_errors") or v.get("failed") or v.get("substitutions")
                for v in report.values()):
             raise SystemExit(1)
 

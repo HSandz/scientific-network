@@ -4,8 +4,8 @@ Each round the model reads the message, the conversation context and the results
 and replies with one decision: call tools, answer, ask to clarify, or decline. The loop
 checks the calls against the tool catalog, runs them read-only, and gives the results
 back, until the model says the results are enough or a bound is reached. One writer then
-answers from the results. Nothing here depends on what a question is about or how it is
-worded; understanding it is the model's job.
+answers from the results. Explicit country and sector scope and unsupported conditions are
+checked in code without changing the planner decision.
 
 The generic rules the loop enforces:
 
@@ -31,6 +31,7 @@ from scientific_network.rag.answer import (
     label_answer_evidence,
     message,
     numbers_in,
+    render_results,
     unsupported_numbers,
     write_answer,
     display_row,
@@ -46,6 +47,10 @@ from scientific_network.rag.catalog import (
     rewrite_ids,
     tool_call_schema,
 )
+from scientific_network.rag.constraints import (
+    apply_scope, detect_conditions, limitation_text, missing_scope, scope_sentence,
+)
+from scientific_network.rag.countries import country_code
 from scientific_network.rag.linking import SUBJECT_LABELS, linked_subject_ids
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequest
@@ -167,6 +172,15 @@ class _Ambiguous(Exception):
         self.candidates = candidates
 
 
+def _trace_args(args: dict[str, Any]) -> dict[str, Any]:
+    shown_args = dict(args)
+    for key in ("entity_ids", "node_id"):
+        values = shown_args.get(key)
+        if isinstance(values, list) and len(values) > TRACE_IDS:
+            shown_args[key] = values[:TRACE_IDS]
+            shown_args[f"{key}_count"] = len(values)
+    return shown_args
+
 class _Run:
     """The state of one question: what ran, what it returned, and which IDs are known."""
 
@@ -196,10 +210,21 @@ class _Run:
         self.said = ""
         #: Assumptions stated by the planner when interpreting an underspecified question.
         self.assumptions: list[str] = []
+        self.conditions = detect_conditions(context.question)
+        self.planned_calls: dict[int, dict[str, Any]] = {}
 
     def mention_context(self, question: str) -> str:
         records = []
         hits = self.context.toolset.find_mentions(question)
+        protected = tuple(
+            hit["text"] for hit in hits if " " in hit["text"] and not country_code(hit["text"])
+            and any(
+                hit["text"].casefold().replace("’", "'").removesuffix("'s")
+                in {row["name"].casefold(), row["name"].split(" (", 1)[0].casefold()}
+                for row in hit["candidates"] if row["label"] in {"Organization", "Researcher", "Venue"}
+            )
+        )
+        self.conditions = detect_conditions(question, protected)
         self.context.text_subjects = linked_subject_ids(hits)
         for hit in hits:
             matches = []
@@ -366,6 +391,11 @@ class _Run:
             args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
             args, unstated = self._stated_venues(args)
             repairs += unstated
+            planned_tool, planned_args = tool, args
+            if self.conditions.active:
+                tool, args, rewrites = apply_scope(self.conditions, tool, args)
+            else:
+                rewrites = {}
             self._check_ids(tool, args)
         except UnsupportedRequest as problem:
             self.problems.append(f"{tool} {json.dumps(raw_args, ensure_ascii=False)[:300]} was not run: {problem}")
@@ -375,6 +405,9 @@ class _Run:
             self.problems.append(f"{tool} with these arguments already ran as step {self.seen_calls[key]}.")
             return None
         self.seen_calls[key] = number
+        if rewrites:
+            planned = {"tool": planned_tool, "args": _trace_args(planned_args)}
+            self.planned_calls[number] = planned
         for _, value in id_arguments(tool, args):
             self.used_ids.append(value)
             if value in self.provider:
@@ -411,22 +444,19 @@ class _Run:
         step = self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
         if consumed:
             step["input_sets"] = consumed
+        if rewrites:
+            step["scope_rewrites"] = rewrites
+            step["planned_call"] = planned
         return step
 
     def _record(
         self, number: int, tool: str, args: dict[str, Any], depends: set[int], status: str, note: str,
         result: ToolResult | None = None,
     ) -> dict[str, Any]:
-        shown_args = dict(args)
-        for key in ("entity_ids", "node_id"):
-            values = shown_args.get(key)
-            if isinstance(values, list) and len(values) > TRACE_IDS:
-                shown_args[key] = values[:TRACE_IDS]
-                shown_args[f"{key}_count"] = len(values)
         step = {
             "step": number,
             "tool": tool,
-            "args": shown_args,
+            "args": _trace_args(args),
             "status": status,
             "empty": status != "ok",
             "note": note,
@@ -483,8 +513,9 @@ class _Run:
     # ── what the model reads ────────────────────────────────────────────────
     def observations(self) -> str:
         def describe(step: dict[str, Any], rows: int) -> str:
-            args = json.dumps(step["args"], ensure_ascii=False, separators=(",", ":"))[:260]
-            head = f"step {step['step']}: {step['tool']} {args} -> {step['status']}. {step['note'][:300]}"
+            call = self.planned_calls.get(step["step"], step)
+            args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))[:260]
+            head = f"step {step['step']}: {call['tool']} {args} -> {step['status']}. {step['note'][:300]}"
             lines = [head]
             for row in step["rows"][:rows]:
                 if "claim" in row:
@@ -711,9 +742,9 @@ def stream_ask(
     history = list(history or [])[-conversation.HISTORY_MAX_TURNS:]
     run = _Run(context, history)
     earlier = conversation.history_text(history, run.known) if history else ""
-    system = system_prompt()
     started = clock()
     mentions = run.mention_context(question)
+    system = system_prompt()
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
@@ -798,17 +829,28 @@ def stream_ask(
                 schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
-        except InvalidJSONError:
-            planner_s += max(0.0, time.monotonic() - t_plan)
-            if run.substantive() or run.lookup_only():
-                exhausted = True
-                break
-            text = message(language, "not_run")
+        except LLMError as error:
+            if not run.conditions.unsupported:
+                if not isinstance(error, InvalidJSONError):
+                    raise
+                planner_s += max(0.0, time.monotonic() - t_plan)
+                if run.substantive() or run.lookup_only():
+                    exhausted = True
+                    break
+                text = message(language, "not_run")
+                yield from _tokens(text)
+                yield {"event": "done", "data": _payload(
+                    run, question=question, language=language, answer=text, outcome="unsupported")}
+                return
+        planner_s += max(0.0, time.monotonic() - t_plan)
+        if run.conditions.unsupported:
+            text = limitation_text(run.conditions)
             yield from _tokens(text)
             yield {"event": "done", "data": _payload(
-                run, question=question, language=language, answer=text, outcome="unsupported")}
+                run, question=question, language=run.conditions.language, answer=text, answer_steps=[],
+                outcome="unsupported", stopped_reason="unsupported",
+            )}
             return
-        planner_s += max(0.0, time.monotonic() - t_plan)
         if rounds == 1:
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)
@@ -949,15 +991,43 @@ def stream_ask(
 
     invalid_answer_steps: list[int] = []
     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
+    missing = missing_scope(run.conditions, answering) if run.conditions.active else []
+    if missing:
+        scope = ", ".join(missing)
+        text = (f"Ask không thể áp dụng điều kiện yêu cầu ({scope})." if language == "vi" else
+                f"Ask couldn't apply the requested {scope} scope.")
+        yield from _tokens(text)
+        yield {"event": "done", "data": _payload(
+            run, question=question, language=language, answer=text, answer_steps=[],
+            outcome="unsupported", stopped_reason="unsupported",
+        )}
+        return
     finals = {s["step"] for s in answering}
     for step in answering:
         step["view"] = conversation.evidence_view(step)
     yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    written = write_answer(
-        question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, assumptions=run.assumptions,
-    )
-    labels = label_answer_evidence(written["answer"], answering)
+    if run.conditions.active and run.conditions.paper_total and len(answering) == 1 and answering[0]["tool"] == "papers":
+        written = {
+            "answer": render_results(answering, finals, language),
+            "source": "results", "attempts": 0, "errors": [], "prompt_version": None,
+        }
+    else:
+        written = write_answer(
+            question, answering or queries, llm, final_numbers=finals, language=language,
+            standalone=standalone, assumptions=run.assumptions,
+        )
+    answer = written["answer"]
+    if run.conditions.active:
+        if scope := scope_sentence(answering, language):
+            answer += f"\n\n{scope}"
+        country_notes = dict.fromkeys(
+            note for step in answering for note in step.get("caveats", [])
+            if note.endswith("Country counts are lower bounds.")
+        )
+        for note in country_notes:
+            if note not in answer:
+                answer += f"\n\n{note}"
+    labels = label_answer_evidence(answer, answering)
     nodes, edges = run.graph(answering)
     paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
     outcome = _outcome(run, answering=answering, unfinished=exhausted or last_round_failed)
