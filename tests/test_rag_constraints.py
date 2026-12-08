@@ -149,3 +149,11 @@ def test_r28_rejected_calls_do_not_use_up_the_call_budget():
     res = agent.run_ask("Which papers did Tsinghua University and Org B write together?", toolset=toolset, llm=LLM())
     assert res["agent"]["tool_calls"] == 1
     assert res["steps"][-1]["population_papers"] == 1
+
+
+def test_r29_series_population_is_the_entities_own_papers():
+    toolset = _fixture_toolset()
+    res = toolset.series(["organization:A"], "paper_count", None, {"year_min": 2024, "year_max": 2024})
+    # Org A has P1 and P4 in 2024; the five-paper collection is only each row's share denominator.
+    assert res.population_papers == 2
+    assert [(r["year"], r["paper_count"]) for r in res.rows] == [(2024, 2)]

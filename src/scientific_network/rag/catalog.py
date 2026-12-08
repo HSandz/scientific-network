@@ -531,7 +531,8 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "aggregate",
-        "Count papers over the COMPLETE matching set, grouped by 'by', ordered largest first. metric: paper_count (publications), citations "
+        "Count papers over the COMPLETE matching set, grouped by 'by', ordered largest first: most/top, "
+        "comparisons and breakdowns. metric: paper_count (publications), citations "
         "(received from papers in this corpus), share (each group's papers divided by: all papers of that year or "
         "venue for by=year/venue; the group's own papers for by=organization/researcher with a subject filter; "
         "otherwise all matching papers), share_growth or count_growth (change between up to after_year "

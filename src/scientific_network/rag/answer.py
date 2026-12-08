@@ -76,7 +76,6 @@ _ANSWER_SYSTEM = (
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
-    "- State the scope the results cover (the 'result' line: venue, years, filters) when it narrows the question.\n"
     "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat. "
     "Coverage notes (lower bounds) are shown under your answer by the app; do not repeat them.\n"
     "- Rows that are tied, few or partial are still the answer: report them and say so. Only when the steps that "
@@ -693,10 +692,9 @@ def write_answer(
     elif text_only:
         system += "\nSupport excerpt-based synthesis with a specific paper citation from the results."
     if listed:
-        system += ("\nThe app lists the rows under your answer, so do not name or list them. In one or two sentences "
-                   "give the answer and the scope it covers (venue, years, filters): for a paper list, the matching "
-                   "count (population_papers); for a ranking or series, the leader or main pattern. The rows you see "
-                   "are only the first few, so never describe all of them or how many there are.")
+        system += ("\nThe app lists the rows under your answer. In one or two sentences give the answer: for a paper "
+                   "list, the matching count (population_papers); for a ranking or series, the leader or main pattern. "
+                   "The rows you see may be only the first few, so never describe all of them or how many there are.")
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     if findings_steps:
         version = "ask-answer-findings-v2.1"

@@ -2238,6 +2238,7 @@ class RAGToolset:
         base = self.backend.matching_paper_ids(flt)
         by_year = {int(year): set(papers) for year, papers in self.backend.paper_groups(base, "year").items()}
         rows = []
+        counted: set[str] = set()
         for node in nodes:
             entity = node["id"]
             linked = self.backend.linked_paper_ids(entity.split(":", 1)[0], [entity])
@@ -2246,6 +2247,7 @@ class RAGToolset:
                     continue
                 population = by_year.get(year, set())
                 papers = sorted(population & linked)
+                counted.update(papers)
                 row = {"id": entity, "name": node["name"], "type": node["label"], "year": year,
                        "paper_count": len(papers), "paper_ids": papers[:5]}
                 if measure == "share":
@@ -2265,7 +2267,8 @@ class RAGToolset:
         return ToolResult(
             tool="series", args={"entity_ids": ids, "measure": measure, "years": years, "filters": flt},
             title="Papers by year" if measure == "paper_count" else "Share of matching papers by year",
-            columns=columns, rows=rows, ids=ids, total_count=len(rows), population_papers=len(base),
+            # The entities' own distinct papers in scope; each row's share denominator is the year's whole scope.
+            columns=columns, rows=rows, ids=ids, total_count=len(rows), population_papers=len(counted),
             chart={"type": "lines", "x": "year", "value": measure, "series": "id",
                    "label": METRIC_LABELS[measure], "format": _METRIC_FORMATS[measure]} if rows else {},
             paper_ids=list(dict.fromkeys(p for row in rows for p in row["paper_ids"]))[:100],
