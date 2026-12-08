@@ -2340,3 +2340,24 @@ paraphrase subset (AI-assessed) and 13/15 structural on the first 15 dev
 questions, against 9, 6 and 11 for the rules version, and was released.
 Code still verifies facts (IDs, filters, grounding); it no longer interprets
 question wording. Course evidence on 4B (`qa-eval-v1`) is unchanged.
+
+**2026-12-09 — R29: general fixes only; question-tuned prompt lines removed.**
+The user asked that Ask stay robust, not over-engineered, not rule-based and
+not tuned to particular question types. R29 removed the remaining wording
+regexes (community comparison and trend detection, the community-search
+question regex, unused country mentions); two themes now come only from the
+planner's `compare_with`. It fixed context faults structurally: the writer no
+longer sees table sizes (the production "20 of these 26" answer), coverage
+notes are shown once by code, `series` reports its entities' own papers (it
+reported the whole collection, 13,617), and rejected calls do not use the call
+budget. It added general capabilities and corrective messages:
+`organization_all`/`researcher_all`, one restriction-to-argument map, and
+result notes for a skipped reference, an empty all-of query and an entity
+listed twice. A neutral "what the tools compute" prompt in place of the R28
+tool mapping regressed on 9B (the Vietnam count failed in three runs), so the
+R28 mapping by what the answer needs was restored without its two
+question-specific lines ("'who' means researchers"; the companies/universities
+recipe). Hosted 9B, AI-assessed, against released R28: paraphrase subset
+12/12 vs 11/12 (`2ecb402`); standard 15 structural 11/15 vs 13/15 (12/15
+AI-assessed, losing the two cases those lines covered); fresh set written
+before any run 5/6 vs 4/6 (`4ae401e` vs `6d52c45`, same day). Released.

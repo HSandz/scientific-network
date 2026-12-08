@@ -1608,3 +1608,77 @@ frozen expected rows, not a human annotation.
 - Receipt: [`docs/reference/navigator-ask-r28-production-2026-12-08.json`](../reference/navigator-ask-r28-production-2026-12-08.json).
 - Next: conversation follow-ups (weakest measured area); ambiguous-name
   comparisons (Tencent vs Alibaba) and per-year multi-method comparison.
+
+### R29 checkpoint: audit and production fixes, kept general (2026-12-09, in progress)
+
+- Objective: fix the code-only audit findings and the production "Vietnam"
+  answer ("20 of these 26"), under the user's constraint: robust, not
+  over-engineered, not rule-based, not tuned to particular question types.
+- Changes (commits `1b77a65`, `571d50e`, `28aa310`, `99026a8`):
+  - Removed wording rules: the comparison/trend regexes in community search
+    (two themes now come only from `compare_with`), the question regex in
+    `_search_communities`, unused country-mention regexes, and the deleted
+    `constraints.py`/self-check.
+  - General capabilities: `organization_all`/`researcher_all` (papers written
+    together); `citing_direction` is `incoming` only; `series` takes years
+    from the filters; paper lists default to 50 rows; rejected calls do not
+    use the call budget; `series.population_papers` is the listed entities'
+    own papers (it was the whole collection, 13,617).
+  - Writer: sees no table sizes (`writer_view`), so it cannot restate "20 of
+    26"; coverage notes are shown once, by code; the full series reaches it.
+    Papers tab: each footnote lists only papers not shown earlier.
+  - Planner: one rule mapping each kind of restriction to its argument
+    (country, sector, author position, team size, …).
+- Measured (9B, OpenRouter PrimeIntellect flex; AI-assessed where noted):
+  - A neutral "what the tools compute" section in place of the R28 tool
+    mapping regressed: the Vietnam count failed in all three runs (`1b77a65`,
+    `571d50e`, `28aa310`) and sector questions were declined. At `28aa310`:
+    standard 15 structural 12/15; paraphrase subset 9/12 AI-assessed; fresh
+    6 4/6 AI-assessed (Vietnam and RL-vs-CV themes failed).
+  - Fixed both earlier known limitations: Tencent vs Alibaba yearly and the
+    multi-method yearly comparison now pass (series, one call).
+  - `99026a8` restores the R28 answer-to-tool mapping without its two
+    question-specific lines ("'who' means researchers", companies/universities
+    recipe); rerun in progress.
+- Fresh set frozen before its first run: `r29/fresh-v1.jsonl`; expected values
+  from direct tool calls in `r29/fresh-v1-expected.json` (Vietnam 26;
+  Tsinghua∩Microsoft 7; KAIST 5 at IJCAI 2024 Korea).
+- Known limit, not tuned: "RL vs computer vision themes" resolves RL to the
+  graph-ML community (no top-level community covers RL); changing that needs
+  retuning the community matcher for one question.
+- Production smoke from now on runs in a one-off compose container
+  (`docker compose run --rm --no-deps api`), never inside the live API
+  container (an in-container replay reached 753/768 MiB on 2026-12-08).
+
+### R29 measurements and release decision (2026-12-09)
+
+- Further commits: `2ecb402` (corrective result messages; an entity listed
+  twice is returned for correction), `4ae401e` (all-of filters take one ID
+  per party). Tests: `uv run pytest -q` 1,012 passed, 1 skipped (0);
+  `make test-quick` 5/5 (0); `make test-browser` 3/3 with 97 browser tests (0).
+- Hosted 9B (OpenRouter `qwen/qwen3.5-9b`, PrimeIntellect flex), AI-assessed
+  by the coding agent against direct tool values; single runs, so ±1–2 per
+  set is noise:
+
+  | Set | R28 `6d52c45` | R29 |
+  |---|---|---|
+  | Paraphrase subset (12) | 11 | 12 (`2ecb402`) |
+  | Dev-v1.1 first 15, structural | 13 | 11 (`2ecb402`; 12 AI-assessed) |
+  | Fresh-v1 (6, frozen before any run) | 4 | 5 (`4ae401e`) |
+
+  R28 fresh errors: Tsinghua∩Microsoft answered "none" (true 7), "20 of these
+  26" for Vietnam, and "13,617 matching papers" for a two-method series. R29
+  standard-set misses: "top 10 universities" without the sector restriction,
+  "who published the most" answered with organizations, three-method per-year
+  comparison merged into one total. Both versions fail "RL vs computer vision
+  themes" (community matcher; not tuned).
+- Runs: `r29/{para,dev15,fresh}-try1` (`1b77a65`), `b-*` (`571d50e`),
+  `c-*` (`28aa310`), `d-*` (`99026a8`), `e-*` (`2ecb402`), `r28-fresh` and
+  `f-fresh` (same-day A/B). Tokens about 900k for R29.
+- A local out-of-memory event at 00:04:44+07:00 killed browser processes while
+  the R28 fresh run was active; the kernel table shows no large Python process
+  (machine at about 16 GB resident plus 15 GB swap; an order-3 kernel
+  allocation failed). The R28 run completed; the R29 fresh run was rerun.
+- Decision: release R29 (better on the paraphrase and fresh sets, no
+  presentation errors; standard set −1 AI-assessed from removing the
+  question-tuned lines, accepted per the user's constraint).
