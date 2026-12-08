@@ -1491,3 +1491,29 @@ byte-identical:
   - `capability-confirm-v4`: **11/12 (91.7%, 0 substitutions)**.
 - Restored 2 slots × 8,192 context; `uv run pytest -q` (1,035 passed, 1
   skipped) and `make test-quick` (5/5) passed. Work stayed local on `ask-w5`.
+
+### R25a checkpoint (2026-12-08T21:01:00+07:00)
+
+Release preparation only on `ask-w5` (no push, merge, or deploy):
+- Recorded reviewer paired dev check (`r24-paired/`: `b757739` median `4.804 s`
+  `50/67` vs `bf55851` median `4.885 s` `+1.7%` `50/67`, superseding the
+  cross-session latency comparison) and R24 two-fix note in D049.
+- Archived, verified (9/9 OCI `index.json` digests + `manifest.json`
+  config/layers), sha256-recorded (`277987c8e9e6bc466d870e56cddabbefbef1674df437b4bbc2a659b4dd74a84a`),
+  and removed 9 inactive Docker images on `azure_scientific-network` via
+  `reports/runs/WORK-2026-12-06-003/r25/archive-images.sh` after verifying 0
+  containers and 0 active rollback files referenced them; kept running
+  `sha-4657675...`, `sha-bb04a16...`, `neo4j`, `caddy`, and all volumes.
+  Free space on `/` increased from `5.5G` (`5,896,699,904` B) to `11G`
+  (`11,316,609,024` B / `10.54 GiB`).
+- Created and ran `reports/runs/WORK-2026-12-06-003/r25/preflight.sh` (exit 0):
+  all 5 gates passed (`ci_build_preconditions`, `free_disk` `10.54 GiB`,
+  `runtime_contract` `e4797f1ab672...`, `activation_files_and_services`, and
+  `artifact_manifests` explorer `3b188311e1da...` + navigator `51/51`).
+- Created `reports/runs/WORK-2026-12-06-003/r25/smoke.py` (30,000-token cap,
+  OpenRouter `qwen/qwen3.5-9b` on `primeintellect/flex`, 5 questions with
+  local enriched-DB Cypher expectations: CAS `576`, IJCAI 2023 Japan `16`,
+  IJCAI companies Tencent `63`/Alibaba `54`/Huawei `40`, Tsinghua first
+  author `243`, `hello` chat reply); syntax-checked (`py_compile`, exit 0),
+  not executed.
+- `uv run pytest -q` and `make test-quick` passed. Work stays local on `ask-w5`.

@@ -2288,3 +2288,22 @@ passed `capability-dev-v2` at **49/52 (94.2%, 0 substitutions)**,
 true`, `0` misattributions, `0%` fallback, `3,552` median tokens; `5.2487 s`
 median latency noted as wall-clock variance above `4.763 s` with 0 offline
 diffs). Work stays local on `ask-w5` pending reviewer review.
+
+**2026-12-08 — R24 paired latency check and R25a release preparation.**
+R24 used two fixes after the first attempt (`4e56baf`, `a64ba08`) where one
+was allowed; `capability-confirm-v4` (11/12, 0 substitutions) was run only
+after the final fix (`a64ba08`). On `r24-paired/`, the reviewer's paired
+same-session `dev-v1.1` check measured baseline `b757739` at median **4.804 s**
+(`50/67`) and candidate `bf55851` at median **4.885 s** (`+1.7%`, `50/67`),
+superseding the cross-session latency comparison (`bf55851` accepted). For
+R25a release preparation on `azure_scientific-network`, 9 inactive Docker
+images were archived, identity-verified, sha256-recorded, and removed under
+`reports/runs/WORK-2026-12-06-003/r25/`, raising free `/` space from `5.5G`
+(`5,896,699,904` B) to `11G` (`11,316,609,024` B / `10.54 GiB`). All
+pre-flight activation gates (`r25/preflight.sh`) passed (`> 8 GiB` free,
+runtime-contract `e4797f1ab6728d66f5860f173cc4cea30790c12618b6267fe53ff2b63a0261f9`
+matching `.ci-approval.json`, explorer manifest `3b188311e1da...`, and 51/51
+navigator artifacts under `/opt/scientific-network/navigator-artifacts/46576755`),
+and `r25/smoke.py` (30,000-token cap, `qwen/qwen3.5-9b` via `primeintellect/flex`,
+5 questions) was prepared and syntax-checked. No push, merge, or deploy was
+performed.

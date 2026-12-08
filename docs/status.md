@@ -21,7 +21,7 @@
 
 ## Open items and next step
 
-1. **Ask evidence (`ask-w5`, D049):** R24 (`a64ba08`) is complete locally on `ask-w5` (`main` remains at `f9fb53c`). Reviewer owns review, fast-forward/push, and API-path deployment.
+1. **Ask evidence (`ask-w5`, D049):** R24 (`bf55851`, paired dev `4.885 s` +1.7%, `50/67`) and R25a release preparation are complete locally on `ask-w5` (`main` remains at `f9fb53c`). VM free disk is `10.54 GiB` (`11G`); `r25/preflight.sh` passed and `r25/smoke.py` is ready. Reviewer owns fast-forward/push and deployment.
 2. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 3. **Prompt files need separate approval to commit.**
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
