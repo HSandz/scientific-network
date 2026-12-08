@@ -166,6 +166,8 @@ def capability_result(case, evidence):
 
 
 def run_checks(args, service):
+    baseline_cap_path = args.records / "r22/baseline-cap/payloads.jsonl"
+    baseline_cap = {record["id"]: record for record in jsonl(baseline_cap_path)} if apply_scope else {}
     specs = [
         ("dev", SETS / "dev-v1.1.jsonl", args.records / "r18/a-retry-dev/payloads.jsonl"),
         ("conversation", SETS / "conv-dev-v1.1.jsonl", args.records / "r22b/baseline-conv/payloads.jsonl"),
@@ -184,6 +186,11 @@ def run_checks(args, service):
                 raise ValueError(f"{group} record does not match {case['id']}")
             row = {"id": case["id"], "question": case["question"], "planner": first_request(record, service)}
             if group in {"dev", "conversation"} or group == "capability" and apply_scope:
+                if group == "capability" and not case["expect"].get("unsupported") and not record["final"].get("steps"):
+                    record = baseline_cap[case["id"]]
+                    if record["question"] != case["question"]:
+                        raise ValueError(f"Baseline capability record does not match {case['id']}")
+                    row["replay_source"] = "r22/baseline-cap"
                 try:
                     evaluated = replay(record, service, capability=group == "capability")
                     row.update(evaluated)
@@ -220,9 +227,10 @@ def compare(base, candidate):
         if group == "capability":
             findings.update(
                 passed=sum(row.get("passed", False) for row in rows),
-                failed=[row["id"] for row in rows if not row.get("passed")],
+                failed=[row["id"] for row in rows if not row.get("passed") and not row.get("no_stored_calls")],
                 substitutions=[row["id"] for row in rows if row.get("substituted")],
                 no_stored_calls=[row["id"] for row in rows if row.get("no_stored_calls")],
+                baseline_plan_cases=[row["id"] for row in rows if row.get("replay_source") == "r22/baseline-cap"],
             )
         report[group] = findings
     return report
@@ -244,7 +252,8 @@ def main():
     if args.baseline:
         report = compare(json.loads(args.baseline.read_bytes()), evidence)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        if any(v["planner_differences"] or v.get("writer_differences") or v.get("replay_errors") or v.get("failed")
+        if any(v["planner_differences"] or v.get("writer_differences") or v.get("replay_errors")
+               or v.get("failed") or v.get("substitutions")
                for v in report.values()):
             raise SystemExit(1)
 
