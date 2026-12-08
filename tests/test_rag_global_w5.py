@@ -6,11 +6,20 @@ from pathlib import Path
 import threading
 from types import SimpleNamespace
 
-from scientific_network.rag.answer import display_row
+from scientific_network.rag.answer import (
+    display_row,
+    findings_count_footer,
+    render_findings_items,
+    write_answer,
+)
 from scientific_network.rag.catalog import TOOLS, ToolContext
 from scientific_network.rag.conversation import MeteredLLM
-from scientific_network.rag.grounding import find_raw_field_labels, format_value
-from scientific_network.rag.retrieval import map_community_findings, select_community_reports
+from scientific_network.rag.grounding import (
+    check_community_number_attribution,
+    find_raw_field_labels,
+    format_value,
+)
+from scientific_network.rag.retrieval import map_community_findings, resolve_comparison_sides, select_community_reports
 from scientific_network.rag.tools import column
 
 
@@ -185,13 +194,19 @@ def test_parallel_map_runs_concurrently_meters_threadsafely_and_validates_typed_
         {
             "value": 1750,
             "meaning": "papers in the community",
-            "scope": "research:L1:15: L1 Community 15",
+            "scope": "Level-1 community L1:15",
             "report": "research:L1:15",
-        }
+        },
+        {
+            "value": 115,
+            "meaning": "entities in the community",
+            "scope": "Level-1 community L1:15",
+            "report": "research:L1:15",
+        },
     ]
 
     formatted = format_value(pt15["numbers"], "text")
-    assert formatted == "1750 (papers in the community, research:L1:15: L1 Community 15)"
+    assert formatted == "1,750 papers in the community; 115 entities in the community"
     assert find_raw_field_labels(formatted) == []
 
 
@@ -224,14 +239,17 @@ def test_search_communities_tool_uses_linked_subjects_and_produces_label_free_ro
     class SingleLLM:
         def complete(self, **kwargs):
             parsed = {
-                "points": [
+                "items": [
                     {
-                        "claim": "Subcommunity A covers 304 papers on t4.",
-                        "community_id": "research:L0:4_0",
-                        "importance": 8,
-                        "numbers": [{"value": 304, "meaning": "papers", "scope": "L0", "report": "research:L0:4_0"}],
-                        "paper_ids": ["paper:aaai:2024:4a"],
-                    }
+                        "id": "L0:4_0",
+                        "relevant": True,
+                        "claim": "Subcommunity A explores core methods for t4.",
+                    },
+                    {
+                        "id": "L0:4_1",
+                        "relevant": False,
+                        "claim": "",
+                    },
                 ]
             }
             return SimpleNamespace(content=json.dumps(parsed), parsed=parsed, prompt_tokens=50, completion_tokens=20, cache_hit=False)
@@ -241,6 +259,178 @@ def test_search_communities_tool_uses_linked_subjects_and_produces_label_free_ro
     assert res.result_kind == "findings"
     assert res.details["selection_mode"] == "subject_l0"
     assert set(res.details["reports_used"]) == {"research:L0:4_0", "research:L0:4_1"}
-    disp = display_row(res.rows[0], [column("scope", "Community scope"), column("claim", "Finding (AI-generated)"), column("numbers", "Typed numbers")])
-    assert "304 (papers in the community, research:L0:4_0: L0 Child A 4)" in disp["Typed numbers"]
+    assert [r["community_id"] for r in res.rows] == ["research:L0:4_0"]
+    disp = display_row(res.rows[0], [column("title", "Community"), column("scope", "Community scope"), column("claim", "Finding (AI-generated)"), column("numbers", "Typed numbers")])
+    assert "304 papers in the community" in disp["Typed numbers"]
     assert find_raw_field_labels(json.dumps(disp)) == []
+
+
+def test_r17_all_16_l1_survive_l0_caps_at_12_and_code_renders_items(tmp_path: Path):
+    reports, communities = _synthetic_reports_and_communities()
+    # Add yearly counts and 15 L0 children to L1:0 to test closed-set yearly numbers & 12-cap footer.
+    communities["research:L1:0"]["papers_by_year"] = {"2021": 400, "2025": 650}
+    extra_children = []
+    for k in range(14):
+        cid = f"research:L0:0_extra_{k}"
+        extra_children.append(cid)
+        reports.append({
+            "community_id": cid,
+            "network": "research",
+            "level": 0,
+            "size": 10 + k,
+            "paper_count": 100 + k,
+            "title": f"Extra Child {k}",
+            "summary": f"Extra subcommunity {k} research.",
+            "key_findings": [{"statement": f"Finding {k}", "paper_ids": [f"paper:aaai:2024:e{k}"]}],
+        })
+        communities[cid] = {
+            "community_id": cid,
+            "network": "research",
+            "level": 0,
+            "parent_id": "research:L1:0",
+            "members": [{"id": "topic:t0", "label": "Topic", "name": "t0"}],
+            "children": [],
+        }
+    communities["research:L1:0"]["children"].extend(extra_children)
+    rep_path = tmp_path / "community-reports.json"
+    comm_path = tmp_path / "research-communities.json"
+    rep_path.write_text(json.dumps({"reports": reports}), encoding="utf-8")
+    comm_path.write_text(json.dumps({"communities": communities}), encoding="utf-8")
+
+    # Test silent omission recovery in all_l1: return only 1 item per batch, all 16 L1s still survive.
+    class SparseMapLLM:
+        def complete(self, *, schema=None, **kwargs):
+            first_id = schema["properties"]["items"]["items"]["properties"]["id"]["enum"][0]
+            parsed = {"items": [{"id": first_id, "relevant": True, "claim": f"Growth and research trends in {first_id}."}]}
+            return SimpleNamespace(content=json.dumps(parsed), parsed=parsed, prompt_tokens=40, completion_tokens=15, cache_hit=False)
+
+    mapped_all = map_community_findings(
+        "What growing trends span the corpus from 2021 to 2025?",
+        llm=SparseMapLLM(),
+        reports_path=rep_path,
+        communities_path=comm_path,
+        max_workers=2,
+    )
+    assert len(mapped_all["reports_used"]) == 16
+    assert len(mapped_all["points"]) == 16
+    pt0 = next(p for p in mapped_all["points"] if p["community_id"] == "research:L1:0")
+    meanings = [n["meaning"] for n in pt0["numbers"]]
+    assert meanings == [
+        "papers in the community",
+        "papers in year 2021",
+        "papers in year 2025",
+        "growth between 2021 and 2025",
+    ]
+    step = {
+        "step": 1,
+        "tool": "search_communities",
+        "status": "ok",
+        "result_kind": "findings",
+        "total_count": 16,
+        "rows": mapped_all["points"],
+        "details": {"selection_mode": "all_l1", "total_candidates": 16},
+    }
+    rendered = render_findings_items(step)
+    footer = findings_count_footer(step)
+    assert len(rendered) == 16
+    assert footer == ["16 of 16 Level-1 communities [step 1]."]
+    assert find_raw_field_labels("\n".join([*rendered, *footer])) == []
+    assert "1,000 papers in the community" in "\n".join(rendered)
+
+    # Test L0 12-cap with 16 candidates (2 original + 14 extra).
+    subj_sel, subj_meta = select_community_reports(
+        "Themes in t0",
+        all_reports=reports,
+        communities=communities,
+        subject_ids=("topic:t0",),
+    )
+    assert len(subj_sel) == 12
+    assert subj_meta["total_candidates"] == 16
+    l0_footer = findings_count_footer({
+        "step": 1,
+        "rows": [{"community_id": r["community_id"], "title": r["title"], "claim": "c", "numbers": []} for r in subj_sel],
+        "total_count": 16,
+        "details": {"selection_mode": "subject_l0", "total_candidates": 16},
+    })
+    assert l0_footer == ["12 of 16 Level-0 communities shown [step 1]."]
+
+
+def test_r17_grounding_accepts_community_title_and_rejects_subentity_number_attribution():
+    steps = [
+        {
+            "step": 1,
+            "tool": "search_communities",
+            "status": "ok",
+            "result_kind": "findings",
+            "total_count": 1,
+            "rows": [
+                {
+                    "community_id": "research:L1:0",
+                    "title": "Multi-Agent Pathfinding and Reasoning",
+                    "level": 1,
+                    "scope": "Level-1 community L1:0",
+                    "claim": "Focuses on multi-agent systems and RL.",
+                    "numbers": [
+                        {"value": 3090, "meaning": "papers in the community", "scope": "Level-1 community L1:0", "report": "research:L1:0"},
+                    ],
+                    "sub_entities": ["Reinforcement learning", "Planning and reasoning"],
+                    "paper_ids": ["paper:aaai:2025:34477"],
+                }
+            ],
+            "details": {"selection_mode": "all_l1", "total_candidates": 1},
+        }
+    ]
+    accepted = "Multi-Agent Pathfinding and Reasoning spans 3,090 papers in the community [step 1]."
+    assert check_community_number_attribution(accepted, steps) == []
+
+    rejected = "Reinforcement learning has 3,090 papers [step 1]."
+    errs = check_community_number_attribution(rejected, steps)
+    assert errs and "sub-entity" in errs[0]
+
+    class BadThenGoodLLM:
+        def __init__(self, replies):
+            self._replies = iter(replies)
+            self.tokens = 0
+
+        def complete(self, **kwargs):
+            txt = next(self._replies)
+            return SimpleNamespace(content=txt, parsed=None, prompt_tokens=10, completion_tokens=10, cache_hit=False)
+
+    res = write_answer(
+        "What are the main themes?",
+        steps,
+        BadThenGoodLLM([rejected, rejected]),
+        final_numbers={1},
+    )
+    assert res["source"] == "fallback"
+    assert res["attempts"] == 2
+    assert "Reinforcement learning has 3,090 papers" not in res["answer"]
+    assert "Multi-Agent Pathfinding and Reasoning" in res["answer"]
+
+
+def test_r17_comparison_resolver_splits_titles_with_and_and_flags_unresolved():
+    l1_reports = [
+        {"community_id": "research:L1:0", "network": "research", "level": 1, "paper_count": 3090, "title": "Community L1:0 - Multi-Agent Pathfinding and Reasoning"},
+        {"community_id": "research:L1:1", "network": "research", "level": 1, "paper_count": 2965, "title": "Research community L1:1 focuses on efficient systems and trustworthy ML with stable trends in 2024-2025."},
+    ]
+    communities = {
+        "research:L1:0": {"community_id": "research:L1:0", "level": 1, "children": [], "top_entities": [{"name": "Reinforcement learning"}]},
+        "research:L1:1": {"community_id": "research:L1:1", "level": 1, "children": [], "top_entities": [{"name": "Efficient machine learning systems"}]},
+    }
+    res = resolve_comparison_sides(
+        "How do the themes of Multi-Agent Pathfinding and Reasoning and efficient systems and trustworthy ML differ?",
+        l1_reports=l1_reports,
+        communities=communities,
+    )
+    assert res["is_comparison"] is True
+    assert [s["report"]["community_id"] for s in res["sides"]] == ["research:L1:0", "research:L1:1"]
+    assert all(s["resolved"] for s in res["sides"])
+
+    partial = resolve_comparison_sides(
+        "Compare Multi-Agent Pathfinding and Reasoning versus Quantum Biology Hardware.",
+        l1_reports=l1_reports,
+        communities=communities,
+    )
+    assert partial["is_comparison"] is True
+    assert partial["sides"][0]["resolved"] is True
+    assert partial["sides"][1]["resolved"] is False

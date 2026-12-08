@@ -488,7 +488,8 @@ class _Run:
             lines = [head]
             for row in step["rows"][:rows]:
                 if "claim" in row:
-                    lines.append(f"  - {row['claim'][:200]}")
+                    title_part = f"{row['title']} " if row.get("title") else ""
+                    lines.append(f"  - {title_part}{row['claim'][:160]}")
                     continue
                 if "source_name" in row:
                     lines.append(
@@ -733,6 +734,39 @@ def stream_ask(
         )
         return True
 
+    def _coalesce_calls(raw_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        comm_indices = [
+            idx for idx, c in enumerate(raw_calls)
+            if isinstance(c, dict) and c.get("tool") == "search_communities"
+            and isinstance(c.get("args"), dict) and not c["args"].get("compare_with")
+            and c["args"].get("query")
+        ]
+        if len(comm_indices) < 2:
+            return raw_calls
+        i0, i1 = comm_indices[0], comm_indices[1]
+        merged = {
+            "tool": "search_communities",
+            "args": {
+                "query": str(raw_calls[i0]["args"]["query"]),
+                "compare_with": str(raw_calls[i1]["args"]["query"]),
+            },
+        }
+        out: list[dict[str, Any]] = []
+        for idx, c in enumerate(raw_calls):
+            if idx == i0:
+                out.append(merged)
+            elif idx == i1:
+                continue
+            else:
+                out.append(c)
+        return out
+
+    t_total_start = time.monotonic()
+    planner_s = 0.0
+    map_batches_s = 0.0
+    reduce_s = 0.0
+    other_tools_s = 0.0
+
     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
     while True:
         rounds += 1
@@ -756,6 +790,7 @@ def stream_ask(
         if feedback:
             parts.append(feedback)
             feedback = ""
+        t_plan = time.monotonic()
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
@@ -763,6 +798,7 @@ def stream_ask(
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except InvalidJSONError:
+            planner_s += max(0.0, time.monotonic() - t_plan)
             if run.substantive() or run.lookup_only():
                 exhausted = True
                 break
@@ -771,6 +807,7 @@ def stream_ask(
             yield {"event": "done", "data": _payload(
                 run, question=question, language=language, answer=text, outcome="unsupported")}
             return
+        planner_s += max(0.0, time.monotonic() - t_plan)
         if rounds == 1:
             language = _language(decided["language"])
             standalone = _standalone(question, decided["question"], earlier)
@@ -784,6 +821,7 @@ def stream_ask(
             action = "call_tools"
 
         if action == "call_tools" and calls:
+            calls = _coalesce_calls(calls)
             assumption = " ".join(str(decided.get("message") or "").split())[:300] if retrying else ""
             if unsupported_numbers(assumption, numbers_in(f"{question}\n{earlier}")):
                 assumption = ""
@@ -796,13 +834,23 @@ def stream_ask(
             for call in calls[:MAX_CALLS_PER_ROUND]:
                 if run.calls_made >= MAX_CALLS:
                     break
+                t_tool = time.monotonic()
                 try:
                     step = run.call(call["tool"], call["args"])
                 except _Ambiguous as found:
+                    other_tools_s += max(0.0, time.monotonic() - t_tool)
                     ambiguous = found
                     break
+                tool_dt = max(0.0, time.monotonic() - t_tool)
                 if step is None:
+                    other_tools_s += tool_dt
                     continue
+                step_map_s = float((step.get("details") or {}).get("map_batches_s") or 0.0)
+                if step_map_s > 0.0:
+                    map_batches_s += step_map_s
+                    other_tools_s += max(0.0, tool_dt - step_map_s)
+                else:
+                    other_tools_s += tool_dt
                 if assumption and step["status"] == "ok" and step["tool"] != "find":
                     step["note"] = f"{message(language, 'assumption')} {assumption} {step['note']}".strip()
                 ran.append(step)
@@ -935,6 +983,14 @@ def stream_ask(
             "writer_attempts": written["attempts"],
             "writer_tokens": written.get("writer_tokens", 0),
             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
+            "stage_timings_s": {
+                "planner_s": round(planner_s, 4),
+                "map_batches_s": round(map_batches_s, 4),
+                "reduce_s": round(reduce_s, 4),
+                "writer_s": float(written.get("writer_s") or 0.0),
+                "other_tools_s": round(other_tools_s, 4),
+                "total_s": round(max(0.0, time.monotonic() - t_total_start), 4),
+            },
         },
         **({"assumptions": list(run.assumptions)} if run.assumptions else {}),
     )

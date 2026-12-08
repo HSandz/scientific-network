@@ -379,7 +379,8 @@ def _context_slots(llm: Any) -> int:
 
 
 def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResult:
-    """Hierarchical GraphRAG retrieval: all L1 reports (whole-corpus) or L0 children (subject), mapped in parallel."""
+    """Hierarchical GraphRAG retrieval: 16 L1 (whole-corpus), <=12 L0 (subject), or 6+6 L0 (comparison), parallelized."""
+    compare_with = str(args.get("compare_with") or "").strip() or None
     subjects = (
         linked_subject_ids(context.toolset.find_mentions(args["query"]))
         or context.found_subjects
@@ -393,6 +394,7 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
         vector_store=context.vector_store,
         embed_fn=context.embed_fn,
         subject_ids=subjects,
+        compare_with=compare_with,
         max_workers=workers,
     )
     stats = mapped["map_stats"]
@@ -401,39 +403,66 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
     rows = [
         {
             "community_id": p.get("community_id", ""),
+            "title": p.get("title", ""),
+            "level": p.get("level"),
+            "side": p.get("side", ""),
             "scope": p.get("scope", ""),
             "claim": p["claim"],
             "numbers": p.get("numbers") or [],
             "paper_ids": p["paper_ids"],
+            "sub_entities": p.get("sub_entities") or [],
         }
         for p in mapped["points"]
     ]
     paper_ids = list(dict.fromkeys(pid for r in rows for pid in r["paper_ids"]))[:40]
     nodes, edges = papers_and_subjects_graph(context.toolset.backend, paper_ids)
+    mode = mapped.get("selection_mode") or "all_l1"
+    total_candidates = int(mapped.get("total_candidates") or len(mapped["reports_used"]) or len(rows))
+    unresolved = mapped.get("unresolved_sides") or []
+    resolved_sides = mapped.get("resolved_sides") or []
+    level_noun = "Level-1" if mode in ("all_l1", "subject_l1", "fallback_l1") else "Level-0"
+
     caveats = [
-        "These claims were extracted by the language model from AI-generated community reports.",
-        "Any number in a claim applies only to the cited community's scope and typed meaning, not a separate entity or topic count.",
+        "These claims were summarized from AI-generated community reports.",
+        "Each number applies only to the named community and its typed meaning, never to a separate topic or sub-entity.",
     ]
+    if total_candidates and rows:
+        verb = "Covers" if len(rows) == total_candidates else "Showing"
+        caveats.append(f"{verb} {len(rows)} of {total_candidates} {level_noun} communities.")
     if stats["failed"]:
         caveats.append(f"{stats['failed']} of {stats['batches']} groups of reports could not be read.")
-    mode = mapped.get("selection_mode") or "all_l1"
-    if mode == "all_l1":
-        note = f"Findings across all {len(mapped['reports_used'])} Level-1 research community reports. Each number is scoped to its community."
+    if unresolved:
+        caveats.append(f"Unresolved comparison theme(s): {', '.join(unresolved)}.")
+
+    if mode == "comparison_l0":
+        if not rows:
+            note = f"No Level-1 research community matched comparison side(s): {', '.join(unresolved)}."
+        else:
+            side_desc = "; ".join(f"{s['title']} ({s['community_id']})" for s in resolved_sides)
+            note = f"Findings across {len(rows)} of {total_candidates} Level-0 child communities for {side_desc}."
+            if unresolved:
+                note += f" Unresolved side(s): {', '.join(unresolved)}."
+    elif mode == "all_l1":
+        note = f"Findings across {len(rows)} of {total_candidates} Level-1 research community reports. Each number is scoped to its community."
     elif mode == "subject_l0":
-        note = f"Findings across {len(mapped['reports_used'])} Level-0 child community reports under the matching Level-1 communities. Each number is scoped to its community."
+        note = f"Findings across {len(rows)} of {total_candidates} Level-0 child community reports under the matching Level-1 communities. Each number is scoped to its community."
     else:
-        note = f"Findings from {len(mapped['reports_used'])} community reports. Each number is scoped to its community."
+        note = f"Findings from {len(rows)} community reports. Each number is scoped to its community."
+
+    title_q = f"{args['query']} vs {compare_with}" if compare_with else args["query"]
     return ToolResult(
         tool="search_communities",
         args=args,
-        title=f"Community findings: {_one_line(args['query'], 80)}",
+        title=f"Community findings: {_one_line(title_q, 80)}",
         columns=[
-            column("scope", "Community scope", meaning="community ID and report scope the finding applies to"),
+            column("title", "Community"),
+            column("scope", "Community scope", meaning="community level and ID the finding applies to"),
             column("claim", "Finding (AI-generated)"),
             column("numbers", "Typed numbers", meaning="numbers grounded in the community report with their typed meaning and scope"),
         ],
         rows=rows,
         ids=mapped["reports_used"],
+        total_count=total_candidates,
         paper_ids=paper_ids,
         subgraph_nodes=nodes,
         subgraph_edges=edges,
@@ -447,9 +476,16 @@ def _search_communities(context: ToolContext, args: dict[str, Any]) -> ToolResul
             "selection_mode": mode,
             "matched_l1_ids": mapped.get("matched_l1_ids") or [],
             "l1_coverage": mapped.get("l1_coverage"),
+            "total_candidates": total_candidates,
+            "resolved_sides": resolved_sides,
+            "unresolved_sides": unresolved,
+            "side_counts": mapped.get("side_counts") or {},
+            "side_totals": mapped.get("side_totals") or {},
             "linked_subject_ids": list(subjects),
             "workers": mapped.get("workers", 1),
             "parallel": mapped.get("parallel", False),
+            "map_batches_s": mapped.get("map_batches_s", 0.0),
+            "batch_durations_s": mapped.get("batch_durations_s") or [],
             "map_stats": stats,
         },
     )
@@ -547,9 +583,9 @@ TOOLS: dict[str, ToolSpec] = {spec.name: spec for spec in (
     ),
     ToolSpec(
         "search_communities",
-        "Findings from summaries of research communities: broad questions about themes, directions or the shape "
-        "of the whole field. It cannot count or rank. query is in English.",
-        {"query": _s()}, ("query",), _search_communities,
+        "Findings from research community reports: themes across the collection, for one subject, or comparing two "
+        "themes (pass both in query or set compare_with). One call handles comparisons; cannot count or rank. query is English.",
+        {"query": _s(), "compare_with": _s()}, ("query",), _search_communities,
     ),
     ToolSpec(
         "community",

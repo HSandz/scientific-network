@@ -146,17 +146,34 @@ def strip_possessive(text: str) -> str:
     return re.sub(r"(?:'s|’s)\b", "", text)
 
 
+def format_typed_number_text(item: dict[str, Any], *, include_scope: bool = False) -> str:
+    """Format a closed-set typed community number into plain English without raw field labels."""
+    val = item.get("value")
+    meaning = str(item.get("meaning") or "").strip()
+    if isinstance(val, int) and not isinstance(val, bool):
+        if meaning.startswith("growth ") and val > 0:
+            num_txt = f"+{val:,}"
+        else:
+            num_txt = f"{val:,}"
+    elif isinstance(val, float) and not val.is_integer():
+        num_txt = f"{val:.4g}"
+    else:
+        num_txt = format_value(val, "number") or str(val)
+    text = f"{num_txt} {meaning}".strip() if meaning else num_txt
+    if include_scope and item.get("scope"):
+        text = f"{text} ({item['scope']})"
+    return text
+
+
 def format_value(value: Any, fmt: str) -> str | None:
     """A cell as a person reads it. None is shown as undefined, never as zero."""
     if value is None:
         return "undefined"
     if isinstance(value, (list, tuple)):
         parts: list[str] = []
-        for item in value[:3]:
+        for item in value[:4]:
             if isinstance(item, dict) and "value" in item and "meaning" in item:
-                num_txt = format_value(item["value"], "number") or str(item["value"])
-                scope = item.get("scope") or item.get("report") or ""
-                parts.append(f"{num_txt} ({item['meaning']}, {scope})" if scope else f"{num_txt} ({item['meaning']})")
+                parts.append(format_typed_number_text(item))
             else:
                 parts.append(str(item))
         return "; ".join(parts) or None
@@ -484,3 +501,102 @@ def check_sentence_entity_numbers(
             if bad:
                 mismatches.append({"entities": named, "numbers": bad, "distributive": True})
     return mismatches
+
+
+def _short_comm_id(cid: str) -> str:
+    return cid.split(":", 1)[-1] if ":" in cid else cid
+
+
+def check_community_number_attribution(answer: str, steps: list[dict[str, Any]]) -> list[str]:
+    """Reject prose sentences that attach a community number to a sub-entity rather than its owning community title."""
+    findings_rows: list[dict[str, Any]] = []
+    for step in steps or []:
+        if step.get("result_kind") == "findings":
+            for row in step.get("rows") or []:
+                if isinstance(row, dict) and row.get("community_id"):
+                    findings_rows.append(row)
+    if not findings_rows:
+        return []
+
+    years = {float(y) for y in range(CORPUS_YEARS[0], CORPUS_YEARS[1] + 1)}
+    num_owners: dict[float, list[int]] = {}
+    row_meta: list[dict[str, Any]] = []
+    for idx, row in enumerate(findings_rows):
+        cid = str(row["community_id"])
+        short_id = _short_comm_id(cid)
+        title = str(row.get("title") or row.get("scope") or short_id)
+        title_clean = re.sub(r"^(?:Research\s+)?[Cc]ommunity\s+(?:research:)?L[01]:\d+\s*[-:]\s*", "", title).strip()
+        title_norm = norm(title_clean)
+        short_norm = norm(_short_comm_id(cid))
+        own_nums: set[float] = set()
+        for num in row.get("numbers") or []:
+            if isinstance(num, dict) and isinstance(num.get("value"), (int, float)) and not isinstance(num["value"], bool):
+                fval = float(num["value"])
+                if fval not in years:
+                    own_nums.add(fval)
+                    num_owners.setdefault(fval, []).append(idx)
+        sub_entities: list[str] = []
+        for ent in row.get("sub_entities") or []:
+            ne = norm(str(ent))
+            if len(ne) >= 4 and ne != title_norm and ne not in title_norm:
+                sub_entities.append(ne)
+        row_meta.append({
+            "cid": cid,
+            "short_norm": short_norm,
+            "title": title_clean,
+            "title_norm": title_norm,
+            "own_nums": own_nums,
+            "sub_entities": sub_entities,
+        })
+
+    if not num_owners:
+        return []
+
+    errors: list[str] = []
+    for para in answer.split("\n"):
+        if not para.strip() or LIST_LINE_RE.match(para):
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+", para.strip()):
+            if not sent.strip():
+                continue
+            # Ignore [step N] bracket refs and 'N of M' count ratio tokens when collecting sentence numbers.
+            cleaned = STEP_REF_RE.sub(" ", N_OF_M_CLAIM_RE.sub(" ", sent))
+            sent_nums = {v for tok in NUMBER_RE.findall(cleaned) for v in number_readings(tok)} - years
+            matched_nums = [v for v in sent_nums if v in num_owners]
+            if not matched_nums:
+                continue
+
+            norm_s = f" {norm(sent)} "
+            named_indices = [
+                i for i, meta in enumerate(row_meta)
+                if (meta["title_norm"] and f" {meta['title_norm']} " in norm_s)
+                or (meta["short_norm"] and f" {meta['short_norm']} " in norm_s)
+            ]
+
+            for v in matched_nums:
+                owners = set(num_owners[v])
+                # Check if a sub-entity (topic/method/task NOT equal to community title) is named alongside v.
+                bad_subs = [
+                    sub
+                    for oi in owners
+                    for sub in row_meta[oi]["sub_entities"]
+                    if f" {sub} " in norm_s
+                    and not any(f" {sub} " in f" {row_meta[ni]['title_norm']} " or row_meta[ni]["title_norm"] == sub for ni in named_indices)
+                ]
+                if bad_subs:
+                    errors.append(
+                        f"community number {int(v) if v.is_integer() else v} cannot be attributed to sub-entity '{bad_subs[0]}'"
+                    )
+                    continue
+                # If specific communities are named in the sentence, none can borrow another community's unique number.
+                if named_indices and not (set(named_indices) & owners):
+                    errors.append(
+                        f"community number {int(v) if v.is_integer() else v} does not belong to the named community"
+                    )
+                    continue
+                # If no community is named at all alongside a non-total community number, require the owning community name.
+                if not named_indices:
+                    errors.append(
+                        f"name the owning community title or ID when stating community number {int(v) if v.is_integer() else v}"
+                    )
+    return list(dict.fromkeys(errors))

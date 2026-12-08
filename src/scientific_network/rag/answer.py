@@ -18,12 +18,15 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 import re
+import time
 from typing import Any, Iterable
 import unicodedata
 
 from scientific_network.rag.grounding import (
+    check_community_number_attribution,
     check_sentence_entity_numbers, entity_numbers_for_steps, find_raw_field_labels,
-    format_value, period_bounds_for_step, step_allowed_numbers, step_row_blobs, step_totals_numbers,
+    format_typed_number_text, format_value, period_bounds_for_step, step_allowed_numbers,
+    step_row_blobs, step_totals_numbers,
 )
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
@@ -175,10 +178,13 @@ def writer_trace(
         selected = [s for s in steps if s.get("tool") != "find" or s.get("status", "ok") != "ok" or s.get("empty")]
     shown = selected or steps
 
-    def build(final_rows: int, earlier_rows: int) -> dict[str, Any]:
+    def build(final_rows: int, earlier_rows: int, findings_cap: int = 16) -> dict[str, Any]:
         out = []
         for step in shown:
-            cap = final_rows if (not final_numbers or step["step"] in final_numbers) else earlier_rows
+            is_findings = step.get("result_kind") == "findings"
+            cap = findings_cap if is_findings else (
+                final_rows if (not final_numbers or step["step"] in final_numbers) else earlier_rows
+            )
             cols = step.get("columns") or []
             table_rows = step.get("rows") or []
             rows_shown = len(table_rows)
@@ -221,8 +227,8 @@ def writer_trace(
             payload["assumptions"] = list(assumptions)
         return payload
 
-    for final_rows, earlier_rows in ((_MAX_ROWS_FINAL, _MAX_ROWS_EARLIER), (8, 2), (6, 1), (5, 0)):
-        trace = build(final_rows, earlier_rows)
+    for final_rows, earlier_rows, fcap in ((_MAX_ROWS_FINAL, _MAX_ROWS_EARLIER, 16), (8, 2, 16), (6, 1, 16), (5, 0, 12)):
+        trace = build(final_rows, earlier_rows, fcap)
         if len(json.dumps(trace, ensure_ascii=False, separators=(",", ":"))) <= _MAX_TRACE_CHARS:
             break
     return trace
@@ -576,6 +582,78 @@ def is_list_step(step: dict[str, Any]) -> bool:
             and step.get("result_kind") in _LIST_KINDS and len(step.get("rows") or []) > 1)
 
 
+def is_findings_step(step: dict[str, Any]) -> bool:
+    return (step.get("status", "ok") == "ok" and not step.get("empty")
+            and step.get("result_kind") == "findings" and bool(step.get("rows")))
+
+
+def render_findings_items(step: dict[str, Any], language: str = "en") -> list[str]:
+    """Render every community finding row deterministically with title, scope, typed numbers, and claim."""
+    ref = f"[step {step['step']}]"
+    lines: list[str] = []
+    for row in step.get("rows") or []:
+        if not isinstance(row, dict):
+            continue
+        cid = str(row.get("community_id") or "")
+        short_id = cid.split(":", 1)[-1] if ":" in cid else cid
+        title = str(row.get("title") or "").strip()
+        if not title or title == cid or title == short_id:
+            scope_raw = str(row.get("scope") or "").strip()
+            title = re.sub(r"^(?:Research\s+)?[Cc]ommunity\s+(?:research:)?L[01]:\d+\s*[-:]\s*", "", scope_raw).strip()
+            if not title or title == cid or title == short_id:
+                level_num = row.get("level")
+                title = f"Level-{level_num} community {short_id}" if level_num is not None else f"Community {short_id}"
+        scope = str(row.get("scope") or "").strip()
+        if not scope and short_id:
+            level_num = row.get("level")
+            scope = f"Level-{level_num} community {short_id}" if level_num is not None else short_id
+        num_parts = [
+            format_typed_number_text(item)
+            for item in (row.get("numbers") or [])
+            if isinstance(item, dict) and "value" in item and "meaning" in item
+        ]
+        meta_parts = [p for p in (scope, ", ".join(num_parts)) if p]
+        meta = f" ({'; '.join(meta_parts)})" if meta_parts else ""
+        claim = str(row.get("claim") or "").strip().rstrip(".")
+        lines.append(f"- {title}{meta} — {claim} {ref}" if claim else f"- {title}{meta} {ref}")
+    return lines
+
+
+def findings_count_footer(step: dict[str, Any], language: str = "en") -> list[str]:
+    """Emit an honest community count summary for a rendered findings step."""
+    rows = [r for r in (step.get("rows") or []) if isinstance(r, dict)]
+    if not rows:
+        return []
+    ref = f"[step {step['step']}]"
+    details = step.get("details") or {}
+    mode = str(details.get("selection_mode") or "")
+    shown_cnt = len(rows)
+    total_cand = max(int(details.get("total_candidates") or step.get("total_count") or shown_cnt), shown_cnt)
+    lines: list[str] = []
+
+    if mode in ("all_l1", "subject_l1", "fallback_l1"):
+        if shown_cnt == total_cand:
+            lines.append(f"{shown_cnt:,} of {total_cand:,} Level-1 communities {ref}.")
+        else:
+            lines.append(f"{shown_cnt:,} of {total_cand:,} Level-1 communities shown {ref}.")
+    elif mode == "comparison_l0":
+        resolved = details.get("resolved_sides") or []
+        side_counts = details.get("side_counts") or {}
+        side_totals = details.get("side_totals") or {}
+        side_bits = [
+            f"{side_counts.get(s['community_id'], 0)} of {side_totals.get(s['community_id'], 0)} under {s['title']}"
+            for s in resolved if s.get("community_id") in side_counts
+        ]
+        extra = f" ({'; '.join(side_bits)})" if side_bits else ""
+        lines.append(f"{shown_cnt:,} of {total_cand:,} Level-0 communities shown{extra} {ref}.")
+        unresolved = details.get("unresolved_sides") or []
+        if unresolved:
+            lines.append(f"No Level-1 community matched {', '.join(str(u) for u in unresolved)} {ref}.")
+    else:
+        lines.append(f"{shown_cnt:,} of {total_cand:,} Level-0 communities shown {ref}.")
+    return lines
+
+
 def compact_trace(trace: dict[str, Any]) -> dict[str, Any]:
     """Use positional cells plus one column header, rather than field labels on each row."""
     steps = []
@@ -673,6 +751,7 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
         known.extend(step_row_blobs(step))
     errors.extend(f"name {name!r} is not in the selected results" for name in unsupported_names(text, "\n".join(known)))
     errors.extend(f"do not copy field label {label}" for label in find_raw_field_labels(text))
+    errors.extend(check_community_number_attribution(text, steps))
     return errors
 
 
@@ -687,13 +766,22 @@ def write_answer(
     assumptions: list[str] | None = None,
 ) -> dict[str, Any]:
     """The model's answer if it passes the checks (one retry), else a per-kind summary."""
+    t_start = time.monotonic()
     steps = [s for s in steps if not final_numbers or s["step"] in final_numbers]
     text_only = bool(steps) and all(s.get("tool") in _TEXT_TOOLS for s in steps)
     listed = [s for s in steps if is_list_step(s)]
+    findings_steps = [s for s in steps if is_findings_step(s)]
     trace = writer_trace(steps, final_numbers, assumptions=assumptions, text_only=text_only)
     paper_ids = {p for s in steps for p in s.get("paper_ids") or []}
     system = _TEXT_ANSWER_SYSTEM if text_only else _ANSWER_SYSTEM
-    if text_only and any(s.get("tool") == "search_communities" for s in steps):
+    if findings_steps:
+        system += (
+            "\n- Code renders every community item with its title, scope and typed numbers below. "
+            "Write ONLY a short synthesis (two or three plain sentences, never a bullet list or re-listing items): "
+            "state the leading pattern, at most one comparison, and any caveat or unresolved limit. "
+            "Never attach a community's paper count to a task, method or topic name that is not that community's own title."
+        )
+    elif text_only and any(s.get("tool") == "search_communities" for s in steps):
         system += (
             "\n- Keep each finding within its stated community scope, and report every number strictly with its typed "
             "meaning and community scope from Typed numbers (never state a community paper count as a topic count or "
@@ -705,6 +793,11 @@ def write_answer(
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
     additions = [line for step in listed for line in render_step_items(step, language)]
     additions.extend(truncation_footer(listed, final_numbers, language))
+    for fstep in findings_steps:
+        additions.extend(render_findings_items(fstep, language))
+        additions.extend(findings_count_footer(fstep, language))
+    max_toks = 260 if findings_steps and not any(s.get("tool") == "search_text" for s in steps) else 700
+
     asked = f"{question}\n{standalone}" if standalone and standalone != question else question
     user = f"Question: {question}\n"
     if asked != question:
@@ -716,12 +809,12 @@ def write_answer(
     for attempt in (0, 1):
         retry = "" if attempt == 0 else (
             f"\n\nYour previous answer was rejected: {'; '.join(errors[:6])}. Write it again using only numbers and "
-            "names exactly as the results write them, and do not state how many rows are shown."
+            "names exactly as the results write them, name the owning community for any community number, and do not re-list items."
         )
         try:
             result = llm.complete(
                 prompt_version=version if attempt == 0 else f"{version}-retry",
-                system=system, user=user + retry, max_tokens=700,
+                system=system, user=user + retry, max_tokens=max_toks,
             )
             if not getattr(result, "cache_hit", False):
                 fallback_tokens += int(getattr(result, "prompt_tokens", 0) or 0) + int(
@@ -737,7 +830,7 @@ def write_answer(
             errors = [str(exc)]
             continue
         text = result.content.strip()
-        if listed:
+        if listed or findings_steps:
             text = "\n".join(line for line in text.splitlines() if not _LIST_LINE_RE.match(line)).strip()
         errors = (
             verify_answer(text, trace, asked, paper_ids)
@@ -753,6 +846,7 @@ def write_answer(
                 "errors": [],
                 "attempts": attempt + 1,
                 "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+                "writer_s": round(time.monotonic() - t_start, 4),
                 "prompt_version": version,
             }
     w_tok = _meter_call_tokens(llm, base_tokens)
@@ -762,6 +856,7 @@ def write_answer(
         "errors": errors,
         "attempts": 2,
         "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+        "writer_s": round(time.monotonic() - t_start, 4),
         "prompt_version": version,
     }
 
@@ -903,7 +998,16 @@ def _sentence_for_step(step: dict[str, Any], language: str) -> str:
         rep = row.get("community_report") or step.get("title") or "community"
         return f"{item_label(row)}: {rep} ({total:,} members) {ref}."
 
-    if kind in ("context", "findings", "report"):
+    if kind == "findings":
+        if len(rows) > 1:
+            return (
+                f"Community findings across {len(rows)} AI-generated research communities "
+                f"(each count applies only to its named community) {ref}."
+            )
+        top = rows[0]
+        return f"{top.get('title') or 'Community finding'}: {top.get('claim', '')} {ref}."
+
+    if kind in ("context", "report"):
         top = rows[0]
         if "claim" in top:
             return f"{top['claim']} {ref}."
