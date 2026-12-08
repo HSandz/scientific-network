@@ -1,0 +1,12 @@
+{
+  "suite": "global-dev-v1",
+  "count": 12,
+  "ask-suite.jsonl": "6eef79671ee29066948e5a44fb2baa612b25b67526358e1d9e645acc127429d0",
+  "scope_counts": {
+    "whole_corpus": 4,
+    "subject": 4,
+    "compare_l1": 4
+  },
+  "source_reports": "reports/final-exam/rag-v1/community-reports.json",
+  "source_communities": "reports/final-exam/rag-v1/research-communities.json"
+}
