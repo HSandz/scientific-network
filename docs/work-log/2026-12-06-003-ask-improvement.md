@@ -1319,3 +1319,28 @@ The candidate browser tier passed 3/3, including 97 Playwright checks (0).
 After the revert, pytest passed 999 with one skip (0), and quick passed
 5/5 (0). The local model returned to two 8,192-token slots (0).
 Exact commands and results are in `r22b/commands.txt`. The work stayed local.
+
+### R22c checkpoint (2026-12-08)
+
+`14c1e15` froze confirm-v3 (12 questions, seed 764231,
+SHA-256 `654c81b242b8a4016a5d43684021ecff10943789ee1c14837112495ec517a7af`).
+The `b98df41` trial applied country and sector scope after planning.
+The offline harness rendered 149 identical first requests (67 dev,
+34 dialogue, 12 global, 36 capability). It used recorded dialogue
+history. Neo4j plan replay produced 86 identical first writer bodies on
+turns without a detected condition, with nine further turns producing
+no writer request on either tree. The replay used stored findings for
+`global-1` and retained skipped or rejected observations in `net-2`,
+`vi-2` and `conv-C-2`. The first replay identified an inherited-sector
+row change on `conference-page-2`. The candidate fix kept the identical
+baseline writer input for that turn. Six explicit sector detections
+were reviewed (four dev and two dialogue).
+
+The capability replay matched 33/36 with zero substitutions (17 graph
+results and 16 guard responses). The three remaining country ranks
+had no stored calls. The baseline render exited 0 and the comparison
+exited 1. The live gate was skipped and confirm-v3 stays unused.
+`54e366a` restored baseline `src/` byte-for-byte. Candidate pytest
+passed 1,028 with one skip (0). Two 8,192-token slots were verified.
+After rollback, quick passed 5/5 (0). Exact commands and captured
+requests are under `r22c/`. All work stayed local.

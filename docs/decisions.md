@@ -2212,3 +2212,21 @@ fresh 6/18. `paper-scope-2` selected an organization ranking for a paper-list
 request. The same subject also appeared as `method_all`, which the frozen
 `keep_subject` check does not recognize. `7c8f046` restores the runtime
 byte-for-byte to `db38a21`. The generator, suites and measurements remain.
+
+**2026-12-08 — R22c stopped at the offline replay gate.** `14c1e15`
+froze the 12-question `capability-confirm-v3` set, seed 764231,
+before the trial. SHA-256 is
+`654c81b242b8a4016a5d43684021ecff10943789ee1c14837112495ec517a7af`.
+The candidate at `b98df41` kept the R22b rewrite behind the planner.
+All 149 first request bodies matched `db38a21` byte-for-byte. All 86
+writer requests on turns with no detected condition matched after
+preserving inherited sector behavior on `conference-page-2`.
+The six detector firings all named sectors explicitly.
+
+The registered replay matched 33/36 capability expectations with zero
+substitutions. Three country rankings had no stored calls in R22b:
+`country_rank-1`, `country_rank-2` and `country_rank-4`. Earlier R22
+recordings have calls for those cases under the earlier grammar.
+The registered replay uses the R22b records. No live check or
+confirmation ran. `54e366a` restored the baseline runtime. The
+offline harness, evidence and unused confirm-v3 set remain available.

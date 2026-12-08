@@ -21,7 +21,7 @@
 ## Open items and next step
 
 1. **Ask evidence (`ask-w5`, D049):** 9B recorded 47/67 dev, with 7 writer fallbacks and one lost tool trace. The local holdout was 12/40. Ask v2's frozen course test scored 0.4405 factual overall on 54 factual items, against v1's 0.4273. Hop-3 score fell to 0.2030 from 0.6466.
-2. **R22b capability work:** reverted because dialogue scored 5/18 against a fresh 6/18. The bounded retry passed capability development 32/36, confirmation 9/12, and both standard dev gates at 48/67. Both capability sets had zero substitutions. D049 records the evidence and the remaining country-ranking gap. The reviewer alone releases API-path changes after checking deployment prerequisites.
+2. **R22c capability work:** stopped at the offline replay gate. All 149 planner requests and 86 unaffected writer requests matched. Capability replay matched 33/36 with zero substitutions. Three country rankings had no stored calls in R22b. Runtime returned to the baseline and confirm-v3 is frozen and unused. The reviewer alone releases API-path changes after checking deployment prerequisites.
 3. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 4. **Prompt files need separate approval to commit.**
 5. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
@@ -29,4 +29,4 @@
 
 ## Local run notes
 
-R22b passed `make test-browser` on the trial contract and `uv run pytest -q` and `make test-quick` after the revert. The local model is back to two 8,192-token slots. See [test commands](../apps/research-explorer/README.md).
+R22c passed `uv run pytest -q` on the candidate and `make test-quick` after rollback. The local model remains on two 8,192-token slots. See [test commands](../apps/research-explorer/README.md).
