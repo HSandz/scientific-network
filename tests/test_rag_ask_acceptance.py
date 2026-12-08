@@ -846,3 +846,20 @@ def test_constraint_guard_declines_unsupported_before_an_unscoped_query(country_
     assert "first author" in result["answer"] and "can't" in result["answer"]
     assert result["outcome"] == "unsupported"
     assert result["steps"] == result["answer_steps"] == []
+
+
+def test_model_scope_is_available_in_the_first_decoding_grammar():
+    first = agent.decision_schema(False, first=True)
+    assert "scope" in first["required"]
+    assert first["properties"]["scope"]["properties"]["unsupported"]["items"]["enum"]
+    assert "scope" not in agent.decision_schema(True)["properties"]
+
+
+def test_country_lookup_reference_can_scope_an_aggregate(country_toolset):
+    model = Scripted({"scope": {"country": ["JP"]}, **decide(
+        ("find", {"text": "Japan", "entity_type": "Country"}),
+        ("aggregate", {"by": "year", "entity_ids": ["$step1.ids[0]"]}),
+    )})
+    result = run_ask("How many papers list affiliations in Japan?", toolset=country_toolset, llm=model)
+    assert result["answer_steps"] == [2]
+    assert result["steps"][1]["args"]["filters"] == {"country": ["JP"]}

@@ -109,7 +109,11 @@ def decision_schema(retrieved: bool, *, reconsidering: bool = False, first: bool
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
+    schema = {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
+    if first:
+        schema["properties"]["scope"] = SCOPE_SCHEMA
+        schema["required"] = [*schema["required"], "scope"]
+    return schema
 
 
 def system_prompt() -> str:
@@ -374,7 +378,19 @@ class _Run:
             except LookupError as missing:
                 return self._record(number, tool, raw_args, depends, "skipped",
                                     f"Not run, because step {missing.args[0]} returned nothing.")
-            args = filed_by_kind(rewrite_ids(tool, prepare_args(tool, resolved), self._whole_id))
+            args = prepare_args(tool, resolved)
+            if tool == "aggregate":
+                # A country lookup returns a geographic code, not a graph node.
+                ids = args.get("entity_ids", [])
+                countries = [value.removeprefix("country:") for value in ids if value.startswith("country:")]
+                if countries:
+                    filters = dict(args.get("filters") or {})
+                    if filters.get("country") and set(filters["country"]) != set(countries):
+                        raise UnsupportedRequest("The country lookup conflicts with the country filter.")
+                    filters["country"] = countries
+                    args["filters"] = filters
+                    args["entity_ids"] = [value for value in ids if not value.startswith("country:")]
+            args = filed_by_kind(rewrite_ids(tool, args, self._whole_id))
             args, unstated = self._stated_venues(args)
             repairs += unstated
             self._check_ids(tool, args)
@@ -924,7 +940,7 @@ def stream_ask(
                     continue
                 break
             if decided["then"] == "answer" and run.lookup_only():
-                if retry_after_lookup():
+                if retry_coverage(None) or retry_after_lookup():
                     continue
                 break
             if not can_continue():
@@ -1014,6 +1030,11 @@ def stream_ask(
         standalone=standalone, assumptions=run.assumptions,
     )
     labels = label_answer_evidence(written["answer"], answering)
+    if any(step["args"].get("by") in {"country", "country_year", "country_pair"} or
+           (step["args"].get("filters") or {}).get("country") for step in answering):
+        caveat = toolset.backend.country_coverage_note()
+        if caveat not in labels["answer"]:
+            labels["answer"] += f"\n\n{caveat}"
     nodes, edges = run.graph(answering)
     paper_ids = list(dict.fromkeys(p for s in answering for p in s["paper_ids"]))
     outcome = _outcome(run, answering=answering, unfinished=exhausted or last_round_failed)

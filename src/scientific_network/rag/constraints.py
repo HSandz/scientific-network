@@ -33,7 +33,9 @@ SCOPE_INSTRUCTION = (
     "citing_direction (requests for the citing papers, not ordinary citation counts), or multi_country "
     "(filtering papers by multiple affiliations' countries, not counting country pairs). Record these "
     "even if no tool supports them. Do not run an unconstrained substitute. "
-    "Use aggregate by year for a filtered paper count, country_year for annual country counts.\n"
+    "Copy the two-letter code into filters.country. A country is not an organization and "
+    "already-linked country names need no find. Use aggregate by year for a country paper "
+    "count or country_year for annual country counts.\n"
 )
 
 
