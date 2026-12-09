@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Ask answers a question</title>
+  <meta name="claude:search" content="Two flowcharts of a research-graph question-answering chatbot. The first traces a question through name matching, a planner model looping with a tool executor over a Neo4j graph, and a writer model with checks; no word lists read the question. The second shows one tool call: argument resolution, fact checks that return rejected calls to the planner, and four tool families. Editorial diagram with legend and explanatory cards.">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-accent:      #bf4520;
+      --color-link:        #2e5aa8;
+      --font-sans:   'Geist', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); padding: 3rem 2rem; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.75rem; }
+    h1 { font-family: var(--font-serif); font-size: clamp(1.75rem, 3vw + 1rem, 2.5rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.1; margin-bottom: 0.5rem; }
+    h2 { font-family: var(--font-serif); font-size: 1.6rem; font-weight: 400; letter-spacing: -0.01em;
+         margin: 3rem 0 0.4rem; }
+    .subtitle { font-size: 1rem; line-height: 1.55; color: var(--color-muted); max-width: 64ch; }
+    .diagram-container { overflow-x: auto; margin-top: 1rem; }
+    svg.d1 { width: 100%; min-width: 1000px; display: block; }
+    svg.d2 { width: 100%; min-width: 1120px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg.d1, svg.d2 { min-width: 0; } }
+    .cards { display: grid; grid-template-columns: 1.1fr 1fr 1.2fr; gap: 1rem; margin-top: 1.5rem; }
+    @media (max-width: 860px) { .cards { grid-template-columns: 1fr; } }
+    .card { background: #ffffff; border-radius: 6px; border: 1px solid var(--color-rule); padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.875rem; padding-bottom: 0.875rem;
+                   border-bottom: 1px solid rgba(45,49,66,0.08); }
+    .card-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .card-dot.coral { background: var(--color-accent); }
+    .card-dot.ink { background: var(--color-ink); }
+    .card-dot.muted { background: var(--color-muted); }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: var(--color-muted); font-size: 0.8125rem; line-height: 1.55; }
+    .card li { margin-bottom: 0.35rem; padding-left: 0.875rem; position: relative; }
+    .card li::before { content: '—'; position: absolute; left: 0; color: rgba(45,49,66,0.25); font-size: 0.75rem; }
+    .card code, .note code { font-family: var(--font-mono); font-size: 0.75rem; }
+    .note { margin-top: 1rem; color: var(--color-muted); font-size: 0.875rem; line-height: 1.6; max-width: 90ch; }
+    .footer { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(45,49,66,0.10);
+              font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.04em; color: var(--color-soft); }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <p class="eyebrow">Research Trend Navigator · Ask · live version</p>
+    <h1>How Ask answers a question</h1>
+    <p class="subtitle">A small language model plans graph queries, code checks and runs them against Neo4j, and the model
+      writes the answer from the results. No word lists read the question: code checks facts (IDs, filters, numbers),
+      never wording.</p>
+  </div>
+
+  <div class="diagram-container">
+    <svg class="d1" viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ask-pipeline-title ask-pipeline-desc">
+      <title id="ask-pipeline-title">How Ask answers a question</title>
+      <desc id="ask-pipeline-desc">Flowchart of the live Ask pipeline: name matching offers candidate IDs, a planner model loops with a tool executor over the Neo4j graph, receiving results and correction notes, and a writer model turns the results into a checked answer, with an early reply for clarification or unsupported requests.</desc>
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+      </defs>
+      <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+      <!-- ── Arrows (behind nodes) ── -->
+      <line x1="400" y1="80" x2="400" y2="112" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="400" y1="168" x2="400" y2="200" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="500" y1="224" x2="650" y2="224" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="650" y1="256" x2="500" y2="256" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+      <line x1="760" y1="200" x2="760" y2="104" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="400" y1="280" x2="400" y2="380" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <path d="M760 280 V408 Q760 416 752 416 H500" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="400" y1="460" x2="400" y2="500" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+      <line x1="300" y1="240" x2="216" y2="240" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+      <!-- ── Arrow labels ── -->
+      <rect x="544" y="204" width="62" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="575" y="213" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CALL TOOLS</text>
+      <rect x="520" y="268" width="110" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="575" y="277" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESULTS + NOTES</text>
+      <rect x="768" y="148" width="36" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="786" y="157" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">QUERY</text>
+      <rect x="408" y="325" width="44" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="430" y="334" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">ANSWER</text>
+      <rect x="602" y="396" width="56" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="630" y="405" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">RESULTS</text>
+      <rect x="232" y="220" width="52" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="258" y="229" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">CLARIFY</text>
+
+      <!-- ── Nodes ── -->
+      <rect x="320" y="32" width="160" height="48" rx="20" fill="#f5f5f5"/>
+      <rect x="320" y="32" width="160" height="48" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="400" y="53.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Question</text>
+      <text x="400" y="68.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">+ recent turns</text>
+      <rect x="300" y="112" width="200" height="56" rx="6" fill="#f5f5f5"/>
+      <rect x="300" y="112" width="200" height="56" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="308" y="118" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="324" y="127" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+      <text x="400" y="137.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Name matching</text>
+      <text x="400" y="152.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">names in text → candidate IDs</text>
+      <rect x="300" y="200" width="200" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="300" y="200" width="200" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <rect x="308" y="206" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+      <text x="322" y="215" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+      <text x="400" y="224.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Planner</text>
+      <text x="400" y="239.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">picks tools + arguments</text>
+      <text x="400" y="252.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">by what the answer needs</text>
+      <text x="400" y="265.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">≤5 rounds · ≤8 calls run</text>
+      <rect x="650" y="40" width="220" height="64" rx="6" fill="#f5f5f5"/>
+      <rect x="650" y="40" width="220" height="64" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <rect x="658" y="46" width="24" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.40)" stroke-width="0.8"/>
+      <text x="670" y="55" fill="rgba(79,93,117,0.9)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+      <text x="760" y="69.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Neo4j graph</text>
+      <text x="760" y="84.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">50,144 nodes · RAG indexes</text>
+      <rect x="650" y="200" width="220" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="650" y="200" width="220" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="658" y="206" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="674" y="215" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+      <text x="760" y="224.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Tool executor</text>
+      <text x="760" y="239.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">13 tools · fact checks</text>
+      <text x="760" y="252.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">rejected calls → notes</text>
+      <text x="760" y="265.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">see detail below</text>
+      <rect x="300" y="380" width="200" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="300" y="380" width="200" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <rect x="308" y="386" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+      <text x="322" y="395" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+      <text x="400" y="404.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Writer</text>
+      <text x="400" y="419.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">prose from results</text>
+      <text x="400" y="432.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">no table sizes shown</text>
+      <text x="400" y="445.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">numbers + names checked</text>
+      <rect x="296" y="500" width="208" height="56" rx="20" fill="#f5f5f5"/>
+      <rect x="296" y="500" width="208" height="56" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="400" y="525.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Answer</text>
+      <text x="400" y="540.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">text · rows · coverage notes</text>
+      <rect x="40" y="212" width="176" height="56" rx="20" fill="#f5f5f5"/>
+      <rect x="40" y="212" width="176" height="56" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="128" y="237.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Early reply</text>
+      <text x="128" y="252.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">clarify · pick · decline</text>
+
+      <!-- ── Legend ── -->
+      <line x1="40" y1="584" x2="960" y2="584" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <text x="40" y="604" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="112" y="614" width="24" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <text x="144" y="624" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Model (LLM) call</text>
+      <rect x="284" y="614" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="316" y="624" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Code step</text>
+      <rect x="424" y="614" width="24" height="12" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+      <text x="456" y="624" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Data store</text>
+      <rect x="564" y="614" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="596" y="624" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Start / end</text>
+      <line x1="704" y1="620" x2="736" y2="620" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+      <text x="744" y="624" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Return to the planner</text>
+    </svg>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-header"><span class="card-dot coral"></span><h3>Where the model decides</h3></div>
+      <ul>
+        <li><strong>Planner</strong> reads the question, the name candidates, the results so far and any correction notes, then returns JSON: call tools, answer, clarify or decline.</li>
+        <li>It picks tools by what the answer needs (count, ranking, per year, comparison) and puts each restriction the question states into an argument, adding none.</li>
+        <li>Up to 5 rounds and 8 calls that actually run (120 s); it sees the first 8 rows of each result.</li>
+        <li><strong>Writer</strong> writes the prose without seeing table sizes; for lists it gives the answer in one or two sentences and the app shows the rows.</li>
+        <li>Production: Qwen3.5-9B on OpenRouter. Local testing: Qwen3.5-4B.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-dot ink"></span><h3>Where code decides</h3></div>
+      <ul>
+        <li>Name matching offers up to 3 candidate IDs per name; same-name researchers trigger "pick one".</li>
+        <li>The executor checks facts about each call: IDs were returned by a tool, no ID twice, one record per party in "written together" filters, a citation filter names whose papers are cited.</li>
+        <li>A rejected call goes back as a note and does not use the call budget; empty or skipped results say what to change.</li>
+        <li>Every number and name in the prose must appear in the results (one retry, then code lays out the rows). Coverage notes, citations and the subgraph are code.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-dot muted"></span><h3>What changed since round 24</h3></div>
+      <ul>
+        <li>R28 removed the word-list condition detector, its scope rewrite, fallback query and the model self-check.</li>
+        <li>R29 removed the remaining wording regexes: two themes are compared only when the planner names both (<code>compare_with</code>).</li>
+        <li>R29 added <code>organization_all</code> / <code>researcher_all</code> (papers written together); <code>series</code> counts its entities' own papers; paper lists show up to 50 rows.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>Inside one tool call</h2>
+  <p class="subtitle">The planner names a tool and its arguments; code resolves and checks them, then runs the tool. Only
+    community search uses the model again.</p>
+
+  <div class="diagram-container">
+    <svg class="d2" viewBox="0 1000 1120 480" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ask-tools-title ask-tools-desc">
+      <title id="ask-tools-title">Inside one Ask tool call</title>
+      <desc id="ask-tools-desc">Flowchart of one tool call: the planner's call has its step references resolved and IDs filed by kind, then passes fact checks; a rejected call returns to the planner as a note, and an accepted call runs one of four tool families (name lookup, graph queries, text search, community search) and returns a step result to the planner and the writer.</desc>
+      <defs>
+        <marker id="arrow2" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+      </defs>
+      <g transform="translate(0,1000)">
+      <rect width="1120" height="480" fill="#f5f5f5"/>
+
+      <!-- Arrows -->
+      <line x1="152" y1="236" x2="184" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <line x1="336" y1="236" x2="368" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <!-- rejected: back to the planner -->
+      <path d="M444 276 V316 Q444 324 436 324 H96 Q88 324 88 316 V264" fill="none" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow2)"/>
+      <!-- fan out -->
+      <path d="M520 212 H540 Q548 212 548 204 V104 Q548 96 556 96 H600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M520 228 H552 Q560 228 560 220 V196 Q560 188 568 188 H600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M520 244 H552 Q560 244 560 252 V272 Q560 280 568 280 H600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M520 260 H540 Q548 260 548 268 V364 Q548 372 556 372 H600" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <!-- fan in -->
+      <path d="M880 96 H900 Q908 96 908 104 V204 Q908 212 916 212 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M880 188 H888 Q896 188 896 196 V220 Q896 228 904 228 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M880 280 H888 Q896 280 896 272 V252 Q896 244 904 244 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <path d="M880 372 H900 Q908 372 908 364 V268 Q908 260 916 260 H936" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow2)"/>
+      <rect x="218" y="333" width="96" height="12" rx="2" fill="#f5f5f5"/>
+      <text x="266" y="342" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">REJECTED · NOTE</text>
+
+      <rect x="24" y="208" width="128" height="56" rx="20" fill="#f5f5f5"/>
+      <rect x="24" y="208" width="128" height="56" rx="20" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="88" y="233.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Planner call</text>
+      <text x="88" y="248.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tool + arguments</text>
+      <rect x="184" y="196" width="152" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="184" y="196" width="152" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="192" y="202" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="208" y="211" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+      <text x="260" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Resolve</text>
+      <text x="260" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">$step references</text>
+      <text x="260" y="255" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">IDs filed by kind</text>
+      <rect x="368" y="196" width="152" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="368" y="196" width="152" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="376" y="202" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="392" y="211" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+      <text x="444" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Fact checks</text>
+      <text x="444" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">IDs returned before</text>
+      <text x="444" y="255" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">one record per party</text>
+      <rect x="600" y="60" width="280" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="600" y="60" width="280" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="740" y="87" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Name lookup</text>
+      <text x="740" y="102" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">find</text>
+      <text x="740" y="115" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">graph name index · vector fallback</text>
+      <rect x="600" y="152" width="280" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="600" y="152" width="280" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="740" y="179" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Graph queries (Cypher)</text>
+      <text x="740" y="194" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">papers · aggregate · series · neighbors · path</text>
+      <text x="740" y="207" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">trend · profile · rank · community(_report)</text>
+      <rect x="600" y="244" width="280" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="600" y="244" width="280" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="740" y="271" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Text search</text>
+      <text x="740" y="286" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search_text</text>
+      <text x="740" y="299" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">vector index · 12,000 abstract chunks</text>
+      <rect x="600" y="336" width="280" height="72" rx="6" fill="#f5f5f5"/>
+      <rect x="600" y="336" width="280" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <rect x="608" y="342" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+      <text x="622" y="351" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+      <text x="740" y="363" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Community search</text>
+      <text x="740" y="378" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">search_communities (+ compare_with)</text>
+      <text x="740" y="391" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">model reads up to 16 reports, then merges</text>
+      <rect x="936" y="196" width="160" height="80" rx="6" fill="#f5f5f5"/>
+      <rect x="936" y="196" width="160" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <rect x="944" y="202" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+      <text x="960" y="211" fill="rgba(45,49,66,0.8)" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CODE</text>
+      <text x="1016" y="227" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">Step result</text>
+      <text x="1016" y="242" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">planner: first 8 rows</text>
+      <text x="1016" y="255" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">writer: rows, no sizes</text>
+
+      <!-- Legend -->
+      <line x1="24" y1="432" x2="1096" y2="432" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+      <text x="24" y="452" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.14em">LEGEND</text>
+      <rect x="96" y="442" width="24" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+      <text x="128" y="452" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Uses the model</text>
+      <rect x="240" y="442" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+      <text x="272" y="452" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Code step</text>
+      <rect x="360" y="442" width="24" height="12" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+      <text x="392" y="452" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Start</text>
+      <line x1="460" y1="448" x2="492" y2="448" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow2)"/>
+      <text x="500" y="452" fill="#4f5d75" font-size="9" font-family="'Geist', sans-serif">Back to the planner</text>
+      </g>
+    </svg>
+  </div>
+
+  <p class="note">All four tool families read the same Neo4j database: the enriched graph (50,144 nodes, 242,048 edges)
+    plus its RAG indexes (12,000 text chunks, 4,316 entity descriptions, 228 community reports). Paper filters cover
+    venue, years, country, sector, author position, team size, cited-by, multi-country and cross-sector papers, and
+    "any of" (<code>*_id</code>) or "all of" (<code>*_all</code>) entities.</p>
+
+  <div class="footer">Live version: main 15934e7 (R29, 2026-12-09), API image sha-15934e7 · source: src/scientific_network/rag/agent.py, catalog.py, tools.py, answer.py</div>
+</div>
+</body>
+</html>
