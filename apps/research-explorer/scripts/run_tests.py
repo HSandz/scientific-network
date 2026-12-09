@@ -3,7 +3,7 @@
 
     quick    no services    Python tests, frontend build, browser-free contracts (steps run together)
     browser  Bolt 7690      enriched backend tests and browser suites, without the language model
-    live     7690 + 8080    the browser tests tagged @live, which call the local model
+    live     7690 + 8081    the browser tests tagged @live, which call the local model
     v4       Bolt 7689      v4 backend integration tests and browser suites
 
 Every run ends with what was not run. The runner starts its own API and frontend on free ports,
@@ -57,11 +57,13 @@ def live_specs() -> tuple[str, ...]:
 
 TIER_SPECS = {"quick": CONTRACT_SPECS, "browser": ENRICHED_SPECS, "live": live_specs(), "v4": V4_SPECS}
 
-LLM_URL = "http://127.0.0.1:8080"
+# 8081 because 8080 is often taken. LLM_PORT, which ops/llm/compose.yaml also reads, overrides it.
+LLM_PORT = os.environ.get("LLM_PORT") or "8081"
+LLM_URL = f"http://127.0.0.1:{LLM_PORT}"
 SERVICES = {
     "enriched": ("Neo4j enriched on 7690", "docker start scientific-network-neo4j-enriched-1"),
     "v4": ("Neo4j v4 on 7689", "docker start scientific-network-neo4j-five-year-1"),
-    "llm": ("local language model on 8080", "docker start sn-llm"),
+    "llm": (f"local language model on {LLM_PORT}", "docker start sn-llm"),
 }
 PORTS = {"enriched": 7690, "v4": 7689}
 NOWHERE = "bolt://127.0.0.1:1"  # a database address that never answers
@@ -168,6 +170,7 @@ def steps_for(tier: str, specs: list[str], run_dir: Path, workers: int) -> list[
         if not specs:
             return []
         step = playwright_step("live-browser", specs, run_dir, 1, database=enriched, model=f"{LLM_URL}/v1", extra=("--grep", LIVE_TAG))
+        step.env["NAVIGATOR_LLM_URL"] = f"{LLM_URL}/v1"  # the spec checks this address before it skips
         step.fail_on_skip = True
         return [step]
     steps = [pytest_step("v4-backend", ["backend/tests/test_integration.py"], v4=v4)]

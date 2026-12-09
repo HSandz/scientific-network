@@ -39,7 +39,7 @@ def test_browser_tiers_start_their_own_servers_and_keep_the_model_out(tmp_path):
     assert step.command[-2:] == ["--grep-invert", "@live"]
     live = runner.steps_for("live", ["navigator"], tmp_path, 3)[0]
     assert live.env["PLAYWRIGHT_WORKERS"] == "1" and live.fail_on_skip
-    assert live.env["EXPLORER_LLM_BASE_URL"].startswith("http://127.0.0.1:8080")
+    assert live.env["EXPLORER_LLM_BASE_URL"] == live.env["NAVIGATOR_LLM_URL"] == f"{runner.LLM_URL}/v1"
 
 
 def test_quick_tier_points_no_test_at_a_database(tmp_path):

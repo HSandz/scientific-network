@@ -116,7 +116,7 @@ Tests run in tiers, from the repository root. Each run ends with what it did not
 | --- | --- | --- |
 | `quick` | nothing | Python tests, app backend tests without a database, offline CLI check, frontend build, browser-free contracts (steps run together) |
 | `browser` | Neo4j enriched, 7690 | Enriched backend and RAG tool tests, and the enriched browser suites, with the language model unreachable |
-| `live` | 7690 and the model on 8080 | Browser tests tagged `@live` |
+| `live` | 7690 and the model on 8081 | Browser tests tagged `@live` |
 | `v4` | Neo4j v4, 7689 | v4 backend integration tests and v4 browser suites |
 
 ```bash
@@ -129,6 +129,11 @@ uv run python apps/research-explorer/scripts/run_tests.py quick browser
 uv run python apps/research-explorer/scripts/run_tests.py browser --only conversation chat-memory
 uv run python apps/research-explorer/scripts/run_tests.py --list
 ```
+
+The `live` tier looks for the model on port 8081, not the app's default 8080. Start it from the
+repository root with
+`LLM_PORT=8081 docker compose -f ops/llm/compose.yaml --env-file ops/llm/qwen3.5-4b-q4km-live.env up -d`,
+or set `LLM_PORT` to another port for both that command and the test run.
 
 The `browser` and `v4` tiers run four browser tests at once; after a failure, `--workers 1` shows
 whether parallel runs caused it. The runner starts its own API and frontend on free ports and never starts or stops a container;

@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 /**
  * End-to-end verification of the unified graph-first workspace against the enriched graph
  * (neo4j-enriched, Bolt 7690). The live Ask test also requires the local language model
- * on port 8080 and skips cleanly when unavailable.
+ * on port 8081 and skips cleanly when unavailable.
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUN_DIR =
   process.env.NAVIGATOR_RUN_DIR ||
   path.resolve(HERE, "../../../../reports/runs/WORK-2026-11-27-001");
-const LLM_URL = process.env.NAVIGATOR_LLM_URL || "http://127.0.0.1:8080/v1";
+const LLM_URL = process.env.NAVIGATOR_LLM_URL || "http://127.0.0.1:8081/v1";
 const LOAD_BUDGET_MS = 2500;
 const timings: Record<string, number> = {};
 const coldTimings: Record<string, number> = {};
