@@ -1,0 +1,35 @@
+{
+  "benchmark_version": "multihop-benchmark-v1",
+  "graph_version": "enriched-cb371912e308",
+  "graph_file_sha256": "9a0d55ade3cc5954267ee3cfc73d46e11476b5fafe359852cf64354c5f4f0f11",
+  "source_branch": "feature/pog-schema-reasoning",
+  "source_commit": "0b4a62ca44906d03f1f2bae03423ee99be0eae4b",
+  "changed_from_source": "split renamed to dev or test, constant field status removed; questions, ids and answers unchanged",
+  "regenerated_identically_on": "2026-12-10",
+  "splits": {
+    "dev": {
+      "questions": 42,
+      "by_hops": {
+        "1": 15,
+        "2": 17,
+        "3": 10
+      },
+      "multi_hop": 27,
+      "sha256": "d85eb1bad487a7a497a4966e19a098f90bdbaafee50cff5fb6f2688be7c0d1d7",
+      "source": "qa-benchmark-v2",
+      "source_references_sha256": "6d70c3275113f1146a3883c4d5af19be274efb2b72b75bbb7d78f48bbcad74bf"
+    },
+    "test": {
+      "questions": 41,
+      "by_hops": {
+        "1": 15,
+        "2": 16,
+        "3": 10
+      },
+      "multi_hop": 26,
+      "sha256": "c1ac7916b68b3f2b2e2f32a01c35f77c99fa3314300abcc5fd92dae9e34c7124",
+      "source": "qa-benchmark-v3",
+      "source_references_sha256": "c71958149fba66af33c9841b1fbd8e9e0342563cb1fe0073b18ddceeb4977370"
+    }
+  }
+}
