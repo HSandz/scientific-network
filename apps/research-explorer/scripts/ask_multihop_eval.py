@@ -23,11 +23,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 GRAPH = ROOT / "data/processed/enriched-graph-v3-public/graph.json"
 CASES = ROOT / "data/manifests/multihop-check-v1/cases.jsonl"
+CASES_V2 = ROOT / "data/manifests/multihop-check-v2/cases.jsonl"
 
 ORG = {"pku": "I20231570", "zju": "I76130692", "nus": "I165932596", "mit": "I63966007", "cmu": "I74973139",
        "kaist": "I157485424", "oxford": "I40120149", "tsinghua": "I99065089"}
 GNN, DIFFUSION, BERT, LLM = "method:Q107750691", "method:Q114617315", "method:917c667e8cb4dec5", "method:Q3621696"
 MULTIMODAL, CONTRASTIVE = "topic:multimodal", "method:3b092cae8d3d0380"
+
+#: Organizations with institutes or campuses of their own among their stored partners. Ask leaves those out as the same
+#: institution and the raw edges do not, so a question starting from one has two defensible answers.
+OWN_INSTITUTES = {
+    "Chinese Academy of Sciences", "Zhejiang University", "Tsinghua University", "Peking University",
+    "National University of Singapore", "Nanjing University", "Fudan University", "Huawei Technologies (China)",
+    "Centre National de la Recherche Scientifique", "Beijing University of Posts and Telecommunications",
+    "East China Normal University", "Microsoft (United States)", "Hong Kong University of Science and Technology",
+    "Massachusetts Institute of Technology"}
 
 
 class Facts:
@@ -145,6 +155,111 @@ def build(graph_path: Path) -> None:
         print(c["id"], c["hops"], c["answer_names"], c["value"], c["parts"])
 
 
+def build_v2(graph_path: Path) -> None:
+    """A wider set: each question shape over several starting entities. A case is kept only when its answer is
+    unique and differs from what the broken chain (measuring the starting entity itself) would give."""
+    raw = graph_path.read_bytes()
+    f = Facts(json.loads(raw))
+    v1 = {f"organization:{v}" for v in ORG.values()}
+    names = Counter(f.name[o] for o in f.org_papers)
+    starts = [o for o, _ in Counter({o: len(p) for o, p in f.org_papers.items()}).most_common(250)
+              if o not in v1 and f.name[o] not in OWN_INSTITUTES and names[f.name[o]] == 1 and len(f.partners(o)) >= 10]
+    methods = [m for m, _ in Counter({m: len(p) for m, p in f.links.items() if f.kind[m] == "Method"}).most_common(25)]
+    topics = [t for t in f.links if f.kind[t] == "Topic"]
+    cases, seen = [], set()
+
+    def add(shape: str, hops: int, questions: tuple[str, str], gold, dropped=None, parts=(), overall=None) -> bool:
+        ids, value = gold
+        alike = sum(c["shape"] == shape and c["answer_ids"] == ids for c in cases) if ids != ["#"] else 0
+        if alike >= 2 or (overall and overall[0] == ids):
+            return False  # a repeated answer, or the one a question without its first hop would get
+        vietnamese = len(cases) % 3 == 2
+        question = questions[vietnamese]
+        if len(ids) != 1 or value <= 0 or dropped == gold or (dropped and dropped[0] == ids != ["#"]) or question in seen:
+            return False
+        seen.add(question)
+        cases.append({"id": f"m2-{len(cases) + 1:02d}", "split": "test", "shape": shape, "hops": hops, "question": question,
+                      "answer_ids": ids, "answer_names": [f.name.get(i, i) for i in ids], "value": value, "parts": list(parts)})
+        return True
+
+    def top(scores):
+        return best(scores) if scores else ([], 0)
+
+    def fill(shape: str, count: int, candidates) -> None:
+        made = 0
+        for hops, questions, gold, dropped, parts, *overall in candidates:
+            made += add(shape, hops, questions, gold, dropped, parts, *overall)
+            if made == count:
+                return
+        raise ValueError(f"{shape}: only {made} cases")
+
+    def pairs(offset: int):
+        for i, o in enumerate(starts[offset:]):
+            yield o, f.name[o], methods[(i * 7 + offset) % len(methods)]
+
+    def method_word(m):
+        return f.name[m]
+
+    fill("partners-method-top", 8, (
+        (2, (f"Which collaborator of {n} has published the most papers using {method_word(m)}?",
+             f"Trong các tổ chức hợp tác với {n}, tổ chức nào có nhiều bài báo dùng {method_word(m)} nhất?"),
+         top(f.orgs(f.links[m], f.partners(o))), top(f.orgs(f.links[m], [o])), (), top(f.orgs(f.links[m]))) for o, n, m in pairs(0)))
+    fill("partners-growth", 8, (
+        (2, (f"Which organizations collaborating with {n} increased their share of {method_word(m)} papers after 2022?",
+             f"Những tổ chức nào hợp tác với {n} đã tăng tỷ trọng bài báo dùng {method_word(m)} sau năm 2022?"),
+         top({k: round(v, 12) for k, v in share_growth(f, f.partners(o), m, 2022).items()}), None, ()) for o, n, m in pairs(1)))
+    fill("partners-count", 6, (
+        (2, (f"How many papers by the organizations that collaborate with {n} use {method_word(m)}?",
+             f"Các tổ chức hợp tác với {n} có tổng cộng bao nhiêu bài báo dùng {method_word(m)}?"),
+         (["#"], len(f.union(f.partners(o)) & f.links[m])), (["#"], len(f.org_papers[o] & f.links[m])), ())
+        for o, n, m in pairs(2)))
+    cited = top({o: sum(f.citations[x] for x in p) for o, p in f.org_papers.items()})
+    fill("partners-cited", 6, (
+        (2, (f"Among the partners of {n}, which organization's papers are cited most in the collection?",
+             f"Trong các đối tác của {n}, bài báo của tổ chức nào được trích dẫn nhiều nhất trong bộ dữ liệu?"),
+         top({p: sum(f.citations[x] for x in f.org_papers[p]) for p in f.partners(o)}), None, (), cited) for o, n, _ in pairs(3)))
+    partner = {o: top(f.shared[o]) for o in starts}
+    fill("top-partner-subject", 8, (
+        (2, (f"What topic does the top collaborator of {n} publish on most?",
+             f"Đối tác hợp tác nhiều nhất của {n} công bố nhiều nhất về chủ đề nào?"),
+         top(f.subjects("Topic", f.org_papers[partner[o][0][0]])), top(f.subjects("Topic", f.org_papers[o])), ())
+        for o, n, _ in pairs(4) if len(partner[o][0]) == 1))
+    leaders = [(t, top(f.orgs(f.links[t]))) for t in [*topics, *methods]]
+    leaders = [(t, ids[0]) for t, (ids, _) in leaders
+               if len(ids) == 1 and f.name[ids[0]] not in OWN_INSTITUTES]
+    fill("leader-partner", 5, (
+        (2, (f"Which organization collaborates most with the organization that has the most papers on {f.name[t]}?",
+             f"Tổ chức nào hợp tác nhiều nhất với tổ chức có nhiều bài báo nhất về {f.name[t]}?"),
+         top(f.shared[o]), None, ()) for t, o in leaders[::2]))
+    fill("leader-partners-method", 3, (
+        (3, (f"Take the organization with the most papers on {f.name[t]}. Which of its collaborators has the most papers "
+             f"using {f.name[m]}?",
+             f"Lấy tổ chức có nhiều bài báo nhất về {f.name[t]}. Trong các tổ chức hợp tác với tổ chức đó, tổ chức nào có "
+             f"nhiều bài báo dùng {f.name[m]} nhất?"),
+         top(f.orgs(f.links[m], f.partners(o))), top(f.orgs(f.links[m], [o])), (), top(f.orgs(f.links[m])))
+        for j in range(6) for i, (t, o) in enumerate(leaders[1::2])
+        for m in [methods[(i + 4 * j) % len(methods)]] if t != m))
+    fill("control-top", 5, (
+        (1, (f"Which organization has the most papers using {f.name[m]}?", f"Tổ chức nào có nhiều bài báo dùng {f.name[m]} nhất?"),
+         top(f.orgs(f.links[m])), None, ()) for m in methods[3:]))
+    fill("control-two-parts", 6, (
+        (1, (f"How many papers does {n} have, and which organization does it collaborate with most?",
+             f"{n} có bao nhiêu bài báo, và hợp tác nhiều nhất với tổ chức nào?"),
+         partner[o], None, (len(f.org_papers[o]),)) for o, n, _ in pairs(6)))
+    fill("control-count", 5, (
+        (1, (f"How many papers does {n} have in 2024?", f"Năm 2024, {n} có bao nhiêu bài báo?"),
+         (["#"], len({p for p in f.org_papers[o] if year(p) == 2024})), None, ()) for o, n, _ in pairs(12)))
+
+    CASES_V2.parent.mkdir(parents=True, exist_ok=True)
+    CASES_V2.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    (CASES_V2.parent / "receipt.json").write_text(json.dumps({
+        "cases_sha256": hashlib.sha256(CASES_V2.read_bytes()).hexdigest(), "graph_sha256": hashlib.sha256(raw).hexdigest(),
+        "cases": len(cases), "author": "claude-opus-5-5 (AI-written templates, references counted from the graph)",
+    }, indent=2) + "\n")
+    for c in cases:
+        print(c["id"], c["shape"], c["question"], "=>", c["answer_names"], round(c["value"], 4), c["parts"])
+
+
 def read(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
@@ -159,7 +274,7 @@ def run(args) -> None:
     toolset = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=ROOT / "reports/final-exam/analysis-v2",
                          rag_dir=ROOT / "reports/final-exam/rag-v1", graph_path=None)
     toolset.find_mentions("warm up")
-    cases = [c for c in read(CASES) if not args.split or c["split"] == args.split]
+    cases = [c for c in read(args.cases) if not args.split or c["split"] == args.split]
     jobs = [(c, n) for c in cases for n in range(args.demo_runs if c["split"] == "demo" else 1)]
     args.out.mkdir(parents=True, exist_ok=True)
     path, lock, started = args.out / f"{args.label}.jsonl", threading.Lock(), time.monotonic()
@@ -215,7 +330,7 @@ def correct(case: dict, record: dict) -> bool:
 
 
 def score(paths: list[Path]) -> None:
-    cases = {c["id"]: c for c in read(CASES)}
+    cases = {c["id"]: c for file in (CASES, CASES_V2) if file.exists() for c in read(file)}
     for path in paths:
         records = read(path)
         marks = [(cases[r["id"]], correct(cases[r["id"]], r)) for r in records]
@@ -235,8 +350,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     b = commands.add_parser("build")
     b.add_argument("--graph", type=Path, default=GRAPH)
+    b.add_argument("--set", choices=("v1", "v2"), default="v1")
     r = commands.add_parser("run")
     r.add_argument("--graph", type=Path, default=GRAPH)
+    r.add_argument("--cases", type=Path, default=CASES)
     r.add_argument("--url", default="http://127.0.0.1:8080/v1")
     r.add_argument("--model", default="qwen3.5-4b-q4_k_m")
     r.add_argument("--label", required=True)
@@ -249,7 +366,7 @@ def main() -> None:
     s.add_argument("paths", type=Path, nargs="+")
     args = parser.parse_args()
     if args.command == "build":
-        build(args.graph)
+        (build if args.set == "v1" else build_v2)(args.graph)
     elif args.command == "run":
         run(args)
     else:
