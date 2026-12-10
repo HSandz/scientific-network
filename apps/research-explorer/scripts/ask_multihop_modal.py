@@ -1,10 +1,12 @@
-"""Run the multi-hop check on Modal: the committed branch against ``main``, five minutes at most.
+"""Run the multi-hop check on Modal: the committed branch against another commit, five minutes at most.
 
     modal run apps/research-explorer/scripts/ask_multihop_modal.py --out reports/runs/<work-id>
 
+``MULTIHOP_BASE`` names the commit to compare with (default ``main``).
 Uses the pinned llama.cpp image and GGUF files of ``ops/llm``. Models, graph and code go into the image, which is
 built without a GPU. Only committed files and the public data release are used; no credentials are sent.
 """
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -47,7 +49,7 @@ if modal.is_local():
                     str(staged / "requirements.txt")], cwd=root, check=True, stdout=subprocess.DEVNULL)
     image = image.add_local_file(staged / "requirements.txt", "/requirements.txt", copy=True).run_commands(
         "python -m pip install -q --ignore-installed -r /requirements.txt")
-    for label, ref, paths in (("new", "HEAD", PATHS), ("base", "main", ["src"])):
+    for label, ref, paths in (("new", "HEAD", PATHS), ("base", os.environ.get("MULTIHOP_BASE", "main"), ["src"])):
         subprocess.run(["git", "archive", "--format=tar", "-o", str(staged / f"{label}.tar"), ref, *paths], cwd=root, check=True)
         image = image.add_local_file(staged / f"{label}.tar", f"/{label}.tar", copy=True)
     image = image.run_commands(
