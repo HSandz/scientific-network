@@ -72,6 +72,8 @@ class LLMConfig:
     seed: int = 0
     max_tokens: int = 1024
     enable_thinking: bool = False
+    #: Room for the reasoning of one reply, on top of the reply's own limit. Used only when thinking is on.
+    thinking_tokens: int = 0
     timeout: float = 300.0
     cache_dir: Path | None = None
     log_path: Path | None = None
@@ -175,10 +177,11 @@ class LLMClient:
 
     # -- request construction -------------------------------------------------
     def _body(self, messages: list[dict], schema: dict | None, schema_name: str, max_tokens: int | None) -> dict:
+        room = self.config.thinking_tokens if self.config.enable_thinking else 0
         body = {
             "model": self.config.model, "messages": messages,
             "temperature": self.config.temperature, "seed": self.config.seed,
-            "max_tokens": max_tokens or self.config.max_tokens,
+            "max_tokens": (max_tokens or self.config.max_tokens) + room,
             "chat_template_kwargs": {"enable_thinking": self.config.enable_thinking},
         }
         if schema is not None:

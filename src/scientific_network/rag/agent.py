@@ -791,6 +791,7 @@ def stream_ask(
     embed_fn: Callable[[str], Any] | None = None,
     reports_path: Path = Path("reports/final-exam/rag-v1/community-reports.json"),
     history: list[dict[str, Any]] | None = None,
+    time_budget_s: float | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> Iterator[dict[str, Any]]:
     """Answer one question, yielding events as work happens.
@@ -827,7 +828,7 @@ def stream_ask(
         )
 
     def can_continue() -> bool:
-        return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
+        return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= (time_budget_s or TIME_BUDGET_S)
 
     def retry_after_lookup() -> bool:
         nonlocal nudged
