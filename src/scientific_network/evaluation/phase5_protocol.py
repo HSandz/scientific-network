@@ -125,11 +125,11 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                 raise ProtocolValidationError(f"Missing frozen reference pin: {path_key}")
             if sha256_file(repo_root / ref[path_key]) != ref[hash_key]:
                 raise ProtocolValidationError(f"Frozen reference SHA-256 mismatch: {path_key}")
-        if protocol.get("protocol_version") in {"phase5-eval-v2", "phase5-eval-v3", "phase5-eval-v4"}:
+        if protocol.get("protocol_version") in {"phase5-eval-v2", "phase5-eval-v3", "phase5-eval-v4", "phase5-eval-v5"}:
             if sha256_file(repo_root / candidate["wiki_leads_path"]) != candidate["wiki_leads_sha256"]:
                 raise ProtocolValidationError("Wikipedia lead snapshot SHA-256 mismatch")
 
-        if protocol.get("protocol_version") in {"phase5-eval-v3", "phase5-eval-v4"}:
+        if protocol.get("protocol_version") in {"phase5-eval-v3", "phase5-eval-v4", "phase5-eval-v5"}:
             v3_pairs = [
                 ("works_jsonl_path", "works_jsonl_sha256"),
                 ("org_wikidata_path", "org_wikidata_sha256"),
@@ -159,7 +159,7 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                     raise ProtocolValidationError(f"Pinned acquisition receipt missing: {receipt_path}")
                 if sha256_file(receipt_path) != candidate["acquisition_receipt_sha256"]:
                     raise ProtocolValidationError("Acquisition receipt SHA-256 mismatch")
-                if protocol.get("protocol_version") == "phase5-eval-v4":
+                if protocol.get("protocol_version") in {"phase5-eval-v4", "phase5-eval-v5"}:
                     req_path = cache_dir / "requests.jsonl"
                     if not req_path.is_file() or req_path.is_symlink():
                         raise ProtocolValidationError(f"Pinned acquisition requests.jsonl missing or symlink: {req_path}")

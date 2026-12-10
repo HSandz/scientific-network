@@ -1,0 +1,61 @@
+extension_version: phase5-e4-extension-v4
+status: NOT_EXECUTED
+execution_authorized: false
+targeted_risk_sampling: false
+reference_specification: docs/final-exam/specification.md#45-quality-evaluation-e4
+base_protocol: configs/evaluation-phase5-v5.yaml
+
+reconciliation_policy:
+  preserve_frozen_core_sample: true
+  core_main_claim_total: 527
+  core_main_paper_total: 100
+  core_pilot_total: 30
+  note: "Do not alter or expand the frozen core sample; any E4-scale sample expansion is strictly an optional, separately authorized post-core extension."
+
+discrepancy_summary:
+  - axis: Entity precision
+    e4_spec_design: "Up to 100 mentions per type (Method, Task, Dataset) from 200 test papers"
+    phase5_core_design: "30 accepted edges each for USES_METHOD, USES_DATASET, ADDRESSES_TASK (90 total) + 100-paper occurrence-level mention reference"
+    mapping_note: "Core evaluates accepted paper-entity edges + paper-level occurrence P/R/F1; this extension adds up to 100 mentions/type from data/manifests/enrichment-splits-v1/test.jsonl if exact E4 counts are required."
+  - axis: Entity recall
+    e4_spec_design: "50 test abstracts from 200 test papers"
+    phase5_core_design: "100 stratified official papers across all 10 venue/year strata (including title-only and 0-entity papers)"
+    mapping_note: "Core 100-paper sample is larger and corpus-wide; E4 50 test abstracts can be evaluated as a restricted test-split subset."
+  - axis: Linking accuracy
+    e4_spec_design: "100 linked entities"
+    phase5_core_design: "50 linked entities stratified by type (7 Dataset census, 27 Method, 16 Task)"
+    mapping_note: "Extension increases Method/Task draw up to 100 total (7 Dataset census + 93 stratified Method/Task)."
+  - axis: Relation precision
+    e4_spec_design: "100 per extracted predicate (or all if fewer); 50 PART_OF"
+    phase5_core_design: "30 each USES_METHOD/USES_DATASET/ADDRESSES_TASK/APPLIED_TO/MEMBER_OF, 40 PART_OF, 31 EVALUATED_ON census, 16 RELATED_TO census"
+    mapping_note: "Extension scales non-census predicates to 100 (or census) and PART_OF to 50."
+  - axis: Ablation
+    e4_spec_design: "Encoder-only vs SLM-only vs Encoder+SLM on identical frozen sample"
+    phase5_core_design: "Compatibility checklist only; no new inference in Phase 5.2"
+    mapping_note: "slm-only-test.jsonl covers only 2/100 main sampled papers (from 200 enrichment-v1 test papers) and stores concept-level entities without character offsets."
+
+ablation_compatibility_checklist:
+  ablation_status: not_measured
+  variants:
+    - id: encoder_only
+      source: data/interim/enrichment-v1/mentions-relex.jsonl
+      coverage: 100_of_100_main_papers
+      text_snapshot_compatible: true
+      occurrence_offset_compatible: true
+    - id: slm_only
+      source: data/interim/enrichment-v1/slm-only-test.jsonl
+      coverage: 2_of_100_main_papers
+      text_snapshot_compatible: true
+      occurrence_offset_compatible: false
+      blocker: "Only 2/100 overlap with frozen main paper sample; concept-level entities only (no character offsets). Full 100-paper ablation requires separately authorized SLM-only inference."
+    - id: encoder_plus_slm
+      source: data/interim/enrichment-v1/slm-verified.jsonl
+      coverage: 100_of_100_main_papers
+      text_snapshot_compatible: true
+      occurrence_offset_compatible: true_via_merge_entities_threshold_0.4
+
+later_authorization_criteria:
+  - "Explicit written user authorization for pilot (30 units) and/or main evaluation."
+  - "Independent A/B reviewer execution on verified accessible evidence."
+  - "Complete blind paper reference annotations (occurrence-level entities + 16-leaf topics) before comparator join."
+  - "For E4 ablation: separately authorized SLM-only inference on the 100-paper sample (or explicit 2-paper / 50-test-abstract restricted comparison)."

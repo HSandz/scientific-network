@@ -14,7 +14,10 @@ def verdict(uid, value, refs):
     return {"unit_id": uid, "verdict": value, "evidence_refs": refs, "reason_code": "fixture",
             "justification": "synthetic only", "reviewer_metadata": {
                 "reviewer_id": "fixture", "model_family": "fixture", "model_id": "fixture",
-                "provider": "local", "run_id": "fixture", "timestamp": "fixture"}}
+                "model_version": "1.0", "provider": "local", "run_id": "fixture",
+                "session_id": "sess-fixture", "prompt_sha256": "a" * 64,
+                "config_sha256": "b" * 64, "sample_manifest_sha256": "c" * 64,
+                "evidence_manifest_sha256": "d" * 64, "timestamp": "2026-12-10T00:00:00+00:00"}}
 
 
 def test_blind_packet_rejects_topic_stratum_and_weights():
@@ -39,7 +42,7 @@ def test_decided_requires_supplied_evidence_even_if_packet_empty():
 def test_unknown_sector_excluded_from_known_estimand():
     pkts = [{"unit_id": "a", "task": "organization_sector", "claim": {"stated_sector": "academia"},
              "stratum": "known_sector", "design_weight": 5,
-             "evidence": [{"evidence_id": "e", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
+             "evidence": [{"evidence_id": "e", "has_accessible_content": True, "task_evidence_usable": True, "excerpt": "official legal doc", "source_locator": "https://example.org/about", "eligible_for_factual_correctness": True}]},
             {"unit_id": "b", "task": "organization_sector", "claim": {"stated_sector": "unknown"},
              "stratum": "unknown_sector", "design_weight": 100, "evidence": []}]
     labels = [verdict("a", "CORRECT", ["e"]), verdict("b", "UNVERIFIABLE", [])]

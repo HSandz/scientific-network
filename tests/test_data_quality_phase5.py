@@ -38,10 +38,29 @@ def _syn_meta() -> dict[str, str]:
         "reviewer_id": "rev-a",
         "model_family": "synthetic_family",
         "model_id": "syn-model-1",
+        "model_version": "1.0",
         "provider": "local",
         "run_id": "syn-run-1",
+        "session_id": "syn-sess-1",
+        "prompt_sha256": "a" * 64,
+        "config_sha256": "b" * 64,
+        "sample_manifest_sha256": "c" * 64,
+        "evidence_manifest_sha256": "d" * 64,
         "timestamp": "2026-12-10T00:00:00+00:00",
     }
+
+
+def _syn_ev(eid: str, *, factual: bool = False) -> dict[str, object]:
+    ev: dict[str, object] = {
+        "evidence_id": eid,
+        "has_accessible_content": True,
+        "task_evidence_usable": True,
+        "excerpt": f"synthetic evidence for {eid}",
+        "source_locator": f"synthetic://{eid}",
+    }
+    if factual:
+        ev["eligible_for_factual_correctness"] = True
+    return ev
 
 
 def test_rejects_targeted_risk_sampling(tmp_path: Path) -> None:
@@ -252,7 +271,7 @@ def test_verdict_validation_blocks_fabricated_evidence_and_incomplete() -> None:
 
 def test_metric_engine_conservation_ci_kappa_and_edge_cases() -> None:
     # 1. Hand-computable SRS + Wilson CI
-    pkts = [{"unit_id": f"u{i}", "stratum": "all", "design_weight": 10.0, "evidence": [{"evidence_id": f"e{i}", "has_accessible_content": True}]} for i in range(4)]
+    pkts = [{"unit_id": f"u{i}", "stratum": "all", "design_weight": 10.0, "evidence": [_syn_ev(f"e{i}")]} for i in range(4)]
     verdicts = [
         {"unit_id": "u0", "verdict": "CORRECT", "evidence_refs": ["e0"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
         {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
@@ -273,10 +292,10 @@ def test_metric_engine_conservation_ci_kappa_and_edge_cases() -> None:
 
     # 3. Unequal weights -> stratified cluster bootstrap deterministic
     pkts_w = [
-        {"unit_id": "u0", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e0", "has_accessible_content": True}]},
-        {"unit_id": "u1", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
-        {"unit_id": "u2", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p2"}, "evidence": [{"evidence_id": "e2", "has_accessible_content": True}]},
-        {"unit_id": "u3", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p3"}, "evidence": [{"evidence_id": "e3", "has_accessible_content": True}]},
+        {"unit_id": "u0", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [_syn_ev("e0")]},
+        {"unit_id": "u1", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [_syn_ev("e1")]},
+        {"unit_id": "u2", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p2"}, "evidence": [_syn_ev("e2")]},
+        {"unit_id": "u3", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p3"}, "evidence": [_syn_ev("e3")]},
     ]
     r_w1 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
     r_w2 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
@@ -429,7 +448,7 @@ def test_locator_only_evidence_rejected_for_decided_verdict() -> None:
             "unit_id": "u2",
             "stratum": "all",
             "design_weight": 1.0,
-            "evidence": [{"evidence_id": "ev_ok", "has_accessible_content": True}],
+            "evidence": [_syn_ev("ev_ok")],
         },
     ]
     verdicts = [
@@ -475,7 +494,7 @@ def test_claim_scorer_singleton_noncensus_and_one_stratum_fpc() -> None:
 
     # 1-stratum SRSWOR with design metadata -> uses stratified_srswor_ratio_linearization_95 (FPC)
     pkts_1s = [
-        {"unit_id": f"u{i}", "stratum": "all", "stratum_population_n": 6, "stratum_sample_n": 3, "design_weight": 2.0, "evidence": [{"evidence_id": f"e{i}", "has_accessible_content": True}]}
+        {"unit_id": f"u{i}", "stratum": "all", "stratum_population_n": 6, "stratum_sample_n": 3, "design_weight": 2.0, "evidence": [_syn_ev(f"e{i}")]}
         for i in range(3)
     ]
     res_1s = score_claim_task("part_of", pkts_1s, verdicts)
@@ -484,8 +503,8 @@ def test_claim_scorer_singleton_noncensus_and_one_stratum_fpc() -> None:
 
     # Unknown sector abstention
     pkts_sec = [
-        {"unit_id": "o1", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "academia"}, "evidence": [{"evidence_id": "e1", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
-        {"unit_id": "o2", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "industry"}, "evidence": [{"evidence_id": "e2", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
+        {"unit_id": "o1", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "academia"}, "evidence": [_syn_ev("e1", factual=True)]},
+        {"unit_id": "o2", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "industry"}, "evidence": [_syn_ev("e2", factual=True)]},
         {"unit_id": "o3", "task": "organization_sector", "stratum": "unknown_sector", "stratum_population_n": 5, "stratum_sample_n": 1, "design_weight": 5.0, "claim": {"stated_sector": "unknown"}, "evidence": []},
     ]
     v_sec = [
@@ -593,7 +612,58 @@ def test_weighted_paper_entities_and_topics_with_singleton_ci() -> None:
     assert top_res["micro"]["weighted"]["f1_ci_95"] is not None
 
 
-def test_contracts_independence_adjudication_and_paper_reference() -> None:
+def _make_syn_run_binding(tmp_path: Path):
+    from scientific_network.evaluation.phase5_contracts import resolve_run_binding
+
+    cfg = tmp_path / "rb_cfg.yaml"
+    samp = tmp_path / "rb_sample.json"
+    ev = tmp_path / "rb_evidence.json"
+    pa = tmp_path / "rb_prompt_a.txt"
+    pb = tmp_path / "rb_prompt_b.txt"
+    padj = tmp_path / "rb_prompt_adj.txt"
+    cfg.write_text("cfg: 1\n", encoding="utf-8")
+    samp.write_text("{}\n", encoding="utf-8")
+    ev.write_text("{}\n", encoding="utf-8")
+    pa.write_text("prompt A\n", encoding="utf-8")
+    pb.write_text("prompt B\n", encoding="utf-8")
+    padj.write_text("prompt ADJ\n", encoding="utf-8")
+    return resolve_run_binding(
+        config_path=cfg,
+        sample_manifest_path=samp,
+        evidence_manifest_path=ev,
+        prompt_a_path=pa,
+        prompt_b_path=pb,
+        adjudicator_prompt_path=padj,
+    )
+
+
+def _syn_bound_meta(
+    rb: object,
+    *,
+    role: str = "a",
+    reviewer_id: str = "rev-a",
+    model_family: str = "fam-a",
+    run_id: str = "run-a",
+    session_id: str = "sess-a",
+) -> dict[str, str]:
+    prompt_sha = getattr(rb, "prompt_b_sha256") if role == "b" else getattr(rb, "prompt_a_sha256")
+    return {
+        "reviewer_id": reviewer_id,
+        "model_family": model_family,
+        "model_id": f"{model_family}-model",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": run_id,
+        "session_id": session_id,
+        "prompt_sha256": prompt_sha,
+        "config_sha256": getattr(rb, "config_sha256"),
+        "sample_manifest_sha256": getattr(rb, "sample_manifest_sha256"),
+        "evidence_manifest_sha256": getattr(rb, "evidence_manifest_sha256"),
+        "timestamp": "2026-12-10T00:00:00+00:00",
+    }
+
+
+def test_contracts_independence_adjudication_and_paper_reference(tmp_path: Path) -> None:
     import hashlib
     from scientific_network.evaluation.phase5_contracts import (
         validate_adjudication_records,
@@ -602,25 +672,27 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
         validate_reviewer_independence,
     )
 
+    rb = _make_syn_run_binding(tmp_path)
     pkts = [
-        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
-        {"unit_id": "u2", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "e2", "has_accessible_content": True}]},
+        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [_syn_ev("e1")]},
+        {"unit_id": "u2", "stratum": "all", "design_weight": 1.0, "evidence": [_syn_ev("e2")]},
     ]
     va = [
-        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")},
-        {"unit_id": "u2", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "unk", "justification": "unk", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")},
+        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_bound_meta(rb, role="a", reviewer_id="rev-a", model_family="fam-a", run_id="run-a", session_id="sess-a")},
+        {"unit_id": "u2", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "unk", "justification": "unk", "reviewer_metadata": _syn_bound_meta(rb, role="a", reviewer_id="rev-a", model_family="fam-a", run_id="run-a", session_id="sess-a")},
     ]
     vb = [
-        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")},
-        {"unit_id": "u2", "verdict": "INCORRECT", "evidence_refs": ["e2"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")},
+        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_bound_meta(rb, role="b", reviewer_id="rev-b", model_family="fam-b", run_id="run-b", session_id="sess-b")},
+        {"unit_id": "u2", "verdict": "INCORRECT", "evidence_refs": ["e2"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_bound_meta(rb, role="b", reviewer_id="rev-b", model_family="fam-b", run_id="run-b", session_id="sess-b")},
     ]
-    indep = validate_reviewer_independence(va, vb)
+    indep = validate_reviewer_independence(va, vb, run_binding=rb)
     assert indep["valid"] is True
+    assert indep["protocol_binding_verified"] is True
     assert indep["independence_classification"] == "distinct_model_families_independent_sessions"
 
     # Reject shared session_id
-    vb_same_sess = [dict(r, reviewer_metadata=_syn_v3_meta("rev-b", "fam-b", "run-b", "sess-a")) for r in vb]
-    assert validate_reviewer_independence(va, vb_same_sess)["valid"] is False
+    vb_same_sess = [dict(r, reviewer_metadata=_syn_bound_meta(rb, role="b", reviewer_id="rev-b", model_family="fam-b", run_id="run-b", session_id="sess-a")) for r in vb]
+    assert validate_reviewer_independence(va, vb_same_sess, run_binding=rb)["valid"] is False
 
     # Adjudication only for disagreements (u2)
     adj_ok = [{
@@ -630,9 +702,16 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
         "verdict": "INCORRECT",
         "evidence_refs": ["e2"],
         "justification": "resolved",
-        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c", "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00"},
+        "adjudicator_metadata": {
+            "adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c",
+            "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00",
+            "config_sha256": rb.config_sha256,
+            "sample_manifest_sha256": rb.sample_manifest_sha256,
+            "evidence_manifest_sha256": rb.evidence_manifest_sha256,
+            "prompt_sha256": rb.adjudicator_prompt_sha256,
+        },
     }]
-    assert validate_adjudication_records(pkts, va, vb, adj_ok)["valid"] is True
+    assert validate_adjudication_records(pkts, va, vb, adj_ok, run_binding=rb)["valid"] is True
 
     # Reject adjudication on agreed unit u1
     adj_bad = adj_ok + [{
@@ -642,9 +721,16 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
         "verdict": "CORRECT",
         "evidence_refs": ["e1"],
         "justification": "unneeded",
-        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c", "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00"},
+        "adjudicator_metadata": {
+            "adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c",
+            "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00",
+            "config_sha256": rb.config_sha256,
+            "sample_manifest_sha256": rb.sample_manifest_sha256,
+            "evidence_manifest_sha256": rb.evidence_manifest_sha256,
+            "prompt_sha256": rb.adjudicator_prompt_sha256,
+        },
     }]
-    assert validate_adjudication_records(pkts, va, vb, adj_bad)["valid"] is False
+    assert validate_adjudication_records(pkts, va, vb, adj_bad, run_binding=rb)["valid"] is False
 
     # Paper reference annotation validator rejects parent topic ID
     txt = "BERT for NER"
@@ -751,8 +837,7 @@ def test_phase5_3_fail_closed_scoring_counterexamples() -> None:
     assert ok_ent["diagnostics"]["empty_pred_papers"] == 1
 
 
-def test_phase5_3_adversarial_contracts_and_isolation() -> None:
-    import hashlib
+def test_phase5_3_adversarial_contracts_and_isolation(tmp_path: Path) -> None:
     from scientific_network.evaluation.phase5_contracts import (
         validate_adjudication_records,
         validate_human_subset,
@@ -760,6 +845,8 @@ def test_phase5_3_adversarial_contracts_and_isolation() -> None:
         validate_reviewer_independence,
         validate_verdict_provenance,
     )
+
+    rb = _make_syn_run_binding(tmp_path)
 
     # 1. Missing has_accessible_content is NOT treated as True
     pkts_missing_flag = [
@@ -788,8 +875,8 @@ def test_phase5_3_adversarial_contracts_and_isolation() -> None:
             "task": "organization_sector",
             "claim": {"stated_sector": "academia"},
             "evidence": [
-                {"evidence_id": "const:1", "evidence_level": "construction_source_fidelity", "has_accessible_content": True, "eligible_for_factual_correctness": False},
-                {"evidence_id": "refresh:1", "evidence_level": "same_source_refresh", "has_accessible_content": True, "eligible_for_factual_correctness": False},
+                {"evidence_id": "const:1", "evidence_level": "construction_source_fidelity", "has_accessible_content": True, "task_evidence_usable": True, "excerpt": "const", "source_locator": "const://1", "eligible_for_factual_correctness": False},
+                {"evidence_id": "refresh:1", "evidence_level": "same_source_refresh", "has_accessible_content": True, "task_evidence_usable": True, "excerpt": "refresh", "source_locator": "https://ror.org/x", "eligible_for_factual_correctness": False},
             ],
         }
     ]
@@ -814,17 +901,17 @@ def test_phase5_3_adversarial_contracts_and_isolation() -> None:
 
     # 4. Same reviewer_id + same model_family + different session rejected under strict protocol
     pkts_ok = [
-        {"unit_id": "u1", "task": "part_of", "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
+        {"unit_id": "u1", "task": "part_of", "evidence": [_syn_ev("e1")]},
     ]
-    va = [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")}]
-    vb_same_fam = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-b", "sess-b")}]
-    indep_bad = validate_reviewer_independence(va, vb_same_fam)
+    va = [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_bound_meta(rb, role="a", reviewer_id="rev-a", model_family="fam-a", run_id="run-a", session_id="sess-a")}]
+    vb_same_fam = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_bound_meta(rb, role="b", reviewer_id="rev-a", model_family="fam-a", run_id="run-b", session_id="sess-b")}]
+    indep_bad = validate_reviewer_independence(va, vb_same_fam, run_binding=rb)
     assert indep_bad["valid"] is False
     assert any("shared_reviewer_id" in e["error"] for e in indep_bad["errors"])
     assert any("same_model_family_not_independent_protocol" in e["error"] for e in indep_bad["errors"])
 
     # 5. Adjudicator sharing A's reviewer_id/run_id/session_id rejected
-    vb_ok = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")}]
+    vb_ok = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_bound_meta(rb, role="b", reviewer_id="rev-b", model_family="fam-b", run_id="run-b", session_id="sess-b")}]
     adj_shared = [{
         "unit_id": "u1",
         "reviewer_a_verdict": "CORRECT",
@@ -832,9 +919,16 @@ def test_phase5_3_adversarial_contracts_and_isolation() -> None:
         "verdict": "CORRECT",
         "evidence_refs": ["e1"],
         "justification": "adj shares A run",
-        "adjudicator_metadata": {"adjudicator_id": "rev-a", "role": "distinct", "model_family": "fam-c", "run_id": "run-a", "session_id": "sess-c", "timestamp": "2026-12-10T00:00:00+00:00"},
+        "adjudicator_metadata": {
+            "adjudicator_id": "rev-a", "role": "distinct", "model_family": "fam-c",
+            "run_id": "run-a", "session_id": "sess-c", "timestamp": "2026-12-10T00:00:00+00:00",
+            "config_sha256": rb.config_sha256,
+            "sample_manifest_sha256": rb.sample_manifest_sha256,
+            "evidence_manifest_sha256": rb.evidence_manifest_sha256,
+            "prompt_sha256": rb.adjudicator_prompt_sha256,
+        },
     }]
-    adj_res = validate_adjudication_records(pkts_ok, va, vb_ok, adj_shared)
+    adj_res = validate_adjudication_records(pkts_ok, va, vb_ok, adj_shared, run_binding=rb)
     assert adj_res["valid"] is False
     assert any(e["error"] == "adjudicator_shares_reviewer_id" for e in adj_res["errors"])
     assert any(e["error"] == "adjudicator_shares_run_id" for e in adj_res["errors"])
@@ -862,18 +956,31 @@ def test_phase5_3_adversarial_contracts_and_isolation() -> None:
     assert any(e["error"] == "annotation_text_sha256_mismatch" for e in pref_res["errors"])
 
 
-def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path: Path) -> None:
+def _build_synthetic_validate_fixture(tmp_path: Path) -> tuple[Path, Path, Path, Path]:
+    from scientific_network.evaluation.phase5_cli import (
+        _PHASE5_ENTRY_MODULES,
+        _REQUIRED_REPORT_OUTPUTS,
+    )
     from scientific_network.quality.provenance import sha256_file
 
-    # Create isolated synthetic repo fixture
-    src_mod = tmp_path / "src" / "scientific_network" / "mod.py"
-    src_mod.parent.mkdir(parents=True)
-    src_mod.write_text("x = 1\n", encoding="utf-8")
+    src_mods_sha: dict[str, str] = {}
+    for mod in _PHASE5_ENTRY_MODULES:
+        mod_rel = Path("src", *mod.split(".")).with_suffix(".py")
+        mod_path = tmp_path / mod_rel
+        mod_path.parent.mkdir(parents=True, exist_ok=True)
+        mod_path.write_text("# stub\n", encoding="utf-8")
+        src_mods_sha[mod_rel.as_posix()] = sha256_file(mod_path)
     (tmp_path / "uv.lock").write_text("lock\n", encoding="utf-8")
 
     dummy = tmp_path / "dummy.json"
     dummy.write_text("{}", encoding="utf-8")
     dummy_sha = sha256_file(dummy)
+
+    (tmp_path / "configs").mkdir(exist_ok=True)
+    e4_cfg = tmp_path / "configs" / "evaluation-phase5-e4-extension-v1.yaml"
+    e4_cfg.write_text("extension_version: phase5-e4-extension-v1\n", encoding="utf-8")
+    tax_cfg = tmp_path / "configs" / "topics-release-v1.yaml"
+    tax_cfg.write_text("leaves: []\n", encoding="utf-8")
 
     cand = {
         k: "dummy.json"
@@ -881,16 +988,18 @@ def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path
             "base_graph_path", "enriched_graph_path", "source_manifest_path",
             "ledger_sqlite_path", "quarantine_path", "literal_surface_manifest_path",
             "bundle_manifest_path", "position_ledger_path",
-            "corrective_change_manifest_path", "taxonomy_config_path",
+            "corrective_change_manifest_path",
         )
     }
+    cand["taxonomy_config_path"] = "configs/topics-release-v1.yaml"
     for k in (
         "base_graph_sha256", "enriched_graph_sha256", "source_manifest_sha256",
         "ledger_sqlite_sha256", "quarantine_sha256", "literal_surface_manifest_sha256",
         "bundle_manifest_sha256", "position_ledger_sha256",
-        "corrective_change_manifest_sha256", "taxonomy_config_sha256",
+        "corrective_change_manifest_sha256",
     ):
         cand[k] = dummy_sha
+    cand["taxonomy_config_sha256"] = sha256_file(tax_cfg)
 
     src_dir = tmp_path / "pkg"
     src_dir.mkdir()
@@ -960,27 +1069,51 @@ def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path
         "targeted_risk_sample": "none",
         "pilot_status": "NOT_RUN",
     }
-    (rep_out / "scorecard.json").write_text(json.dumps(status_payload), encoding="utf-8")
-    (rep_out / "sample-manifest.json").write_text(json.dumps(status_payload), encoding="utf-8")
+    report_outputs_sha: dict[str, str] = {}
+    for rname in sorted(_REQUIRED_REPORT_OUTPUTS):
+        rp = rep_out / rname
+        rp.write_text(json.dumps(status_payload), encoding="utf-8")
+        report_outputs_sha[rname] = sha256_file(rp)
 
     manifest = {
         **status_payload,
+        "manifest_version": "phase5-artifact-manifest-v1",
         "protocol_version": "phase5-eval-v1",
+        "config_path": "cfg.yaml",
         "config_sha256": sha256_file(cfg_path),
-        "report_outputs_sha256": {
-            "scorecard.json": sha256_file(rep_out / "scorecard.json"),
-            "sample-manifest.json": sha256_file(rep_out / "sample-manifest.json"),
+        "sample_freeze_sha256": sha256_file(f_local),
+        "candidate_inputs_sha256": {
+            "base_graph": cand["base_graph_sha256"],
+            "enriched_graph": cand["enriched_graph_sha256"],
+            "source_manifest": cand["source_manifest_sha256"],
+            "literal_surface_manifest": cand["literal_surface_manifest_sha256"],
+            "bundle_manifest": cand["bundle_manifest_sha256"],
+            "position_ledger": cand["position_ledger_sha256"],
+            "quarantine": cand["quarantine_sha256"],
+            "taxonomy_config": cand["taxonomy_config_sha256"],
         },
+        "report_outputs_sha256": report_outputs_sha,
         "local_restricted_outputs_sha256": {
             "frozen-sample-ids.json": sha256_file(f_local),
         },
         "provenance": {
-            "source_modules_sha256": {"src/scientific_network/mod.py": sha256_file(src_mod)},
-            "configs_sha256": {"cfg.yaml": sha256_file(cfg_path)},
+            "source_modules_sha256": src_mods_sha,
+            "configs_sha256": {
+                "cfg.yaml": sha256_file(cfg_path),
+                "configs/evaluation-phase5-e4-extension-v1.yaml": sha256_file(e4_cfg),
+                "configs/topics-release-v1.yaml": sha256_file(tax_cfg),
+            },
             "dependency_lock_sha256": sha256_file(tmp_path / "uv.lock"),
         },
     }
     (rep_out / "artifact-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    mod_to_tamper = tmp_path / "src" / "scientific_network" / "evaluation" / "phase5_cli.py"
+    return cfg_path, local_out, rep_out, mod_to_tamper
+
+
+def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path: Path) -> None:
+    _, local_out, _, src_mod = _build_synthetic_validate_fixture(tmp_path)
+    orig_text = src_mod.read_text(encoding="utf-8")
 
     # Passes when untampered
     assert phase5_cli_main([
@@ -996,7 +1129,7 @@ def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path
             "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
         ])
     # Restore module, add unmanifested real verdict file -> strict validate fails
-    src_mod.write_text("x = 1\n", encoding="utf-8")
+    src_mod.write_text(orig_text, encoding="utf-8")
     extra = local_out / "verdicts.jsonl"
     extra.write_text("{}", encoding="utf-8")
     os.chmod(extra, 0o600)
@@ -1005,3 +1138,284 @@ def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path
             "--repo-root", str(tmp_path), "validate",
             "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
         ])
+
+
+# ---------------------------------------------------------------------------
+# Phase 5.4 regression tests (Findings 1-5)
+# ---------------------------------------------------------------------------
+
+def test_phase5_4_strict_validate_rejects_missing_required_fields_and_empty_pins(tmp_path: Path) -> None:
+    _, _, rep_out, _ = _build_synthetic_validate_fixture(tmp_path)
+    man_path = rep_out / "artifact-manifest.json"
+    base_manifest = json.loads(man_path.read_text(encoding="utf-8"))
+
+    # Complete valid manifest passes
+    assert phase5_cli_main([
+        "--repo-root", str(tmp_path), "validate",
+        "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+    ]) == 0
+
+    # Deleting each individual required top-level field must fail strict validate
+    for key in (
+        "manifest_version",
+        "protocol_version",
+        "config_path",
+        "config_sha256",
+        "candidate_inputs_sha256",
+        "sample_freeze_sha256",
+        "provenance",
+    ):
+        tampered = json.loads(json.dumps(base_manifest))
+        del tampered[key]
+        man_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with pytest.raises(ValueError):
+            phase5_cli_main([
+                "--repo-root", str(tmp_path), "validate",
+                "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+            ])
+
+    # Empty pin maps and missing expected module key must fail strict validate
+    for subkey in ("source_modules_sha256", "configs_sha256"):
+        tampered = json.loads(json.dumps(base_manifest))
+        tampered["provenance"][subkey] = {}
+        man_path.write_text(json.dumps(tampered), encoding="utf-8")
+        with pytest.raises(ValueError, match="Missing or empty required hash map"):
+            phase5_cli_main([
+                "--repo-root", str(tmp_path), "validate",
+                "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+            ])
+
+    tampered = json.loads(json.dumps(base_manifest))
+    tampered["provenance"]["source_modules_sha256"].pop(
+        "src/scientific_network/evaluation/phase5_contracts.py"
+    )
+    man_path.write_text(json.dumps(tampered), encoding="utf-8")
+    with pytest.raises(ValueError, match="Source module key coverage mismatch"):
+        phase5_cli_main([
+            "--repo-root", str(tmp_path), "validate",
+            "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+        ])
+
+    # Historical inspect mode succeeds on historical report even if provenance is absent
+    tampered_hist = json.loads(json.dumps(base_manifest))
+    del tampered_hist["provenance"]
+    man_path.write_text(json.dumps(tampered_hist), encoding="utf-8")
+    assert phase5_cli_main([
+        "--repo-root", str(tmp_path), "validate",
+        "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+        "--mode", "historical",
+    ]) == 0
+
+
+def test_phase5_4_topic_text_binding_strict_fail_closed() -> None:
+    import hashlib
+    from scientific_network.evaluation.phase5_metrics import score_weighted_paper_topics
+
+    design = [
+        {"paper_id": "p", "stratum": "s1", "stratum_population_n": 2, "stratum_sample_n": 1, "design_weight": 2.0},
+    ]
+    # Synthetic reproduction from Phase 5.3 review: no texts or expected hashes -> must fail closed!
+    with pytest.raises(ValueError, match="Strict topic scoring requires texts_by_paper"):
+        score_weighted_paper_topics(
+            design,
+            {"p": {"annotation_status": "complete", "topics": ["t"]}},
+            {"p": {"status": "compatible", "topics": []}},
+            ["t"],
+        )
+
+    # Expected hashes without manifest binding -> must fail closed!
+    h_p = hashlib.sha256(b"Paper P").hexdigest()
+    with pytest.raises(ValueError, match="expected_text_hashes_manifest_sha256"):
+        score_weighted_paper_topics(
+            design,
+            {"p": {"annotation_status": "complete", "annotation_text_sha256": h_p, "topics": ["t"]}},
+            {"p": {"status": "compatible", "annotation_text_sha256": h_p, "topics": []}},
+            ["t"],
+            expected_text_hashes_by_paper={"p": h_p},
+        )
+
+    # Manifest-bound expected hashes + valid matching SHA-256 on gold & pred (including empty topics: []) -> publishable!
+    ok_res = score_weighted_paper_topics(
+        design,
+        {"p": {"annotation_status": "complete", "annotation_text_sha256": h_p, "topics": ["t"]}},
+        {"p": {"status": "compatible", "annotation_text_sha256": h_p, "topics": []}},
+        ["t"],
+        expected_text_hashes_by_paper={"p": h_p},
+        expected_text_hashes_manifest_sha256="e" * 64,
+    )
+    assert ok_res["publishable"] is True
+    assert ok_res["diagnostics"]["empty_pred_papers"] == 1
+
+    # Missing annotation_text_sha256 on pred -> NOT publishable
+    bad_res = score_weighted_paper_topics(
+        design,
+        {"p": {"annotation_status": "complete", "annotation_text_sha256": h_p, "topics": ["t"]}},
+        {"p": {"status": "compatible", "topics": []}},
+        ["t"],
+        expected_text_hashes_by_paper={"p": h_p},
+        expected_text_hashes_manifest_sha256="e" * 64,
+    )
+    assert bad_res["publishable"] is False
+
+
+def test_phase5_4_reviewer_run_binding_and_cli_propagation(tmp_path: Path) -> None:
+    from scientific_network.evaluation.phase5_contracts import (
+        validate_reviewer_independence,
+        validate_verdict_provenance,
+    )
+
+    rb = _make_syn_run_binding(tmp_path)
+    pkts = [
+        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [_syn_ev("e1")]},
+    ]
+    va_arb = [
+        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")},
+    ]
+    vb_arb = [
+        {"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")},
+    ]
+
+    # Strict without run_binding fails closed even when hashes are well-formed 64-hex
+    prov_no_rb = validate_verdict_provenance(va_arb)
+    assert prov_no_rb["valid"] is False
+    assert any(e["error"] == "missing_trusted_run_binding" for e in prov_no_rb["errors"])
+    indep_no_rb = validate_reviewer_independence(va_arb, vb_arb)
+    assert indep_no_rb["valid"] is False
+    assert indep_no_rb["protocol_binding_verified"] is False
+
+    # Cross-batch evidence_manifest_sha256 mismatch rejected even in diagnostic mode
+    vb_diff_ev = json.loads(json.dumps(vb_arb))
+    vb_diff_ev[0]["reviewer_metadata"]["evidence_manifest_sha256"] = "f" * 64
+    indep_diag_bad = validate_reviewer_independence(va_arb, vb_diff_ev, strict=False)
+    assert indep_diag_bad["valid"] is False
+    assert any(e["error"] == "cross_batch_evidence_manifest_sha256_mismatch" for e in indep_diag_bad["errors"])
+
+    # CLI paths fail closed (exit 2) when trusted binding files omitted, and pass (exit 0) when provided
+    pkts_p = tmp_path / "pkts.jsonl"
+    va_p = tmp_path / "va.jsonl"
+    vb_p = tmp_path / "vb.jsonl"
+    adj_p = tmp_path / "adj.jsonl"
+    out_p = tmp_path / "out.json"
+    pkts_p.write_text(json.dumps(pkts[0]) + "\n", encoding="utf-8")
+    va_bound = [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_bound_meta(rb, role="a", reviewer_id="rev-a", model_family="fam-a", run_id="run-a", session_id="sess-a")}]
+    vb_bound = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_bound_meta(rb, role="b", reviewer_id="rev-b", model_family="fam-b", run_id="run-b", session_id="sess-b")}]
+    adj_bound = [{
+        "unit_id": "u1",
+        "reviewer_a_verdict": "CORRECT",
+        "reviewer_b_verdict": "INCORRECT",
+        "verdict": "CORRECT",
+        "evidence_refs": ["e1"],
+        "justification": "resolved",
+        "adjudicator_metadata": {
+            "adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c",
+            "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00",
+            "config_sha256": rb.config_sha256,
+            "sample_manifest_sha256": rb.sample_manifest_sha256,
+            "evidence_manifest_sha256": rb.evidence_manifest_sha256,
+            "prompt_sha256": rb.adjudicator_prompt_sha256,
+        },
+    }]
+    va_p.write_text(json.dumps(va_bound[0]) + "\n", encoding="utf-8")
+    vb_p.write_text(json.dumps(vb_bound[0]) + "\n", encoding="utf-8")
+    adj_p.write_text(json.dumps(adj_bound[0]) + "\n", encoding="utf-8")
+
+    # Without binding files -> exit 2
+    assert phase5_cli_main(["import-validated-labels", "--packets", str(pkts_p), "--verdicts", str(va_p), "--output", str(out_p)]) == 2
+    assert phase5_cli_main(["validate-verdicts", "--packets", str(pkts_p), "--verdicts-a", str(va_p), "--verdicts-b", str(vb_p), "--output", str(out_p)]) == 2
+    assert phase5_cli_main(["validate-adjudications", "--packets", str(pkts_p), "--verdicts-a", str(va_p), "--verdicts-b", str(vb_p), "--adjudications", str(adj_p), "--output", str(out_p)]) == 2
+
+    # With trusted binding files -> exit 0
+    bind_args = [
+        "--config", rb.config_path,
+        "--sample-manifest", rb.sample_manifest_path,
+        "--evidence-manifest", rb.evidence_manifest_path,
+        "--prompt-a", rb.prompt_a_path,
+    ]
+    assert phase5_cli_main(["import-validated-labels", "--packets", str(pkts_p), "--verdicts", str(va_p), "--output", str(out_p), *bind_args]) == 0
+    assert phase5_cli_main(["validate-verdicts", "--packets", str(pkts_p), "--verdicts-a", str(va_p), "--verdicts-b", str(vb_p), "--output", str(out_p), *bind_args, "--prompt-b", rb.prompt_b_path]) == 0
+    assert phase5_cli_main(["validate-adjudications", "--packets", str(pkts_p), "--verdicts-a", str(va_p), "--verdicts-b", str(vb_p), "--adjudications", str(adj_p), "--output", str(out_p), *bind_args, "--prompt-b", rb.prompt_b_path, "--adjudicator-prompt", rb.adjudicator_prompt_path]) == 0
+
+
+def test_phase5_4_verdict_validator_in_source_content_and_affiliation_estimand() -> None:
+    # 1. Missing session_id / model_version / hash fields rejected in strict validate_verdict_records
+    pkts_in_src = [
+        {
+            "unit_id": "u_bad_ev",
+            "task": "uses_method",
+            "evidence": [
+                {"evidence_id": "ev_empty", "has_accessible_content": True, "task_evidence_usable": False, "excerpt": None},
+            ],
+        },
+        {
+            "unit_id": "u_lit",
+            "task": "uses_method",
+            "evidence": [
+                {
+                    "evidence_id": "ev_lit",
+                    "has_accessible_content": True,
+                    "task_evidence_usable": True,
+                    "literal_surface": {"canonical_surface": "BERT", "spans": [{"start": 0, "end": 4}], "text_sha256": "a" * 64},
+                }
+            ],
+        },
+        {
+            "unit_id": "u_abs",
+            "task": "uses_method",
+            "evidence": [],
+        },
+    ]
+    bad_meta = dict(_syn_meta())
+    del bad_meta["session_id"]
+    v_test = [
+        {"unit_id": "u_bad_ev", "verdict": "CORRECT", "evidence_refs": ["ev_empty"], "reason_code": "ok", "justification": "empty", "reviewer_metadata": _syn_meta()},
+        {"unit_id": "u_lit", "verdict": "CORRECT", "evidence_refs": ["ev_lit"], "reason_code": "ok", "justification": "valid literal", "reviewer_metadata": bad_meta},
+        {"unit_id": "u_abs", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "no_ev", "justification": "abstain", "reviewer_metadata": _syn_meta()},
+    ]
+    res = validate_verdict_records(pkts_in_src, v_test, strict=True)
+    assert res["is_complete"] is False
+    assert any(e["unit_id"] == "u_bad_ev" and e["error"] == "locator_only_or_unavailable_evidence_refs" for e in res["errors"])
+    assert any(e["unit_id"] == "u_lit" and e["error"] == "missing_provenance_field:session_id" for e in res["errors"])
+    assert "u_abs" not in res["invalid_ids"]
+
+    # Valid literal_surface + full provenance passes
+    v_ok = [
+        {"unit_id": "u_lit", "verdict": "CORRECT", "evidence_refs": ["ev_lit"], "reason_code": "ok", "justification": "valid literal", "reviewer_metadata": _syn_meta()},
+    ]
+    assert validate_verdict_records([pkts_in_src[1]], v_ok, strict=True)["is_complete"] is True
+
+    # 2. Affiliation estimand distinction (Finding 5)
+    pkt_aff_partial = [{
+        "unit_id": "aff1",
+        "task": "affiliation_observation",
+        "claim": {"subject_id": "r1", "paper_id": "p1", "organization_id": "org:1"},
+        "affiliation_evidence_dimensions": {
+            "byline_position_aligned": True,
+            "author_specific_institution_string_present": True,
+            "partial_attribution_available": True,
+            "org_identity_alias_country_corroborated": False,
+            "full_triple_factual_correctness_eligible": False,
+        },
+        "evidence": [{
+            "evidence_id": "indep:proceedings:p1",
+            "has_accessible_content": True,
+            "task_evidence_usable": True,
+            "eligible_for_partial_attribution": True,
+            "org_identity_alias_country_corroborated": False,
+            "eligible_for_factual_correctness": True,  # even if mistakenly True, org_id uncorroborated blocks full triple!
+            "excerpt": "Author at MIT",
+            "source_locator": "https://example.org/p1",
+        }],
+    }]
+    v_aff_decided = [{"unit_id": "aff1", "verdict": "CORRECT", "evidence_refs": ["indep:proceedings:p1"], "reason_code": "ok", "justification": "partial only", "reviewer_metadata": _syn_meta()}]
+    res_aff_bad = validate_verdict_records(pkt_aff_partial, v_aff_decided, strict=True)
+    assert res_aff_bad["is_complete"] is False
+    assert any(e["error"] == "insufficient_independent_evidence_for_factual_verdict" for e in res_aff_bad["errors"])
+
+    v_aff_unv = [{"unit_id": "aff1", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "org_id_uncorroborated", "justification": "partial attribution only", "reviewer_metadata": _syn_meta()}]
+    assert validate_verdict_records(pkt_aff_partial, v_aff_unv, strict=True)["is_complete"] is True
+
+    # When org_identity_alias_country_corroborated is True, full-triple CORRECT is accepted
+    pkt_aff_full = json.loads(json.dumps(pkt_aff_partial))
+    pkt_aff_full[0]["evidence"][0]["org_identity_alias_country_corroborated"] = True
+    pkt_aff_full[0]["affiliation_evidence_dimensions"]["org_identity_alias_country_corroborated"] = True
+    assert validate_verdict_records(pkt_aff_full, v_aff_decided, strict=True)["is_complete"] is True

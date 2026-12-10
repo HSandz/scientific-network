@@ -584,7 +584,9 @@ def build_all_packets(
             dimensions = {
                 "byline_position_aligned": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("byline_position_aligned")),
                 "author_specific_institution_string_present": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("author_specific_institution_string_present")),
+                "partial_attribution_available": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("partial_attribution_available")),
                 "org_identity_alias_country_corroborated": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("org_identity_alias_country_corroborated")),
+                "full_triple_factual_correctness_eligible": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("full_triple_factual_correctness_eligible")),
             }
         elif task == "organization_sector":
             dimensions = {

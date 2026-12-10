@@ -1318,6 +1318,7 @@ class EvidenceBundleBuilder:
                     "ijcai_authors_text": parsed.get("ijcai_authors_text"),
                     "alignment": {k: v for k, v in alignment.items() if k != "matched_author"},
                 }
+                org_id_corroborated = False
                 e_str = json.dumps(excerpt_obj, sort_keys=True, ensure_ascii=False)
                 packet["evidence"].append({
                     "evidence_id": f"indep:proceedings:{pid}",
@@ -1340,10 +1341,12 @@ class EvidenceBundleBuilder:
                     "parsed_record_available": True,
                     "has_accessible_content": has_author_inst,
                     "task_evidence_usable": has_author_inst,
-                    "eligible_for_factual_correctness": has_author_inst,
+                    "eligible_for_partial_attribution": has_author_inst,
+                    "org_identity_alias_country_corroborated": org_id_corroborated,
+                    "eligible_for_factual_correctness": bool(has_author_inst and org_id_corroborated),
                     "construction_source_overlap": False,
                     "availability_reason": (
-                        "author_specific_institution_present"
+                        "partial_author_institution_attribution_only_org_id_uncorroborated"
                         if has_author_inst
                         else "missing_author_alignment_or_institution"
                     ),
@@ -1371,6 +1374,8 @@ class EvidenceBundleBuilder:
                     "parsed_record_available": False,
                     "has_accessible_content": False,
                     "task_evidence_usable": False,
+                    "eligible_for_partial_attribution": False,
+                    "org_identity_alias_country_corroborated": False,
                     "eligible_for_factual_correctness": False,
                     "construction_source_overlap": False,
                     "availability_reason": rec.get("error") or "unavailable",
@@ -1379,9 +1384,15 @@ class EvidenceBundleBuilder:
         packet["affiliation_evidence_dimensions"] = {
             "byline_position_aligned": byline_aligned,
             "author_specific_institution_string_present": has_author_inst,
+            "partial_attribution_available": has_author_inst,
             "org_identity_alias_country_corroborated": False,
+            "full_triple_factual_correctness_eligible": False,
             "temporal_applicability_present": bool(nodes_by_id[pid].get("properties", {}).get("year")),
-            "note": "Publisher affiliation string supports paper-author attribution only; does not independently establish unique organization ID.",
+            "note": (
+                "Publisher affiliation string supports partial paper-author attribution only, not full "
+                "researcher-paper-canonical-organization factual correctness; full-triple decided verdicts "
+                "require independent organization-linking corroboration."
+            ),
         }
 
     def _enrich_cites(

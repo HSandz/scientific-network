@@ -24,21 +24,154 @@ FACTUAL_CORRECTNESS_TASKS = frozenset({
 })
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
+_PROVENANCE_FIELDS = (
+    "reviewer_id",
+    "model_family",
+    "model_id",
+    "model_version",
+    "provider",
+    "run_id",
+    "session_id",
+    "prompt_sha256",
+    "config_sha256",
+    "sample_manifest_sha256",
+    "evidence_manifest_sha256",
+    "timestamp",
+)
+
+_HASH_PROVENANCE_FIELDS = (
+    "prompt_sha256",
+    "config_sha256",
+    "sample_manifest_sha256",
+    "evidence_manifest_sha256",
+)
+
+_BATCH_UNIFORM_FIELDS = (
+    "reviewer_id",
+    "model_family",
+    "model_id",
+    "model_version",
+    "provider",
+    "run_id",
+    "session_id",
+    "prompt_sha256",
+    "config_sha256",
+    "sample_manifest_sha256",
+    "evidence_manifest_sha256",
+)
+
 
 def _is_valid_sha256(val: Any) -> bool:
     return isinstance(val, str) and bool(_SHA256_RE.match(val))
 
 
-def _is_factual_evidence_eligible(ev: dict[str, Any]) -> bool:
-    """True only when an evidence item has accessible content and is eligible for factual correctness."""
-    if ev.get("has_accessible_content") is not True:
+def _is_usable_evidence_item(ev: Any) -> bool:
+    """True only when evidence has accessible/usable flags, concrete content, and recorded lineage."""
+    if not isinstance(ev, dict):
+        return False
+    if ev.get("has_accessible_content") is not True or ev.get("task_evidence_usable") is not True:
+        return False
+
+    excerpt = ev.get("excerpt")
+    has_excerpt = isinstance(excerpt, str) and bool(excerpt.strip())
+
+    lit = ev.get("literal_surface")
+    has_lit = isinstance(lit, dict) and bool(
+        lit.get("spans") or lit.get("raw_surface_parts") or lit.get("canonical_surface")
+    )
+
+    wd = ev.get("wikidata")
+    has_wd = isinstance(wd, dict) and len(wd) > 0
+
+    wp = ev.get("wikipedia")
+    has_wp = isinstance(wp, dict) and len(wp) > 0
+
+    if not (has_excerpt or has_lit or has_wd or has_wp):
+        return False
+
+    lit_sha = lit.get("text_sha256") if isinstance(lit, dict) else None
+    has_lineage = any(
+        isinstance(v, str) and bool(v.strip())
+        for v in (
+            ev.get("source_file_sha256"),
+            ev.get("raw_response_sha256"),
+            ev.get("canonical_excerpt_sha256"),
+            ev.get("text_sha256"),
+            lit_sha,
+            ev.get("source_locator"),
+            ev.get("canonical_url"),
+            ev.get("source_url"),
+            ev.get("source"),
+        )
+    )
+    return has_lineage
+
+
+def _is_factual_evidence_eligible(
+    ev: dict[str, Any],
+    *,
+    pkt: dict[str, Any] | None = None,
+) -> bool:
+    """True only when an evidence item is usable and eligible for full factual correctness."""
+    if not _is_usable_evidence_item(ev):
         return False
     if "eligible_for_factual_correctness" in ev:
-        return ev.get("eligible_for_factual_correctness") is True
-    return (
-        ev.get("evidence_level") == "independent_corroboration"
-        and ev.get("construction_source_overlap") is False
-    )
+        eligible = ev.get("eligible_for_factual_correctness") is True
+    else:
+        eligible = (
+            ev.get("evidence_level") == "independent_corroboration"
+            and ev.get("construction_source_overlap") is False
+        )
+    if not eligible:
+        return False
+    if pkt is not None and pkt.get("task") == "affiliation_observation" and (pkt.get("claim") or {}).get("organization_id"):
+        dim = pkt.get("affiliation_evidence_dimensions") or {}
+        if ev.get("org_identity_alias_country_corroborated") is not True and dim.get("org_identity_alias_country_corroborated") is not True:
+            return False
+    return True
+
+
+def _validate_verdict_evidence_refs(
+    pkt: dict[str, Any],
+    verdict: str,
+    refs: Any,
+    *,
+    strict: bool = True,
+) -> list[str]:
+    """Validate evidence_refs against packet evidence, usability, content, lineage, and factual eligibility."""
+    supplied = pkt.get("evidence", [])
+    if not isinstance(supplied, list):
+        return ["invalid_packet_evidence_list"]
+    supplied_by_id: dict[str, dict[str, Any]] = {}
+    for ev in supplied:
+        eid = ev.get("evidence_id") if isinstance(ev, dict) else None
+        if not isinstance(eid, str) or not eid:
+            return ["invalid_packet_evidence_id"]
+        if eid in supplied_by_id:
+            return ["duplicate_packet_evidence_id"]
+        supplied_by_id[eid] = ev
+
+    if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+        return ["evidence_refs_not_list"]
+    if len(refs) != len(set(refs)):
+        return ["duplicate_evidence_refs"]
+    bad_refs = [r for r in refs if r not in supplied_by_id]
+    if bad_refs:
+        return [f"fabricated_evidence_refs:{bad_refs}"]
+
+    if verdict in {"CORRECT", "INCORRECT"}:
+        if not refs:
+            return ["missing_evidence_refs_for_decided_verdict"]
+        if strict:
+            usable_refs = [r for r in refs if _is_usable_evidence_item(supplied_by_id[r])]
+        else:
+            usable_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content", True)]
+        if not usable_refs:
+            return ["locator_only_or_unavailable_evidence_refs"]
+        if strict and pkt.get("task") in FACTUAL_CORRECTNESS_TASKS:
+            if not any(_is_factual_evidence_eligible(supplied_by_id[r], pkt=pkt) for r in usable_refs):
+                return ["insufficient_independent_evidence_for_factual_verdict"]
+    return []
 
 
 def _safe_div(num: float, den: float) -> float | None:
@@ -51,14 +184,41 @@ def validate_verdict_records(
     *,
     require_complete: bool = True,
     strict: bool = True,
+    expected_prompt_sha256: str | None = None,
+    expected_config_sha256: str | None = None,
+    expected_sample_manifest_sha256: str | None = None,
+    expected_evidence_manifest_sha256: str | None = None,
+    run_binding: Any | None = None,
+    reviewer_role: str = "a",
 ) -> dict[str, Any]:
-    """Validate reviewer verdict records against frozen packets and evidence references."""
+    """Validate reviewer verdict records against frozen packets, evidence content/lineage, and provenance."""
     packets_by_id = {p["unit_id"]: p for p in packets}
     if len(packets_by_id) != len(packets):
         raise ValueError("Duplicate packet unit_id")
     verdicts_by_id: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, str]] = []
     invalid_ids: set[str] = set()
+    batch_values: dict[str, set[str]] = {k: set() for k in _BATCH_UNIFORM_FIELDS}
+
+    expected_map: dict[str, str | None] = {
+        "prompt_sha256": expected_prompt_sha256,
+        "config_sha256": expected_config_sha256,
+        "sample_manifest_sha256": expected_sample_manifest_sha256,
+        "evidence_manifest_sha256": expected_evidence_manifest_sha256,
+    }
+    if run_binding is not None:
+        rb_prompt = getattr(run_binding, "prompt_b_sha256", None) if reviewer_role == "b" else getattr(run_binding, "prompt_a_sha256", None)
+        rb_map = {
+            "prompt_sha256": rb_prompt,
+            "config_sha256": getattr(run_binding, "config_sha256", None),
+            "sample_manifest_sha256": getattr(run_binding, "sample_manifest_sha256", None),
+            "evidence_manifest_sha256": getattr(run_binding, "evidence_manifest_sha256", None),
+        }
+        for k, rb_val in rb_map.items():
+            if expected_map[k] is not None and rb_val is not None and expected_map[k] != rb_val:
+                errors.append({"unit_id": "*", "error": f"conflicting_expected_{k}"})
+            if rb_val is not None:
+                expected_map[k] = rb_val
 
     for rec in verdicts:
         uid = rec.get("unit_id")
@@ -77,42 +237,13 @@ def validate_verdict_records(
             invalid_ids.add(uid)
             continue
 
-        # Validate evidence_refs against packet supplied evidence
         pkt = packets_by_id[uid]
-        supplied_by_id = {ev["evidence_id"]: ev for ev in pkt.get("evidence", [])}
-        refs = rec.get("evidence_refs", [])
-        if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
-            errors.append({"unit_id": uid, "error": "evidence_refs_not_list"})
+        ref_errors = _validate_verdict_evidence_refs(pkt, v, rec.get("evidence_refs", []), strict=strict)
+        if ref_errors:
+            for err in ref_errors:
+                errors.append({"unit_id": uid, "error": err})
             invalid_ids.add(uid)
             continue
-        if len(refs) != len(set(refs)):
-            errors.append({"unit_id": uid, "error": "duplicate_evidence_refs"})
-            invalid_ids.add(uid)
-            continue
-        bad_refs = [r for r in refs if r not in supplied_by_id]
-        if bad_refs:
-            errors.append({"unit_id": uid, "error": f"fabricated_evidence_refs:{bad_refs}"})
-            invalid_ids.add(uid)
-            continue
-
-        if v in {"CORRECT", "INCORRECT"}:
-            if not refs:
-                errors.append({"unit_id": uid, "error": "missing_evidence_refs_for_decided_verdict"})
-                invalid_ids.add(uid)
-                continue
-            if strict:
-                accessible_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content") is True]
-            else:
-                accessible_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content", True)]
-            if not accessible_refs:
-                errors.append({"unit_id": uid, "error": "locator_only_or_unavailable_evidence_refs"})
-                invalid_ids.add(uid)
-                continue
-            if strict and pkt.get("task") in FACTUAL_CORRECTNESS_TASKS:
-                if not any(_is_factual_evidence_eligible(supplied_by_id[r]) for r in accessible_refs):
-                    errors.append({"unit_id": uid, "error": "insufficient_independent_evidence_for_factual_verdict"})
-                    invalid_ids.add(uid)
-                    continue
 
         if pkt.get("task") == "organization_sector" and pkt.get("claim", {}).get("stated_sector") == "unknown" and v != "UNVERIFIABLE":
             errors.append({"unit_id": uid, "error": "unknown_sector_is_abstention"})
@@ -121,11 +252,44 @@ def validate_verdict_records(
             errors.append({"unit_id": uid, "error": "missing_reason_code_or_justification"})
             invalid_ids.add(uid)
 
-        meta = rec.get("reviewer_metadata") or {}
-        required_meta = ("reviewer_id", "model_family", "model_id", "provider", "run_id", "timestamp")
-        if not isinstance(meta, dict) or any(not isinstance(meta.get(k), str) or not meta[k].strip() for k in required_meta):
-            errors.append({"unit_id": uid, "error": "incomplete_reviewer_metadata"})
-            invalid_ids.add(uid)
+        meta = rec.get("reviewer_metadata")
+        if strict:
+            rec_meta_ok = True
+            if not isinstance(meta, dict):
+                errors.append({"unit_id": uid, "error": "incomplete_reviewer_metadata"})
+                invalid_ids.add(uid)
+                rec_meta_ok = False
+            else:
+                for field in _PROVENANCE_FIELDS:
+                    val = meta.get(field)
+                    if not isinstance(val, str) or not val.strip():
+                        errors.append({"unit_id": uid, "error": f"missing_provenance_field:{field}"})
+                        rec_meta_ok = False
+                for hfield in _HASH_PROVENANCE_FIELDS:
+                    hval = meta.get(hfield)
+                    if isinstance(hval, str) and hval.strip() and not _is_valid_sha256(hval):
+                        errors.append({"unit_id": uid, "error": f"invalid_sha256_format:{hfield}"})
+                        rec_meta_ok = False
+                    exp = expected_map[hfield]
+                    if exp is not None and hval != exp:
+                        errors.append({"unit_id": uid, "error": f"{hfield}_mismatch"})
+                        rec_meta_ok = False
+                for bfield in _BATCH_UNIFORM_FIELDS:
+                    bval = meta.get(bfield)
+                    if isinstance(bval, str) and bval.strip():
+                        batch_values[bfield].add(bval)
+            if not rec_meta_ok:
+                invalid_ids.add(uid)
+        else:
+            required_meta = ("reviewer_id", "model_family", "model_id", "provider", "run_id", "timestamp")
+            if not isinstance(meta, dict) or any(not isinstance(meta.get(k), str) or not meta[k].strip() for k in required_meta):
+                errors.append({"unit_id": uid, "error": "incomplete_reviewer_metadata"})
+                invalid_ids.add(uid)
+
+    if strict:
+        for bfield, vals in batch_values.items():
+            if len(vals) > 1:
+                errors.append({"unit_id": "*", "error": f"mixed_{bfield}_in_batch:{sorted(vals)}"})
 
     missing_ids = [uid for uid in packets_by_id if uid not in verdicts_by_id]
     is_complete = (len(missing_ids) == 0) and (len(invalid_ids) == 0) and (len(errors) == 0)
@@ -1297,6 +1461,7 @@ def score_weighted_paper_topics(
     strict: bool = True,
     texts_by_paper: dict[str, str] | None = None,
     expected_text_hashes_by_paper: dict[str, str] | None = None,
+    expected_text_hashes_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Design-weighted multi-label 16-leaf topic P/R/F1, coverage, and uncertainty."""
     if len(set(taxonomy_leaf_ids)) != len(taxonomy_leaf_ids):
@@ -1309,6 +1474,19 @@ def score_weighted_paper_topics(
     if set(pred_records) - frame_ids:
         raise ValueError("Topic predictions contain paper_id outside frozen sample frame")
 
+    if strict:
+        if texts_by_paper is None and expected_text_hashes_by_paper is None:
+            raise ValueError(
+                "Strict topic scoring requires texts_by_paper and/or manifest-bound "
+                "expected_text_hashes_by_paper for every sampled paper"
+            )
+        if texts_by_paper is None and expected_text_hashes_by_paper is not None:
+            if not _is_valid_sha256(expected_text_hashes_manifest_sha256):
+                raise ValueError(
+                    "Strict topic scoring with expected_text_hashes_by_paper alone requires "
+                    "a valid expected_text_hashes_manifest_sha256 binding"
+                )
+
     status_counts: Counter[str] = Counter()
     complete_pids: list[str] = []
     missing_pred_n = 0
@@ -1320,15 +1498,18 @@ def score_weighted_paper_topics(
     for pid in sorted(frame_ids):
         expected_sha: str | None = None
         if texts_by_paper is not None:
-            if pid not in texts_by_paper:
+            if pid not in texts_by_paper or not isinstance(texts_by_paper[pid], str):
                 raise ValueError(f"Missing text for sampled paper {pid}")
             expected_sha = hashlib.sha256(texts_by_paper[pid].encode("utf-8")).hexdigest()
         if expected_text_hashes_by_paper is not None:
             if pid not in expected_text_hashes_by_paper:
                 raise ValueError(f"Missing expected hash for sampled paper {pid}")
-            if expected_sha is not None and expected_sha != expected_text_hashes_by_paper[pid]:
+            exp_val = expected_text_hashes_by_paper[pid]
+            if not _is_valid_sha256(exp_val):
+                raise ValueError(f"Invalid expected text SHA-256 for sampled paper {pid}")
+            if expected_sha is not None and expected_sha != exp_val:
                 raise ValueError(f"Paper text does not match frozen expected SHA-256 for {pid}")
-            expected_sha = expected_text_hashes_by_paper[pid]
+            expected_sha = exp_val
 
         g_rec = gold_records.get(pid)
         p_rec = pred_records.get(pid)
@@ -1337,9 +1518,9 @@ def score_weighted_paper_topics(
             raise ValueError(f"Invalid annotation_status {g_status!r} for {pid}")
         status_counts[g_status] += 1
 
-        if strict and g_rec is not None and expected_sha is not None:
+        if strict and g_rec is not None:
             g_hash = g_rec.get("annotation_text_sha256")
-            if not _is_valid_sha256(g_hash) or g_hash != expected_sha:
+            if not _is_valid_sha256(g_hash) or expected_sha is None or g_hash != expected_sha:
                 invalid_gold_hash_n += 1
 
         if p_rec is None:
@@ -1351,7 +1532,7 @@ def score_weighted_paper_topics(
             p_hash = p_rec.get("annotation_text_sha256")
             if strict:
                 p_status_ok = p_status in ALLOWED_TOPIC_PRED_STATUSES
-                p_hash_ok = (expected_sha is None) or (_is_valid_sha256(p_hash) and p_hash == expected_sha)
+                p_hash_ok = expected_sha is not None and _is_valid_sha256(p_hash) and p_hash == expected_sha
             else:
                 p_status_ok = p_status not in {"missing", "missing_artifact", "incompatible_text_snapshot"}
                 p_hash_ok = True
