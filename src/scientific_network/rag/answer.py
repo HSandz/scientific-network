@@ -656,6 +656,15 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     return errors
 
 
+#: First word of a writer reply that reports an unfinished retrieval instead of an answer.
+INCOMPLETE_MARK = "INCOMPLETE:"
+_INCOMPLETE_RULE = (
+    "\n- First check that the results measure what the question asks about, for the entities it asks about. If a needed "
+    f"query was not run, do not answer: reply only '{INCOMPLETE_MARK}' and one short English sentence saying what still "
+    "has to be retrieved. A zero, a tie, a short list or no match is an answer, not an unfinished retrieval."
+)
+
+
 def write_answer(
     question: str,
     steps: list[dict[str, Any]],
@@ -665,8 +674,11 @@ def write_answer(
     language: str = "en",
     standalone: str | None = None,
     assumptions: list[str] | None = None,
+    may_report_incomplete: bool = False,
 ) -> dict[str, Any]:
-    """The model's answer if it passes the checks (one retry), else a per-kind summary."""
+    """The model's answer if it passes the checks (one retry), else a per-kind summary.
+
+    With ``may_report_incomplete`` the model may instead name what was not retrieved, returned as ``incomplete``."""
     t_start = time.monotonic()
     steps = [s for s in steps if not final_numbers or s["step"] in final_numbers]
     scope_rewritten = any(step.get("scope_rewrites") for step in steps)
@@ -695,7 +707,12 @@ def write_answer(
         system += ("\nThe app lists the rows under your answer. In one or two sentences give the answer: for a paper "
                    "list, the matching count (population_papers); for a ranking or series, the leader or main pattern. "
                    "The rows you see may be only the first few, so never describe all of them or how many there are.")
+    may_report_incomplete = may_report_incomplete and not text_only and not findings_steps
+    if may_report_incomplete:
+        system += _INCOMPLETE_RULE
     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
+    if may_report_incomplete:
+        version += "-incomplete"
     if findings_steps:
         version = "ask-answer-findings-v2.1"
     elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
@@ -757,6 +774,14 @@ def write_answer(
             errors = [str(exc)]
             continue
         text = result.content.strip()
+        if may_report_incomplete and text.startswith(INCOMPLETE_MARK):
+            w_tok = _meter_call_tokens(llm, base_tokens)
+            return {
+                "answer": "", "source": "incomplete", "errors": [], "attempts": attempt + 1,
+                "incomplete": " ".join(text.removeprefix(INCOMPLETE_MARK).split())[:300],
+                "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+                "writer_s": round(time.monotonic() - t_start, 4), "prompt_version": version,
+            }
         if listed or findings_steps:
             text = "\n".join(line for line in text.splitlines() if not _LIST_LINE_RE.match(line)).strip()
         errors = (
@@ -764,6 +789,8 @@ def write_answer(
             + check_hybrid_prose(text, steps, asked)
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
+        if text.startswith(INCOMPLETE_MARK):
+            errors.append("answer from the results given, even if they are only part of what was asked")
         if not errors:
             final_text = "\n".join([text, *additions])
             w_tok = _meter_call_tokens(llm, base_tokens)
