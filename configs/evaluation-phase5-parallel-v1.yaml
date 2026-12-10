@@ -1,0 +1,85 @@
+schema_version: 1
+runner_version: phase5-parallel-v1
+evaluation_status: NOT_STARTED
+execution_authorized: false
+
+canonical_v5:
+  canonical_config_path: configs/evaluation-phase5-v5.yaml
+  canonical_config_sha256: a362645595b098854039449e460a1b7769063aadfe8e10ba5285115e69605b61
+  local_v5_dir: data/processed/data-quality-phase5-v5
+  report_v5_dir: reports/data-quality-phase5-v5
+  frozen_sample_ids_sha256: a8058afd2381f6405e4e9d79904572ff97f1b7c72b7657f158111c89bc811e9f
+  expected_main_claims: 527
+  expected_main_papers: 100
+  expected_items_per_provider: 627
+  expected_total_invocations: 1881
+
+default_run_dir: reports/runs/phase5-main-parallel-v1
+
+scheduling:
+  max_slots_per_provider: 5
+  global_max_slots: 15
+  default_target_slots_per_provider: 5
+  optional_ramp_schedule: [1, 3, 5]
+  one_item_per_session: true
+  inventory_poll_interval_seconds: 5.0
+  heartbeat_interval_seconds: 5.0
+  lease_timeout_seconds: 900.0
+  invocation_timeout_seconds: 600.0
+  shutdown_grace_seconds: 60.0
+  partial_fsync_interval_seconds: 1.0
+
+retry_and_failure:
+  max_network_retries: 2
+  backoff_base_seconds: 5.0
+  backoff_max_seconds: 300.0
+  max_schema_repair_retries: 1
+  auto_retry_unknown_outcome: false
+  hard_quota_global_pause: true
+  auth_error_global_pause: true
+
+providers:
+  gpt:
+    reviewer_family: gpt
+    cli_binary: codex
+    configured_provider: 9router
+    configured_model_alias: gpt-6.2-sol
+    configured_effort: low
+    quota_probe_mode: none_unknown
+    isolation_controls:
+      - empty_workdir
+      - ephemeral
+      - ignore_user_config
+      - ignore_rules
+      - sandbox_read_only
+      - disable_apps_hooks_memories_plugins_shell_sleep_browser_automation
+  claude:
+    reviewer_family: claude
+    cli_binary: claude
+    configured_provider: anthropic_claude_code
+    configured_model_alias: opus
+    configured_effort: low
+    quota_probe_mode: none_unknown
+    isolation_controls:
+      - empty_workdir
+      - safe_mode
+      - tools_empty
+      - strict_mcp_config
+      - disable_slash_commands
+      - no_session_persistence
+  gemini:
+    reviewer_family: gemini
+    cli_binary: agy
+    configured_provider: google_antigravity_agy
+    configured_model_alias: gemini-4-neon-low
+    configured_effort: low
+    quota_probe_mode: agy_usage_json
+    isolation_controls:
+      - empty_workdir
+      - new_project
+      - mode_plan
+      - sandbox
+      - disable_slash_commands
+      - settings_no_title_hook
+      - env_no_orca_hook
+      - stream_json_stdin
