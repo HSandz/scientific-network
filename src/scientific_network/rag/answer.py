@@ -656,7 +656,7 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     return errors
 
 
-#: First word of a writer reply that reports an unfinished retrieval instead of an answer.
+#: Reports an unfinished retrieval instead of an answer. A small model may write it after a sentence, not first.
 INCOMPLETE_MARK = "INCOMPLETE:"
 _INCOMPLETE_RULE = (
     "\n- First check that the results measure what the question asks about, for the entities it asks about. If a needed "
@@ -774,11 +774,11 @@ def write_answer(
             errors = [str(exc)]
             continue
         text = result.content.strip()
-        if may_report_incomplete and text.startswith(INCOMPLETE_MARK):
+        if may_report_incomplete and INCOMPLETE_MARK in text:
             w_tok = _meter_call_tokens(llm, base_tokens)
             return {
                 "answer": "", "source": "incomplete", "errors": [], "attempts": attempt + 1,
-                "incomplete": " ".join(text.removeprefix(INCOMPLETE_MARK).split())[:300],
+                "incomplete": " ".join(text.split(INCOMPLETE_MARK, 1)[1].split())[:300],
                 "writer_tokens": fallback_tokens if w_tok is None else w_tok,
                 "writer_s": round(time.monotonic() - t_start, 4), "prompt_version": version,
             }
@@ -789,7 +789,7 @@ def write_answer(
             + check_hybrid_prose(text, steps, asked)
             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
         )
-        if text.startswith(INCOMPLETE_MARK):
+        if INCOMPLETE_MARK in text:
             errors.append("answer from the results given, even if they are only part of what was asked")
         if not errors:
             final_text = "\n".join([text, *additions])

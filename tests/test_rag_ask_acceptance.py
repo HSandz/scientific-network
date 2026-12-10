@@ -323,8 +323,8 @@ def test_what_the_writer_finds_missing_goes_back_to_the_planner_once(toolset):
                        ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
     ranked = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
     result = ask(toolset, "Which of Alpha's collaborators publishes most?", first_hop,
-                 "INCOMPLETE: the number of papers of each partner", ranked,
-                 "INCOMPLETE: something else", "INCOMPLETE: something else")
+                 "The results do not say. INCOMPLETE: the number of papers of each partner", ranked,
+                 "INCOMPLETE: something else", "Only part of it. INCOMPLETE: something else")
     assert "Still missing: the number of papers of each partner" in result["_llm"].decisions()[1]
     assert len(result["_llm"].decisions()) == 2 and result["answer_steps"] == [3]
     assert result["agent"]["reported_incomplete"] and "INCOMPLETE" not in result["answer"]
