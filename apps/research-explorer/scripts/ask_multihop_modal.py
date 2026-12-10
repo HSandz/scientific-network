@@ -60,7 +60,7 @@ if modal.is_local():
 
 
 @app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=LIMIT_S, retries=0, max_containers=4)
-def evaluate(model: str, labels: list[str]) -> dict[str, str]:
+def evaluate(model: str, labels: list[str], shard: str = "1/1") -> dict[str, str]:
     import os
     import time
     import urllib.request
@@ -85,7 +85,7 @@ def evaluate(model: str, labels: list[str]) -> dict[str, str]:
     left = LIMIT_S - 25 - (time.monotonic() - started)
     runs = [subprocess.Popen(
         ["python3", SCRIPT, "run", "--graph", "/graph.json", "--model", model, "--label", f"{label}-{model[8:10]}",
-         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--limit-s", str(left - 30)],
+         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--shard", shard, "--limit-s", str(left - 30)],
         cwd=f"/{label}", env={**os.environ, "PYTHONPATH": "src"}) for label in labels]
     for process in runs:
         try:
@@ -101,10 +101,14 @@ def evaluate(model: str, labels: list[str]) -> dict[str, str]:
 def main(out: str, models: str = "qwen3.5-4b-q4_k_m") -> None:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    jobs = [evaluate.spawn(model, [label]) for model in models.split(",") for label in ("base", "new")]
+    jobs = [evaluate.spawn(model, [label], shard) for model in models.split(",") for label in ("base", "new")
+            for shard in ("1/2", "2/2")]
+    for old in folder.glob("*-4b.jsonl"):
+        raise SystemExit(f"{old} exists; choose a new --out folder")
     for job in jobs:
         try:
             for name, text in job.get().items():
-                (folder / name).write_text(text)
+                with (folder / name).open("a") as stream:
+                    stream.write(text)
         except Exception as problem:  # noqa: BLE001 - keep the other model's results
             print("FAILED:", problem)

@@ -392,6 +392,8 @@ def run(args) -> None:
     cases = [c for file in args.cases for c in read(file) if not args.split or c["split"] == args.split]
     # A fixed shuffle, demo first: if time runs out, what is missing is spread over the shapes.
     cases.sort(key=lambda c: (c["split"] != "demo", hashlib.sha256(c["id"].encode()).hexdigest()))
+    part, parts = map(int, args.shard.split("/"))
+    cases = cases[part - 1::parts]
     jobs = [(c, n) for c in cases for n in range(args.demo_runs if c["split"] == "demo" else 1)]
     args.out.mkdir(parents=True, exist_ok=True)
     path, lock, started = args.out / f"{args.label}.jsonl", threading.Lock(), time.monotonic()
@@ -501,6 +503,7 @@ def main() -> None:
     r.add_argument("--split", choices=("test", "demo"))
     r.add_argument("--demo-runs", type=int, default=3)
     r.add_argument("--workers", type=int, default=8)
+    r.add_argument("--shard", default="1/1", help="part of the questions to run, such as 1/2")
     r.add_argument("--limit-s", type=float, default=240.0)
     s = commands.add_parser("score")
     s.add_argument("paths", type=Path, nargs="+")
