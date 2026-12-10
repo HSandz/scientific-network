@@ -331,23 +331,26 @@ def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
     assert f"over {len(expected)} distinct papers" in result["steps"][-1]["note"]
 
 
-def test_what_the_writer_finds_missing_goes_back_to_the_planner_once(toolset):
-    first_hop = decide(find("Alpha University", "Organization"),
-                       ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
-    ranked = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
-    result = ask(toolset, "Which of Alpha's collaborators publishes most?", first_hop,
-                 "INCOMPLETE: the number of papers of each partner", ranked,
-                 "INCOMPLETE: something else", "INCOMPLETE: something else")
+TWO_STEPS = {"plan": ["the collaborators of Alpha University", "for all of 1, the one with most papers"]}
+
+
+def test_what_a_draft_says_is_missing_goes_back_to_the_planner_once(toolset):
+    draft = "The results do not say how many papers each collaborator has [step 2]."
+    result = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(*PARTNERS_OF_ALPHA) | TWO_STEPS,
+                 draft, {"says_missing": True, "missing": "the number of papers of each partner"},
+                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]})
     assert "Still missing: the number of papers of each partner" in result["_llm"].decisions()[1]
     assert len(result["_llm"].decisions()) == 2 and result["answer_steps"] == [3]
-    assert result["agent"]["reported_incomplete"] and "INCOMPLETE" not in result["answer"]
+    assert result["agent"]["reported_incomplete"] and draft not in result["answer"]
 
 
-def test_a_draft_that_answers_is_shown_without_writing_it_again(toolset):
-    result = ask(toolset, "Who publishes most?", decide(RANK_ORGS),
-                 "Alpha University has the most papers, with 6 papers [step 1].")
-    assert result["answer_source"] == "model" and len(result["_llm"].calls) == 2
-    assert not result["agent"]["reported_incomplete"]
+def test_a_complete_draft_is_the_answer_and_a_one_step_question_is_not_checked(toolset):
+    text = "Alpha University has the most papers, with 6 papers [step 1]."
+    checked = ask(toolset, "Who publishes most?", decide(RANK_ORGS) | TWO_STEPS, text, {"says_missing": False, "missing": ""})
+    direct = ask(toolset, "Who publishes most?", decide(RANK_ORGS) | {"plan": ["the organization with most papers"]}, text)
+    assert [len(r["_llm"].calls) for r in (checked, direct)] == [3, 2]
+    for result in (checked, direct):
+        assert result["answer_source"] == "model" and not result["agent"]["reported_incomplete"]
 
 
 def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):

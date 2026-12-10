@@ -31,6 +31,7 @@ from scientific_network.rag.answer import (
     displayed_caveats,
     label_answer_evidence,
     message,
+    missing_part,
     numbers_in,
     render_results,
     unsupported_numbers,
@@ -817,11 +818,11 @@ def stream_ask(
     declared_steps = None
     plan: list[str] = []
 
-    def write(answering: list[dict[str, Any]], *, may_report_incomplete: bool = False) -> dict[str, Any]:
+    def write(answering: list[dict[str, Any]]) -> dict[str, Any]:
         return write_answer(
             question, answering or [s for s in run.steps if s["tool"] != "find"], llm,
             final_numbers={s["step"] for s in answering}, language=language, standalone=standalone,
-            assumptions=run.assumptions, may_report_incomplete=may_report_incomplete,
+            assumptions=run.assumptions,
         )
 
     def can_continue() -> bool:
@@ -1044,20 +1045,20 @@ def stream_ask(
                 continue
             if action == "answer":
                 declared_steps = decided.get("answer_steps")
-        # The writer is the first to read the results against the question. What it finds missing goes back to
-        # the planner once; the second time it answers from what there is.
-        if not reported_incomplete and run.substantive() and can_continue():
+        # The writer is the first to read the results against the question. When its draft for a question of several
+        # steps says that something is missing, that goes back to the planner once; the next draft is the answer.
+        if len(plan) > 1 and not reported_incomplete and run.substantive() and can_continue():
             yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-            written = write(conversation.select_answer_steps(run.steps, declared_steps), may_report_incomplete=True)
-            if written.get("incomplete") is not None:
-                reported_incomplete = True
+            drafted = write(conversation.select_answer_steps(run.steps, declared_steps))
+            missing = missing_part(standalone, drafted["answer"], llm) if drafted["source"] == "model" else ""
+            if missing:
+                reported_incomplete, drafted = True, None
                 feedback = (
-                    f"The results do not answer the question yet. Still missing: {written['incomplete'] or 'the final query'}\n"
+                    f"The results do not answer the question yet. Still missing: {missing}\n"
                     "Call what is missing now, using the steps above ($stepN.ids is the whole set a step found, "
                     "$stepN.ids[0] its first). If no tool can supply it, reply with action answer."
                 )
                 continue
-            drafted = written
         break
 
     same_name = run.unresolved_name()
