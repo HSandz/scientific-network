@@ -25,7 +25,7 @@ DATA = "https://github.com/HSandz/scientific-network/releases/download/data-v1/r
 # The released file; nodes, edges and affiliations equal those the references were counted from.
 GRAPH_SHA = "445bd8178d3bd5c943c7fe3b3bc582fee174c49988c1bbfe74e3196c1d5f2715"
 PATHS = ["src", "configs", "reports/final-exam/rag-v1", "reports/final-exam/analysis-v2",
-         "data/manifests/multihop-check-v1", "data/manifests/multihop-check-v2", "data/manifests/multihop-check-v3", "data/manifests/multihop-check-v4", "apps/research-explorer/scripts/ask_multihop_eval.py"]
+         "data/manifests/multihop-check-v1", "data/manifests/multihop-check-v2", "data/manifests/multihop-check-v3", "data/manifests/multihop-check-v4", "data/manifests/multihop-check-v5", "apps/research-explorer/scripts/ask_multihop_eval.py"]
 SCRIPT = "apps/research-explorer/scripts/ask_multihop_eval.py"
 LIMIT_S = 300
 SLOTS = 16

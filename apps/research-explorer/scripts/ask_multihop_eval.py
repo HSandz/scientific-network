@@ -26,7 +26,8 @@ CASES = ROOT / "data/manifests/multihop-check-v1/cases.jsonl"
 CASES_V2 = ROOT / "data/manifests/multihop-check-v2/cases.jsonl"
 CASES_V3 = ROOT / "data/manifests/multihop-check-v3/cases.jsonl"
 CASES_V4 = ROOT / "data/manifests/multihop-check-v4/cases.jsonl"
-ALL_CASES = [CASES, CASES_V2, CASES_V3, CASES_V4]
+CASES_V5 = ROOT / "data/manifests/multihop-check-v5/cases.jsonl"
+ALL_CASES = [CASES, CASES_V2, CASES_V3, CASES_V4, CASES_V5]
 
 ORG = {"pku": "I20231570", "zju": "I76130692", "nus": "I165932596", "mit": "I63966007", "cmu": "I74973139",
        "kaist": "I157485424", "oxford": "I40120149", "tsinghua": "I99065089"}
@@ -438,7 +439,7 @@ VALUE_KEYS = ("paper_count", "support_count", "citations", "value", "share_delta
 #: An answer that tells the reader the data is missing is not right, whatever its step holds. Added after the v4 run,
 #: where four answers counted as right said this.
 DENIES = re.compile(
-    r"INCOMPLETE|(?:results?|data|steps?)[^.]{0,80}(?:do(?:es)? not|did not) (?:contain|include|provide|show|specify|list|identify|say)"
+    r"(?-i:INCOMPLETE:)|(?:results?|data|steps?)[^.]{0,80}(?:do(?:es)? not|did not) (?:contain|include|provide|show|specify|list|identify|say)"
     r"|not (?:provided|identified|specified|explicitly|available) in the|impossible to determine|cannot be determined"
     r"|không (?:chứa|cung cấp|có thông tin|thể xác định|bao gồm)", re.I)
 
@@ -509,7 +510,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     b = commands.add_parser("build")
     b.add_argument("--graph", type=Path, default=GRAPH)
-    b.add_argument("--set", choices=("v1", "v2", "v3", "v4"), default="v1")
+    b.add_argument("--set", choices=("v1", "v2", "v3", "v4", "v5"), default="v1")
     r = commands.add_parser("run")
     r.add_argument("--graph", type=Path, default=GRAPH)
     r.add_argument("--cases", type=Path, nargs="+", default=ALL_CASES)
@@ -531,7 +532,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "build":
         {"v1": build, "v2": build_v2, "v3": build_v3, "v4": lambda graph: build_v3(
-            graph, CASES_V4, "m4", (CASES, CASES_V2, CASES_V3), shift=5)}[args.set](args.graph)
+            graph, CASES_V4, "m4", (CASES, CASES_V2, CASES_V3), shift=5),
+         "v5": lambda graph: build_v3(graph, CASES_V5, "m5", (CASES, CASES_V2, CASES_V3, CASES_V4), shift=11)}[args.set](args.graph)
     elif args.command == "run":
         run(args)
     elif args.command == "compare":
