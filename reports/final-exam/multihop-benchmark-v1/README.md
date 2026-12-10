@@ -7,7 +7,7 @@ one-hop and three-hop ones.
 
 ## Test, thinking off against on (10 December 2026, run once)
 
-Same model and settings as dev, commit `8fdad4d`, fixed before the run.
+Same model and settings as dev, commit `30ce109`, fixed before the run.
 
 | Questions | n | off | on | difference [95% interval] | better / worse | fully right |
 |---|---|---|---|---|---|---|
@@ -56,7 +56,7 @@ been measured against `main` on this benchmark.
 
 ## Dev, thinking off against on (10 December 2026)
 
-Qwen3.5-4B Q4_K_M, temperature 0, commit `965b071`, 16 questions at once on Modal L4, at most 1,024 reasoning tokens a reply.
+Qwen3.5-4B Q4_K_M, temperature 0, commit `ba5cf53`, 16 questions at once on Modal L4, at most 1,024 reasoning tokens a reply.
 
 | Questions | n | before | after | difference [95% interval] | better / worse | fully right |
 |---|---|---|---|---|---|---|

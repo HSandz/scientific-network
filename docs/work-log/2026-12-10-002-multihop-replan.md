@@ -7,7 +7,7 @@
 | Work performed | 2026-12-10 |
 | Contributor | Claude Opus 5.5 (Claude Code) |
 | Related task | R29 (WORK-2026-12-06-003), open item 1 |
-| Git state | `feature/multihop-reasoning` from `f69bc3f`; `d0943ed` and `4020593` (locked questions), `e4ddd34` (change) |
+| Git state | `feature/multihop-reasoning` from `f69bc3f`; `e020d60` and `6e198b5` (locked questions), `620583d` (change) |
 
 ## Objective
 
@@ -60,9 +60,9 @@ filter means papers written together. It needs a new question set.
 
 All attempts, code and per-question results: [multi-hop experiments](../../reports/final-exam/multihop-experiments-v1/README.md).
 
-- **Kept:** answer from the finishing call (`41779b8`), paper total of the given set (`19cb3ed`), missing-data mark read
-  anywhere (`10c1ea0`), step origin shown to the writer (`e83dc88`). Every plan-first version was dropped.
-- **Final test, Qwen3.5-4B, 40 locked questions run once (v5), `main` -> `39f4ac9`:** multi-hop 4/30 -> 12/30 (8 better,
+- **Kept:** answer from the finishing call (`aacf808`), paper total of the given set (`77d2a3f`), missing-data mark read
+  anywhere (`dd09c36`), step origin shown to the writer (`e6e1f93`). Every plan-first version was dropped.
+- **Final test, Qwen3.5-4B, 40 locked questions run once (v5), `main` -> `f6682e7`:** multi-hop 4/30 -> 12/30 (8 better,
   0 worse), controls 9/10 -> 8/10. References 40/40 agree with the correct tool chain.
 - `uv run pytest -q`: 1,029 passed, 5 failed, 3 skipped; the same 5 need `flock` or a Linux font. Modal L4: no container left.
 - Not run: 9B, Neo4j, live site, browser tests. Nothing pushed or deployed.
@@ -71,11 +71,11 @@ All attempts, code and per-question results: [multi-hop experiments](../../repor
 
 - The scores above this section use the first scoring rule, which accepted answers that said the data was missing. Strictly
   the first run is 17/53 -> 15/53.
-- The message of `8070836` ("never used, 0 of 113") is wrong: the mark was written mid-text and the code missed it.
+- The message of `2254ece` ("never used, 0 of 113") is wrong: the mark was written mid-text and the code missed it.
 
 ## Addendum, 19:05 +07:00: model reasoning on
 
-Evaluation option only (`258c35a`, `73245dc`); Ask is unchanged. Qwen3.5-4B, 193 seen questions, reasoning off -> on:
+Evaluation option only (`363987d`, `10dfdbb`); Ask is unchanged. Qwen3.5-4B, 193 seen questions, reasoning off -> on:
 multi-hop 62/131 -> 95/131 (46 better, 13 worse), controls 45/49 -> 49/49, 12 multi-hop questions unfinished. Median time
 31 s -> 90 to 154 s under 16 parallel. Details and limits: attempt 11 in the experiments README.
 Two Modal runs; no container left. The GPU cost of all runs in this entry is about 2 to 3 USD (estimate from machine seconds).
@@ -85,7 +85,7 @@ Next: the user decides whether to confirm on a new question set. Ask the user be
 
 - The user chose the existing Plan-on-Graph sets over the `multihop-check` sets: `multihop-benchmark-v1`, 42 dev (`qa-benchmark-v2`)
   and 41 test (`qa-benchmark-v3`), both regenerated identically from the graph. Main metric: mean score (set F1 or exact).
-- Ask has an optional "Think before answering", off by default (`ed9f08f`, `8eced8e`, `d9d3238`). Python tests pass apart from the 5
+- Ask has an optional "Think before answering", off by default (`01311df`, `df3ed41`, `f516538`). Python tests pass apart from the 5
   known failures. The front-end type check and browser tests were **not run** (packages not installed). Hosted 9B not tried.
 - Dev, 4B, off -> on: all 0.736 -> 0.869 (40 questions), multi-hop 0.635 -> 0.830 (25); both intervals include zero; two
   questions unfinished. Details: `reports/final-exam/multihop-benchmark-v1/README.md`. Test set not run.

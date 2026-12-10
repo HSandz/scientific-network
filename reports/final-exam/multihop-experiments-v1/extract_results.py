@@ -15,11 +15,11 @@ import ask_multihop_eval as check  # noqa: E402
 
 RUNS = ROOT / "reports/runs/WORK-2026-12-10-002"
 #: name -> (run folder, commit of "base", commit of "new"); run 6 was never made.
-FOLDERS = {"run1": ("", "f69bc3f", "a7f9a81"), "run2": ("run2", "f69bc3f", "dd35dfe"), "run3": ("run3", "19cb3ed", "c51e50a"),
-           "run4": ("run4", "00cb16b", "e3aea1a"), "run5": ("run5", "19cb3ed", "ab31817"),
-           "final-v4": ("final-v4", "f69bc3f", "75d34ed"), "run7": ("run7", "10c1ea0", "39f4ac9"),
-           "final-v5": ("final-v5", "f69bc3f", "39f4ac9"),
-           "thinking": ("thinking", "258c35a", "258c35a")}  # base: reasoning off, new: reasoning on
+FOLDERS = {"run1": ("", "f69bc3f", "9cc622c"), "run2": ("run2", "f69bc3f", "2bdc7c5"), "run3": ("run3", "77d2a3f", "ee2f255"),
+           "run4": ("run4", "d512810", "7e0238e"), "run5": ("run5", "77d2a3f", "6c8b748"),
+           "final-v4": ("final-v4", "f69bc3f", "ef7595e"), "run7": ("run7", "dd09c36", "f6682e7"),
+           "final-v5": ("final-v5", "f69bc3f", "f6682e7"),
+           "thinking": ("thinking", "363987d", "363987d")}  # base: reasoning off, new: reasoning on
 CASES = {c["id"]: c for path in check.ALL_CASES for c in check.read(path)}
 
 

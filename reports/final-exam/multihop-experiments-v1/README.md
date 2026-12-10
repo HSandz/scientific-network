@@ -27,7 +27,7 @@ Scores are right answers on multi-hop questions, `before -> after` in the same r
 | 8 | Structured plan (`find`, `from`, `kind`) and no answer while the plan is longer than the executed chain | [patch](code/08-structured-plan-with-finish-check.patch) | 28 -> 20 of 83 | Dropped: the 4B model wrote empty plans (one item four times, `from` always empty), so the check never fired |
 | 9 | Read the `INCOMPLETE:` mark anywhere in the text | [patch](code/09-missing-data-mark-anywhere.patch) | with 2, on top of 3 and 4: 30 -> 33 of 83 (two runs; within noise) | **Kept**, on the user's advice. Fires on 20 of 153, 9 then right |
 | 10 | Tell the writer which earlier result a step measures (`starts_from`) | [patch](code/10-step-origin-for-the-writer.patch) | 43 -> 52 of 113 | **Kept**: the writer saw only the last step and denied right answers |
-| 11 | Let the model reason before each reply (Qwen thinking, at most 1,024 tokens a reply); no change to Ask itself | option `--thinking` of the check, `258c35a` | 62 -> 95 of 131 (46 better, 13 worse) | **Best result so far, not adopted**: about 3 to 5 times slower, seen questions only (below) |
+| 11 | Let the model reason before each reply (Qwen thinking, at most 1,024 tokens a reply); no change to Ask itself | option `--thinking` of the check, `363987d` | 62 -> 95 of 131 (46 better, 13 worse) | **Best result so far, not adopted**: about 3 to 5 times slower, seen questions only (below) |
 
 Whole version against `main`: [final-against-main.patch](code/final-against-main.patch). Full plan version (5 to 8):
 [plan-full-against-main.patch](code/plan-full-against-main.patch).
@@ -36,7 +36,7 @@ Not finished: Colab T4 (llama.cpp did not find the GPU libraries; moved to Modal
 
 ## Attempt 11: reasoning on
 
-Same code (`39f4ac9`), all 193 questions of v1 to v5, reasoning off against on. Every one of the 568 replies did contain reasoning.
+Same code (`f6682e7`), all 193 questions of v1 to v5, reasoning off against on. Every one of the 568 replies did contain reasoning.
 
 - Multi-hop 62/131 -> 95/131 (46 better, 13 worse, sign test p < 0.001). Controls 45/49 -> 49/49.
 - 12 multi-hop questions did not finish with reasoning, even after one more run. Reasoning off got all 12 wrong too, so
@@ -59,7 +59,7 @@ They do not show that the idea fails on 9B.
 ## Mistakes in the measuring itself
 
 1. **"The 4B model never uses the missing-data mark" was wrong.** It wrote the mark after a sentence, the code looked only at
-   the start, and the mark leaked into answers shown to users. Commit `8070836` carries the wrong claim in its message.
+   the start, and the mark leaked into answers shown to users. Commit `2254ece` carries the wrong claim in its message.
 2. **The first scoring was too easy.** It accepted an answer whose step held the right row even when the text said the data was
    missing. The first final test read 6 -> 10 of 30; strictly it is 5 -> 6. The strict rule was added after that run, so a
    fresh set (v5) was locked and run once.
@@ -77,8 +77,8 @@ They do not show that the idea fails on 9B.
 
 ## Files
 
-- `code/`: one `git diff` per attempt. Each applies to its parent: 1 `f69bc3f`, 2 `8da18db`, 3 `8070836`, 4 `41779b8`,
-  5 `19cb3ed`, 6 `c51e50a`, 7 `00cb16b`, 8 `e3aea1a`, 9 `75d34ed`, 10 `10c1ea0`; the two whole versions apply to `f69bc3f`.
+- `code/`: one `git diff` per attempt. Each applies to its parent: 1 `f69bc3f`, 2 `510e896`, 3 `2254ece`, 4 `aacf808`,
+  5 `77d2a3f`, 6 `ee2f255`, 7 `d512810`, 8 `7e0238e`, 9 `ef7595e`, 10 `dd09c36`; the two whole versions apply to `f69bc3f`.
   To try one: `git switch --detach <parent> && git apply <patch>`.
 - `results/`: one line per answer, named `<run>-<base|new>-<commit>.jsonl`: score, tool chain, start of the answer.
 - `extract_results.py`: rebuilds `results/` from the raw, git-ignored run folders and prints the table below.
@@ -90,23 +90,23 @@ They do not show that the idea fails on 9B.
 | run | version | commit | multi-hop right | controls right | not finished |
 |---|---|---|---|---|---|
 | run1 | base | `f69bc3f` | 17/53 | 18/19 | 0 |
-| run1 | new | `a7f9a81` | 15/53 | 18/19 | 0 |
+| run1 | new | `9cc622c` | 15/53 | 18/19 | 0 |
 | run2 | base | `f69bc3f` | 18/83 | 27/29 | 0 |
-| run2 | new | `dd35dfe` | 15/82 | 27/29 | 1 |
-| run3 | base | `19cb3ed` | 30/83 | 27/29 | 0 |
-| run3 | new | `c51e50a` | 33/81 | 28/29 | 2 |
-| run4 | base | `00cb16b` | 28/79 | 27/28 | 5 |
-| run4 | new | `e3aea1a` | 26/68 | 21/23 | 20 |
-| run5 | base | `19cb3ed` | 28/83 | 27/29 | 0 |
-| run5 | new | `ab31817` | 20/83 | 26/29 | 0 |
+| run2 | new | `2bdc7c5` | 15/82 | 27/29 | 1 |
+| run3 | base | `77d2a3f` | 30/83 | 27/29 | 0 |
+| run3 | new | `ee2f255` | 33/81 | 28/29 | 2 |
+| run4 | base | `d512810` | 28/79 | 27/28 | 5 |
+| run4 | new | `7e0238e` | 26/68 | 21/23 | 20 |
+| run5 | base | `77d2a3f` | 28/83 | 27/29 | 0 |
+| run5 | new | `6c8b748` | 20/83 | 26/29 | 0 |
 | final-v4 | base | `f69bc3f` | 5/30 | 10/10 | 0 |
-| final-v4 | new | `75d34ed` | 6/30 | 10/10 | 0 |
-| run7 | base | `10c1ea0` | 43/113 | 37/39 | 0 |
-| run7 | new | `39f4ac9` | 52/113 | 37/39 | 0 |
+| final-v4 | new | `ef7595e` | 6/30 | 10/10 | 0 |
+| run7 | base | `dd09c36` | 43/113 | 37/39 | 0 |
+| run7 | new | `f6682e7` | 52/113 | 37/39 | 0 |
 | final-v5 | base | `f69bc3f` | 4/30 | 9/10 | 0 |
-| final-v5 | new | `39f4ac9` | 12/30 | 8/10 | 0 |
-| thinking | base | `258c35a` | 62/143 | 45/49 | 0 |
-| thinking | new | `258c35a` | 95/131 | 49/49 | 12 |
+| final-v5 | new | `f6682e7` | 12/30 | 8/10 | 0 |
+| thinking | base | `363987d` | 62/143 | 45/49 | 0 |
+| thinking | new | `363987d` | 95/131 | 49/49 | 12 |
 
 Multi-hop questions: run 1 uses v1 and v2; runs 2 to 5 v1 to v3; run 7 v1 to v4; `final-v4` and `final-v5` one set each. `thinking`
 uses v1 to v5, base = reasoning off and new = reasoning on at one commit. The Tsinghua demo question is not counted. There is no run 6.
