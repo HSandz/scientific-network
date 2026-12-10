@@ -10,6 +10,7 @@ mainly [release v4](../reports/release-v4/README.md) and the
 - [Final exam overview](final-exam/README.md)
 - [Requirements, interpretation and rubric traceability](final-exam/requirements.md)
 - [Research Trend Navigator specification](final-exam/specification.md)
+- [Ask multi-hop experiments: what was tried, results and code](../reports/final-exam/multihop-experiments-v1/README.md)
 
 ## Requirements and plan
 

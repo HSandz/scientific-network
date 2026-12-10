@@ -283,4 +283,4 @@ text into the journal.
 
 - [WORK-2026-11-25-004 — Loader fix and analysis S1–S3](2026-11-25-004-analysis-s1-s3.md): completed; loader refuses a stale enrichment layer unless `--replace-enrichment` (verified on 7690); small world holds for N1, N2, N4 under the declared rule; PageRank, Leiden communities, groups and trend metrics computed (`reports/final-exam/analysis/`).
 
-- [WORK-2026-12-10-002 — Ask multi-hop replan](2026-12-10-002-multihop-replan.md): partial; chain check and two-hop example gave 20/53 -> 21/53 on Qwen3.5-4B, demo question worse; not adopted.
+- [WORK-2026-12-10-002 — Ask multi-hop replan](2026-12-10-002-multihop-replan.md): completed; three small fixes took fresh multi-hop questions from 4/30 to 12/30 on Qwen3.5-4B, plan-first versions dropped; not merged.

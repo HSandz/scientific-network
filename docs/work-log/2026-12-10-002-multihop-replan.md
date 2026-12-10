@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | partial |
+| Status | completed |
 | Recorded | 2026-12-10 17:29 +07:00 (Asia/Bangkok) |
 | Work performed | 2026-12-10 |
 | Contributor | Claude Opus 5.5 (Claude Code) |
@@ -45,7 +45,7 @@ Make Ask answer questions that need a chain of steps, with a small check of at m
 
 ## Decisions
 
-None. The adoption conditions agreed with the user were not met.
+The first version was not adopted. The later version (see Continuation) met a fresh test; merging is the user's decision.
 
 ## Open issues and limitations
 
@@ -53,9 +53,22 @@ Small AI-written check on one model. Speed under 16 parallel questions says noth
 
 ## Next step
 
-User decides whether to try one more change: treat an answer that says data is missing as a reason to replan once. It
-needs new questions, since v1 and v2 are spent.
+User decides on merging `feature/multihop-reasoning` into `main`. Next idea: say in an empty partner lookup that its subject
+filter means papers written together. It needs a new question set.
+
+## Continuation, 18:35 +07:00
+
+All attempts, code and per-question results: [multi-hop experiments](../../reports/final-exam/multihop-experiments-v1/README.md).
+
+- **Kept:** answer from the finishing call (`41779b8`), paper total of the given set (`19cb3ed`), missing-data mark read
+  anywhere (`10c1ea0`), step origin shown to the writer (`e83dc88`). Every plan-first version was dropped.
+- **Final test, Qwen3.5-4B, 40 locked questions run once (v5), `main` -> `39f4ac9`:** multi-hop 4/30 -> 12/30 (8 better,
+  0 worse), controls 9/10 -> 8/10. References 40/40 agree with the correct tool chain.
+- `uv run pytest -q`: 1,029 passed, 5 failed, 3 skipped; the same 5 need `flock` or a Linux font. Modal L4: no container left.
+- Not run: 9B, Neo4j, live site, browser tests. Nothing pushed or deployed.
 
 ## Corrections
 
-None.
+- The scores above this section use the first scoring rule, which accepted answers that said the data was missing. Strictly
+  the first run is 17/53 -> 15/53.
+- The message of `8070836` ("never used, 0 of 113") is wrong: the mark was written mid-text and the code missed it.
