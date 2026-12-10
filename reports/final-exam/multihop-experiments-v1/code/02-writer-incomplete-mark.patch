@@ -1,0 +1,181 @@
+diff --git a/src/scientific_network/rag/agent.py b/src/scientific_network/rag/agent.py
+index d4037c8..17e2948 100644
+--- a/src/scientific_network/rag/agent.py
++++ b/src/scientific_network/rag/agent.py
+@@ -54,7 +54,7 @@ from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequ
+ 
+ logger = logging.getLogger(__name__)
+ 
+-AGENT_PROMPT_VERSION = "ask-agent-v3"
++AGENT_PROMPT_VERSION = "ask-agent-v2"
+ MAX_ROUNDS = 5
+ MAX_CALLS = 8
+ MAX_CALLS_PER_ROUND = 4
+@@ -776,11 +776,19 @@ def stream_ask(
+     language, standalone = "en", question
+     forced = _MODE_TOOLS.get(mode)
+     nudged = exhausted = last_round_failed = False
+-    reconsidered = retried_name = rechecked_chain = False
++    reconsidered = retried_name = rechecked_chain = reported_incomplete = False
++    drafted: dict[str, Any] | None = None
+     feedback = ""
+     rounds = 0
+     declared_steps = None
+ 
++    def write(answering: list[dict[str, Any]], *, may_report_incomplete: bool = False) -> dict[str, Any]:
++        return write_answer(
++            question, answering or [s for s in run.steps if s["tool"] != "find"], llm,
++            final_numbers={s["step"] for s in answering}, language=language, standalone=standalone,
++            assumptions=run.assumptions, may_report_incomplete=may_report_incomplete,
++        )
++
+     def can_continue() -> bool:
+         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
+ 
+@@ -998,6 +1006,20 @@ def stream_ask(
+                 continue
+             if action == "answer":
+                 declared_steps = decided.get("answer_steps")
++        # The writer is the first to read the results against the question. What it finds missing goes back to
++        # the planner once; the second time it answers from what there is.
++        if not reported_incomplete and run.substantive() and can_continue():
++            yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
++            written = write(conversation.select_answer_steps(run.steps, declared_steps), may_report_incomplete=True)
++            if written.get("incomplete") is not None:
++                reported_incomplete = True
++                feedback = (
++                    f"The results do not answer the question yet. Still missing: {written['incomplete'] or 'the final query'}\n"
++                    "Call what is missing now, using the steps above ($stepN.ids is the whole set a step found, "
++                    "$stepN.ids[0] its first). If no tool can supply it, reply with action answer."
++                )
++                continue
++            drafted = written
+         break
+ 
+     same_name = run.unresolved_name()
+@@ -1028,14 +1050,11 @@ def stream_ask(
+ 
+     invalid_answer_steps: list[int] = []
+     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
+-    finals = {s["step"] for s in answering}
+     for step in answering:
+         step["view"] = conversation.evidence_view(step)
+-    yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
+-    written = write_answer(
+-        question, answering or queries, llm, final_numbers=finals, language=language,
+-        standalone=standalone, assumptions=run.assumptions,
+-    )
++    if not drafted:
++        yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
++    written = drafted or write(answering)
+     answer = written["answer"]
+     for note in displayed_caveats(answering):
+         if note not in answer:
+@@ -1066,6 +1085,7 @@ def stream_ask(
+             "rounds": rounds,
+             "tool_calls": run.calls_made,
+             "chain_rechecked": rechecked_chain,
++            "reported_incomplete": reported_incomplete,
+             "writer_attempts": written["attempts"],
+             "writer_tokens": written.get("writer_tokens", 0),
+             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
+diff --git a/src/scientific_network/rag/answer.py b/src/scientific_network/rag/answer.py
+index 21cc535..3bc3bee 100644
+--- a/src/scientific_network/rag/answer.py
++++ b/src/scientific_network/rag/answer.py
+@@ -656,6 +656,15 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
+     return errors
+ 
+ 
++#: First word of a writer reply that reports an unfinished retrieval instead of an answer.
++INCOMPLETE_MARK = "INCOMPLETE:"
++_INCOMPLETE_RULE = (
++    "\n- First check that the results measure what the question asks about, for the entities it asks about. If a needed "
++    f"query was not run, do not answer: reply only '{INCOMPLETE_MARK}' and one short English sentence saying what still "
++    "has to be retrieved. A zero, a tie, a short list or no match is an answer, not an unfinished retrieval."
++)
++
++
+ def write_answer(
+     question: str,
+     steps: list[dict[str, Any]],
+@@ -665,8 +674,11 @@ def write_answer(
+     language: str = "en",
+     standalone: str | None = None,
+     assumptions: list[str] | None = None,
++    may_report_incomplete: bool = False,
+ ) -> dict[str, Any]:
+-    """The model's answer if it passes the checks (one retry), else a per-kind summary."""
++    """The model's answer if it passes the checks (one retry), else a per-kind summary.
++
++    With ``may_report_incomplete`` the model may instead name what was not retrieved, returned as ``incomplete``."""
+     t_start = time.monotonic()
+     steps = [s for s in steps if not final_numbers or s["step"] in final_numbers]
+     scope_rewritten = any(step.get("scope_rewrites") for step in steps)
+@@ -695,7 +707,12 @@ def write_answer(
+         system += ("\nThe app lists the rows under your answer. In one or two sentences give the answer: for a paper "
+                    "list, the matching count (population_papers); for a ranking or series, the leader or main pattern. "
+                    "The rows you see may be only the first few, so never describe all of them or how many there are.")
++    may_report_incomplete = may_report_incomplete and not text_only and not findings_steps
++    if may_report_incomplete:
++        system += _INCOMPLETE_RULE
+     version = ANSWER_PROMPT_VERSION if text_only else CURRENT_ANSWER_PROMPT
++    if may_report_incomplete:
++        version += "-incomplete"
+     if findings_steps:
+         version = "ask-answer-findings-v2.1"
+     elif text_only and not any(s.get("tool") == "search_communities" for s in steps):
+@@ -757,6 +774,14 @@ def write_answer(
+             errors = [str(exc)]
+             continue
+         text = result.content.strip()
++        if may_report_incomplete and text.startswith(INCOMPLETE_MARK):
++            w_tok = _meter_call_tokens(llm, base_tokens)
++            return {
++                "answer": "", "source": "incomplete", "errors": [], "attempts": attempt + 1,
++                "incomplete": " ".join(text.removeprefix(INCOMPLETE_MARK).split())[:300],
++                "writer_tokens": fallback_tokens if w_tok is None else w_tok,
++                "writer_s": round(time.monotonic() - t_start, 4), "prompt_version": version,
++            }
+         if listed or findings_steps:
+             text = "\n".join(line for line in text.splitlines() if not _LIST_LINE_RE.match(line)).strip()
+         errors = (
+@@ -764,6 +789,8 @@ def write_answer(
+             + check_hybrid_prose(text, steps, asked)
+             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
+         )
++        if text.startswith(INCOMPLETE_MARK):
++            errors.append("answer from the results given, even if they are only part of what was asked")
+         if not errors:
+             final_text = "\n".join([text, *additions])
+             w_tok = _meter_call_tokens(llm, base_tokens)
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index 06600f1..fb3f8c2 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -286,6 +286,25 @@ def test_a_complete_chain_costs_no_extra_planning(toolset):
+     assert result["agent"]["rounds"] == 1 and not result["agent"]["chain_rechecked"]
+ 
+ 
++def test_what_the_writer_finds_missing_goes_back_to_the_planner_once(toolset):
++    first_hop = decide(find("Alpha University", "Organization"),
++                       ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
++    ranked = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?", first_hop,
++                 "INCOMPLETE: the number of papers of each partner", ranked,
++                 "INCOMPLETE: something else", "INCOMPLETE: something else")
++    assert "Still missing: the number of papers of each partner" in result["_llm"].decisions()[1]
++    assert len(result["_llm"].decisions()) == 2 and result["answer_steps"] == [3]
++    assert result["agent"]["reported_incomplete"] and "INCOMPLETE" not in result["answer"]
++
++
++def test_a_draft_that_answers_is_shown_without_writing_it_again(toolset):
++    result = ask(toolset, "Who publishes most?", decide(RANK_ORGS),
++                 "Alpha University has the most papers, with 6 papers [step 1].")
++    assert result["answer_source"] == "model" and len(result["_llm"].calls) == 2
++    assert not result["agent"]["reported_incomplete"]
++
++
+ def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
+     result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                  decide(find("Alpha University", "Organization"),

@@ -1,0 +1,84 @@
+diff --git a/src/scientific_network/rag/agent.py b/src/scientific_network/rag/agent.py
+index 6ea087b..ab4b872 100644
+--- a/src/scientific_network/rag/agent.py
++++ b/src/scientific_network/rag/agent.py
+@@ -459,8 +459,25 @@ class _Run:
+         step = self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
+         if consumed:
+             step["input_sets"] = consumed
++        origin = self._origin(tool, args, depends, {item["step"] for item in consumed})
++        if origin:
++            step["starts_from"] = origin
+         return step
+ 
++    def _origin(self, tool: str, args: dict[str, Any], depends: set[int], whole: set[int]) -> str:
++        """Which earlier result this step measures, in words, for a writer that is shown only the last step."""
++        used = {entity_id for _, entity_id in id_arguments(tool, args)}
++        parts = []
++        for number in sorted(depends):
++            source = self.results[number - 1] if 1 <= number <= len(self.results) else None
++            if source is None or source.tool == "find":
++                continue
++            names = [str(row["name"]) for row in source.rows if row.get("id") in used and row.get("name")]
++            what = "every result of" if number in whole and len(source.ids) > 1 else f"{', '.join(names[:3]) or 'results'} from"
++            earlier = self.steps[number - 1].get("starts_from")
++            parts.append(f"{what} '{source.title}'" + (f", which starts from {earlier}" if earlier else ""))
++        return "; ".join(parts)
++
+     def _record(
+         self, number: int, tool: str, args: dict[str, Any], depends: set[int], status: str, note: str,
+         result: ToolResult | None = None,
+diff --git a/src/scientific_network/rag/answer.py b/src/scientific_network/rag/answer.py
+index 1490a45..b281b36 100644
+--- a/src/scientific_network/rag/answer.py
++++ b/src/scientific_network/rag/answer.py
+@@ -56,7 +56,7 @@ from scientific_network.rag.grounding import (
+ from scientific_network.rag.llm import InvalidJSONError, LLMError
+ 
+ ANSWER_PROMPT_VERSION = "ask-answer-v1.3"
+-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.2"
++CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.3"
+ 
+ _ANSWER_SYSTEM = (
+     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
+@@ -75,6 +75,8 @@ _ANSWER_SYSTEM = (
+     "Use the column meanings to say what each value measures in plain words.\n"
+     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
+     "directly as the matching paper count.\n"
++    "- starts_from names the earlier result that a step measures. When the question reaches those entities through that "
++    "result, such as the partners of an organization, the step is about them: answer from it.\n"
+     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
+     "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat. "
+     "Coverage notes (lower bounds) are shown under your answer by the app; do not repeat them.\n"
+@@ -171,6 +173,8 @@ def writer_trace(
+             rows_total = max(int(raw_total or 0), rows_shown)
+             rows = [display_row(r, cols) for r in table_rows[:cap]]
+             entry: dict[str, Any] = {"step": step["step"], "result": step.get("title") or step.get("tool")}
++            if step.get("starts_from"):
++                entry["starts_from"] = step["starts_from"]
+             if not text_only:
+                 entry["result_kind"] = step.get("result_kind") or ""
+             if step.get("status", "ok") != "ok" or step.get("empty"):
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index 2fc1110..4b76fde 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -309,6 +309,18 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
+     assert result["answer_steps"] == [2, 3]
+ 
+ 
++def test_the_writer_is_told_which_earlier_result_the_last_step_measures(toolset):
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(
++        *PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]})
++    partners, ranked = result["steps"][1:]
++    assert "starts_from" not in partners and ranked["starts_from"] == f"every result of '{partners['title']}'"
++    assert partners["title"] in result["_llm"].calls[-1]["user"]
++    single = ask(toolset, "Which method does Alpha's top collaborator use most?", decide(
++        *PARTNERS_OF_ALPHA, ("aggregate", {"by": "method", "filters": {"organization_id": "$step2.ids[0]"}})))
++    partners, methods = single["steps"][1:]
++    assert methods["starts_from"] == f"{partners['rows'][0]['name']} from '{partners['title']}'"
++
++
+ def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
+     result = ask(toolset, "How many papers did Alpha's collaborators publish?",
+                  decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))

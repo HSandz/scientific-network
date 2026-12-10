@@ -1,0 +1,386 @@
+diff --git a/src/scientific_network/rag/agent.py b/src/scientific_network/rag/agent.py
+index 456d35d..108a5f8 100644
+--- a/src/scientific_network/rag/agent.py
++++ b/src/scientific_network/rag/agent.py
+@@ -60,7 +60,7 @@ MAX_CALLS = 8
+ MAX_CALLS_PER_ROUND = 4
+ #: No further round starts after this long; the answer is written from what there is.
+ TIME_BUDGET_S = 120.0
+-DECISION_MAX_TOKENS = 600
++DECISION_MAX_TOKENS = 800
+ 
+ #: What one step entry sent to the app carries.
+ TRACE_ROWS = 50
+@@ -83,10 +83,16 @@ _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?
+ 
+ DECISION_SCHEMA: dict[str, Any] = {
+     "type": "object",
+-    "required": ["language", "question", "action", "calls", "then", "message", "answer_steps"],
++    "required": ["language", "question", "plan", "action", "calls", "then", "message", "answer_steps"],
+     "properties": {
+         "language": {"type": "string"},
+         "question": {"type": "string"},
++        # Written before the calls, so that the model splits the question before it queries.
++        "plan": {"type": "array", "minItems": 1, "maxItems": 4, "items": {
++            "type": "object", "required": ["find", "from", "kind"], "properties": {
++                "find": {"type": "string", "maxLength": 160},
++                "from": {"type": "array", "maxItems": 3, "items": {"type": "integer", "minimum": 1}},
++                "kind": {"type": "string", "enum": ["query", "lookup", "conclusion"]}}}},
+         "action": {"type": "string", "enum": ["call_tools", "answer", "clarify", "decline"]},
+         "calls": {
+             "type": "array",
+@@ -100,16 +106,22 @@ DECISION_SCHEMA: dict[str, Any] = {
+ }
+ 
+ 
+-def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
+-    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
++def decision_schema(retrieved: bool, *, reconsidering: bool = False, planned: bool = False) -> dict[str, Any]:
++    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen.
++
++    The plan is written once: rewritten after results, it drifts from the question."""
++    schema = DECISION_SCHEMA
++    if planned:
++        schema = {**schema, "required": [k for k in schema["required"] if k != "plan"],
++                  "properties": {k: v for k, v in schema["properties"].items() if k != "plan"}}
+     if retrieved and not reconsidering:
+-        return DECISION_SCHEMA
+-    properties = DECISION_SCHEMA["properties"]
++        return schema
++    properties = schema["properties"]
+     unavailable = set() if retrieved else {"answer"}
+     if reconsidering:
+         unavailable.add("clarify")
+     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
+-    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
++    return {**schema, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
+ 
+ 
+ def system_prompt() -> str:
+@@ -119,8 +131,14 @@ def system_prompt() -> str:
+         "tools on a graph of them. You never answer from your own knowledge.\n"
+         "Reply with ONE JSON object:\n"
+         '{"language": language code of the message, "question": the message as one self-contained question, '
+-        '"action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
++        '"plan": [{"find": text, "from": [item numbers], "kind": "query"|"lookup"|"conclusion"}], "action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
+         '"then": "answer"|"continue", "answer_steps": [step numbers], "message": text}\n'
++        "- plan: split the question into what must be found, in order, without tool names. kind is query for what has "
++        "to be retrieved, lookup for finding a name's ID, conclusion for reading the answer off earlier items. from "
++        "names the earlier items whose results this item is about, and is empty when it starts from what the question "
++        "names; its call then takes \"$stepN.ids\" (every entity found) or \"$stepN.ids[0]\" (the top one) of the step "
++        "that found them, not the name the question started from. A direct question is one query. Later replies have "
++        "no plan field: run the items of your plan that have no result yet.\n"
+         "- call_tools: run 'calls' in order. Include the query that answers the question in the same reply as "
+         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
+         "read them before deciding what to do next.\n"
+@@ -572,6 +590,59 @@ class _Run:
+         """Steps that retrieved something beyond looking a name up."""
+         return [s for s in self.steps if s["status"] == "ok" and s["tool"] != "find"]
+ 
++    def refreshed_answer_steps(self, declared: list[int] | None, ran: list[dict[str, Any]]) -> list[int] | None:
++        """The planner names its answer steps before its calls get their numbers, so a round meant to finish the
++        answer can name only earlier steps. The steps that round ended on then lead. An earlier step stays only
++        if it is a separate part: not an input of theirs, and not the same kind of query asked again."""
++        new = [s for s in ran if s["status"] == "ok" and s["tool"] != "find"]
++        named = [n for n in declared or [] if type(n) is int and 1 <= n <= len(self.steps)]
++        if not new or not named or min(s["step"] for s in ran) <= max(named):
++            return declared
++        inputs: set[int] = set()
++        pending = [n for s in new for n in s["depends_on"]]
++        while pending:
++            number = pending.pop()
++            if number not in inputs:
++                inputs.add(number)
++                pending.extend(self.steps[number - 1]["depends_on"])
++        asked_again = {(s["tool"], s["args"].get("by")) for s in new}
++        kept = [n for n in named if n not in inputs
++                and (self.steps[n - 1]["tool"], self.steps[n - 1]["args"].get("by")) not in asked_again]
++        return [s["step"] for s in new if s["step"] not in inputs] + kept
++
++    def unfinished(self, plan: list[dict[str, Any]]) -> dict[str, Any] | None:
++        """The first planned query that no executed step can be the result of: the plan builds a longer chain of
++        queries, one on the result of another, than any that ran. Lookups and conclusions are not queries."""
++        depth: dict[int, int] = {}
++        for step in self.steps:
++            depth[step["step"]] = (step["tool"] != "find" and step["status"] in ("ok", "empty")) + max(
++                (depth.get(n, 0) for n in step["depends_on"]), default=0)
++        reached = max(depth.values(), default=0)
++        planned: dict[int, int] = {}
++        for number, item in enumerate(plan, 1):
++            planned[number] = (item["kind"] == "query") + max(
++                (planned[n] for n in item["from"] if n in planned), default=0)
++            if planned[number] > reached:
++                return item
++        return None
++
++    def unused_set(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
++        """A step that found several entities no later step used, and a later step that went back to what
++        that step started from. Read from the executed steps alone, never from the question's wording.
++
++        Two calls of one tool from the same start are parts of one question, not a broken chain."""
++        used = {number for step in self.steps for number in step["depends_on"]}
++        ran = self.substantive()
++        for source in ran:
++            result = self.results[source["step"] - 1]
++            if source["step"] in used or result is None or len(result.ids) < 2:
++                continue
++            for later in ran:
++                if (later["step"] > source["step"] and later["tool"] != source["tool"]
++                        and set(later["depends_on"]) & set(source["depends_on"])):
++                    return source, later
++        return None
++
+     def lookup_only(self) -> bool:
+         return bool(self.steps) and not self.substantive() and any(s["status"] == "ok" for s in self.steps)
+ 
+@@ -759,10 +830,11 @@ def stream_ask(
+     language, standalone = "en", question
+     forced = _MODE_TOOLS.get(mode)
+     nudged = exhausted = last_round_failed = False
+-    reconsidered = retried_name = False
++    reconsidered = retried_name = rechecked_chain = reported_incomplete = False
+     feedback = ""
+     rounds = 0
+     declared_steps = None
++    plan: list[dict[str, Any]] = []
+ 
+     def can_continue() -> bool:
+         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
+@@ -813,7 +885,7 @@ def stream_ask(
+     yield {"event": "stage", "data": {"stage": "parsing", "mode": mode}}
+     while True:
+         rounds += 1
+-        retrying = bool(feedback)
++        retrying = bool(feedback) and not run.substantive()
+         parts = [
+             f"Conversation so far:\n{earlier}\nFor a follow-up, keep the applied constraints from 'ran' "
+             "in your calls, changing or dropping only what the new message changes."
+@@ -826,6 +898,10 @@ def stream_ask(
+         if forced:
+             parts.append(f"The user asked for the {forced} view: call {forced}.")
+         if run.steps or run.problems:
++            if plan:
++                parts.append("Your plan: " + " ".join(
++                    f"{n}. {item['find']}" + (f" (from {', '.join(map(str, item['from']))})" if item["from"] else "")
++                    for n, item in enumerate(plan, 1)))
+             parts.append(f"Results so far:\n{run.observations()}")
+             parts.append(
+                 f"You have {MAX_CALLS - run.calls_made} more calls in {MAX_ROUNDS - rounds + 1} more replies."
+@@ -837,7 +913,7 @@ def stream_ask(
+         try:
+             decided = llm.complete(
+                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
+-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
++                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, planned=bool(plan)),
+                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
+             ).parsed
+         except LLMError as error:
+@@ -860,6 +936,7 @@ def stream_ask(
+             run.said = f"{question}\n{standalone}\n{earlier}"
+             if standalone != question:
+                 yield {"event": "understood", "data": {"question": standalone}}
++        plan = plan or list(decided.get("plan") or [])
+         action, calls = decided["action"], list(decided["calls"])
+         if forced and rounds == 1 and action in ("call_tools", "answer"):
+             if not any(c["tool"] == forced for c in calls):
+@@ -921,8 +998,21 @@ def stream_ask(
+             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
+             ready_to_finish = False
+             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
+-                declared_steps = decided.get("answer_steps")
++                declared_steps = run.refreshed_answer_steps(decided.get("answer_steps"), ran)
+                 ready_to_finish = True
++                unused = None if rechecked_chain or not can_continue() else run.unused_set()
++                if unused:
++                    rechecked_chain = True
++                    source, later = (step["step"] for step in unused)
++                    found = len(run.results[source - 1].ids)
++                    feedback = (
++                        f"Check before answering: step {source} found {found} entities, but no later step used them; "
++                        f"step {later} started again from what step {source} started from. If the question asks about "
++                        f"the entities step {source} found, call the query again with \"$step{source}.ids\" in place "
++                        f"of that start. If steps {source} and {later} answer separate parts of the question, reply "
++                        "with action answer and list both in answer_steps."
++                    )
++                    continue
+             elif decided["then"] == "answer" and run.lookup_only():
+                 if retry_after_lookup():
+                     continue
+@@ -968,6 +1058,16 @@ def stream_ask(
+                 continue
+             if action == "answer":
+                 declared_steps = decided.get("answer_steps")
++        # A plan is often right and then not carried out: the first query that has no result goes back once.
++        missing = run.unfinished(plan) if not reported_incomplete and run.substantive() and can_continue() else None
++        if missing:
++            reported_incomplete = True
++            feedback = (
++                f"Your plan is not finished. Still missing: {missing['find']}\n"
++                "Call it now, using the steps above ($stepN.ids is the whole set a step found, $stepN.ids[0] its "
++                "first). If the results already hold it or no tool can supply it, reply with action answer."
++            )
++            continue
+         break
+ 
+     same_name = run.unresolved_name()
+@@ -1035,6 +1135,9 @@ def stream_ask(
+         agent={
+             "rounds": rounds,
+             "tool_calls": run.calls_made,
++            "chain_rechecked": rechecked_chain,
++            "plan": plan,
++            "reported_incomplete": reported_incomplete,
+             "writer_attempts": written["attempts"],
+             "writer_tokens": written.get("writer_tokens", 0),
+             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
+diff --git a/src/scientific_network/rag/tools.py b/src/scientific_network/rag/tools.py
+index f7db77e..4dec1b9 100644
+--- a/src/scientific_network/rag/tools.py
++++ b/src/scientific_network/rag/tools.py
+@@ -2557,6 +2557,8 @@ class RAGToolset:
+                     rank_here, previous = position, row[value_key]
+                 row["rank"] = rank_here
+         total_groups = len(rows)
++        # With named groups, what was counted is their papers, not everything the filters match.
++        counted = set().union(*groups.values()) if wanted_groups else base
+         shown = rows if grouping == "year" else rows[:lim]
+         context_rows = [] if grouping == "year" or wanted_groups else [
+             r for r in rows[len(shown):CONTEXT_SIZE] if r["paper_count"]
+@@ -2604,7 +2606,7 @@ class RAGToolset:
+                 note += " This measures the named organization's own output. Use neighbors for its collaboration partners."
+         else:
+             noun = plural if total_groups != 1 else grouping
+-            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(base)} distinct papers ({scope})."
++            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(counted)} distinct papers ({scope})."
+             if total_groups > len(shown):
+                 note += f" The rows show the top {len(shown)}."
+             if len(shown) < total_groups and rows[len(shown)][value_key] == shown[-1][value_key]:
+@@ -2659,7 +2661,7 @@ class RAGToolset:
+             metric=value_key,
+             metric_label=METRIC_LABELS[value_key],
+             total_count=total_groups,
+-            population_papers=len(base),
++            population_papers=len(counted),
+             basis=basis,
+             caveats=caveats,
+             context_rows=context_rows if nonzero else [],
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index 638aac1..b7a6739 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -254,6 +254,106 @@ def test_multi_hop_ranks_the_collaborators_the_first_step_found(toolset):
+     assert 3 in result["steps"][3]["depends_on"]
+ 
+ 
++DROPPED_PARTNERS = (
++    find("Alpha University", "Organization"), find("graph neural networks", "Method"),
++    ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"], "target_labels": ["Organization"]}),
++    ("aggregate", {"entity_ids": "$step1.ids", "by": "organization", "filters": {"method_id": "$step2.ids[0]"}}),
++)
++
++
++def test_a_chain_that_dropped_the_set_it_found_is_replanned_once(toolset):
++    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
++                 decide(*DROPPED_PARTNERS),
++                 decide(("aggregate", {"entity_ids": "$step3.ids", "by": "organization",
++                                       "filters": {"method_id": "$step2.ids[0]"}})) | {"answer_steps": [5]})
++    assert "step 3 found 2 entities" in result["_llm"].decisions()[1]
++    assert result["answer_steps"] == [5] and 3 in result["steps"][4]["depends_on"]
++    assert {r["id"] for r in result["steps"][4]["rows"]} <= {ORG["beta"], ORG["gamma"]}
++    assert result["agent"]["chain_rechecked"] and result["outcome"] == "answered" and "assumptions" not in result
++
++
++def test_separate_parts_survive_the_chain_check_and_it_never_repeats(toolset):
++    result = ask(toolset, "How many GNN papers has Alpha University, and who are its collaborators?",
++                 decide(*DROPPED_PARTNERS), decide(action="answer") | {"answer_steps": [3, 4]})
++    assert result["answer_steps"] == [3, 4] and result["outcome"] == "answered"
++    assert len(result["_llm"].decisions()) == 2
++
++
++def test_a_complete_chain_costs_no_extra_planning(toolset):
++    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
++                 decide(*DROPPED_PARTNERS[:3], ("aggregate", {"entity_ids": "$step3.ids", "by": "organization",
++                                                              "filters": {"method_id": "$step2.ids[0]"}})))
++    assert result["agent"]["rounds"] == 1 and not result["agent"]["chain_rechecked"]
++
++
++PARTNERS_OF_ALPHA = (find("Alpha University", "Organization"),
++                     ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
++
++
++@pytest.mark.parametrize(("earlier", "named", "answer"), [
++    ((), [2], [3]),                                                          # named the step it built on
++    ((("aggregate", {"by": "organization"}),), [3], [4]),                    # named the query it then corrected
++    ((("papers", {"filters": {"organization_id": "$step1.ids[0]"}}),), [3], [4, 3]),  # a separate part stays
++])
++def test_a_finishing_call_is_the_answer_though_the_planner_named_an_earlier_step(toolset, earlier, named, answer):
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, *earlier, then="continue"),
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": named})
++    assert result["answer_steps"] == answer
++
++
++def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
++    result = ask(toolset, "Who are Alpha's collaborators and which publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, then="continue"),
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [2, 3]})
++    assert result["answer_steps"] == [2, 3]
++
++
++TWO_STEPS = {"plan": [{"find": "collaborators of Alpha University", "from": [], "kind": "query"},
++                      {"find": "the one with most papers", "from": [1], "kind": "query"}]}
++
++
++def test_the_plan_comes_before_the_calls_and_is_shown_again_in_the_next_round(toolset):
++    fields = list(agent.DECISION_SCHEMA["properties"])
++    assert fields.index("plan") < fields.index("calls") and "plan" in agent.DECISION_SCHEMA["required"]
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, then="continue") | TWO_STEPS,
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
++    first, second = result["_llm"].decisions()
++    assert "Your plan:" not in first and "Your plan: 1. collaborators of Alpha University 2. the one with most papers (from 1)" in second
++    assert result["agent"]["plan"] == TWO_STEPS["plan"]
++    assert ["plan" in c["schema"]["properties"] for c in result["_llm"].calls if c["schema"]] == [True, False]
++
++
++def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
++    result = ask(toolset, "How many papers did Alpha's collaborators publish?",
++                 decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
++    expected = reference_papers("beta") | reference_papers("gamma")
++    assert len(expected) < len(PAPERS)
++    assert result["steps"][-1]["population_papers"] == len(expected)
++    assert f"over {len(expected)} distinct papers" in result["steps"][-1]["note"]
++
++
++def test_an_unfinished_plan_goes_back_to_the_planner_once(toolset):
++    finish = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(*PARTNERS_OF_ALPHA) | TWO_STEPS, finish)
++    assert "Still missing: the one with most papers" in result["_llm"].decisions()[1]
++    assert result["answer_steps"] == [3] and result["agent"]["reported_incomplete"]
++    kept = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(*PARTNERS_OF_ALPHA) | TWO_STEPS,
++               decide(action="answer") | {"answer_steps": [2]})
++    assert len(kept["_llm"].decisions()) == 2 and kept["answer_steps"] == [2]
++
++
++@pytest.mark.parametrize("plan", [
++    [{"find": "ID of Alpha", "from": [], "kind": "lookup"}, {"find": "its collaborators", "from": [1], "kind": "query"},
++     {"find": "the name of the first", "from": [2], "kind": "conclusion"}],
++    [{"find": "papers of Alpha", "from": [], "kind": "query"}, {"find": "its collaborators", "from": [], "kind": "query"}],
++])
++def test_lookups_conclusions_and_separate_parts_do_not_make_a_plan_unfinished(toolset, plan):
++    result = ask(toolset, "Who are Alpha's collaborators?", decide(*PARTNERS_OF_ALPHA) | {"plan": plan})
++    assert len(result["_llm"].decisions()) == 1 and not result["agent"]["reported_incomplete"]
++
++
+ def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
+     result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                  decide(find("Alpha University", "Organization"),
+@@ -735,7 +835,7 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
+     from scientific_network.rag.agent import decision_schema
+ 
+     schema = decision_schema(False)
+-    assert set(schema["required"]) == {"language", "question", "action", "calls", "then", "message", "answer_steps"}
++    assert set(schema["required"]) == {"language", "question", "plan", "action", "calls", "then", "message", "answer_steps"}
+     branches = {branch["properties"]["tool"]["const"]: branch["properties"]["args"]
+                 for branch in schema["properties"]["calls"]["items"]["anyOf"]}
+     assert branches["series"]["additionalProperties"] is False

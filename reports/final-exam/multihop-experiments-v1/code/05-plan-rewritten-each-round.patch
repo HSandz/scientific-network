@@ -1,0 +1,107 @@
+diff --git a/src/scientific_network/rag/agent.py b/src/scientific_network/rag/agent.py
+index 61801f7..b525c47 100644
+--- a/src/scientific_network/rag/agent.py
++++ b/src/scientific_network/rag/agent.py
+@@ -60,7 +60,7 @@ MAX_CALLS = 8
+ MAX_CALLS_PER_ROUND = 4
+ #: No further round starts after this long; the answer is written from what there is.
+ TIME_BUDGET_S = 120.0
+-DECISION_MAX_TOKENS = 600
++DECISION_MAX_TOKENS = 800
+ 
+ #: What one step entry sent to the app carries.
+ TRACE_ROWS = 50
+@@ -83,10 +83,12 @@ _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?
+ 
+ DECISION_SCHEMA: dict[str, Any] = {
+     "type": "object",
+-    "required": ["language", "question", "action", "calls", "then", "message", "answer_steps"],
++    "required": ["language", "question", "plan", "action", "calls", "then", "message", "answer_steps"],
+     "properties": {
+         "language": {"type": "string"},
+         "question": {"type": "string"},
++        # Written before the calls, so that the model splits the question before it queries.
++        "plan": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 160}},
+         "action": {"type": "string", "enum": ["call_tools", "answer", "clarify", "decline"]},
+         "calls": {
+             "type": "array",
+@@ -119,8 +121,13 @@ def system_prompt() -> str:
+         "tools on a graph of them. You never answer from your own knowledge.\n"
+         "Reply with ONE JSON object:\n"
+         '{"language": language code of the message, "question": the message as one self-contained question, '
+-        '"action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
++        '"plan": [what to find, in order], "action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
+         '"then": "answer"|"continue", "answer_steps": [step numbers], "message": text}\n'
++        "- plan: split the question into what must be found, in order, without tool names; a direct question is one "
++        "item. An item about what an earlier item finds says so: 'for all of 1' when it measures or compares every "
++        "entity found, 'for the top one of 1' when it follows a single one. Its call then takes \"$stepN.ids\" or "
++        "\"$stepN.ids[0]\" of the step that found them, never the name the question started from. Separate parts do "
++        "not refer to each other. In later replies repeat the plan and run the items that have no result yet.\n"
+         "- call_tools: run 'calls' in order. Include the query that answers the question in the same reply as "
+         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
+         "read them before deciding what to do next.\n"
+@@ -800,6 +807,7 @@ def stream_ask(
+     feedback = ""
+     rounds = 0
+     declared_steps = None
++    plan: list[str] = []
+ 
+     def can_continue() -> bool:
+         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
+@@ -863,6 +871,8 @@ def stream_ask(
+         if forced:
+             parts.append(f"The user asked for the {forced} view: call {forced}.")
+         if run.steps or run.problems:
++            if plan:
++                parts.append("Your plan: " + " ".join(f"{n}. {item}" for n, item in enumerate(plan, 1)))
+             parts.append(f"Results so far:\n{run.observations()}")
+             parts.append(
+                 f"You have {MAX_CALLS - run.calls_made} more calls in {MAX_ROUNDS - rounds + 1} more replies."
+@@ -897,6 +907,7 @@ def stream_ask(
+             run.said = f"{question}\n{standalone}\n{earlier}"
+             if standalone != question:
+                 yield {"event": "understood", "data": {"question": standalone}}
++        plan = list(decided.get("plan") or plan)
+         action, calls = decided["action"], list(decided["calls"])
+         if forced and rounds == 1 and action in ("call_tools", "answer"):
+             if not any(c["tool"] == forced for c in calls):
+@@ -1086,6 +1097,7 @@ def stream_ask(
+             "rounds": rounds,
+             "tool_calls": run.calls_made,
+             "chain_rechecked": rechecked_chain,
++            "plan": plan,
+             "writer_attempts": written["attempts"],
+             "writer_tokens": written.get("writer_tokens", 0),
+             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index efc4863..a2beb7b 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -309,6 +309,18 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
+     assert result["answer_steps"] == [2, 3]
+ 
+ 
++def test_the_plan_comes_before_the_calls_and_is_shown_again_in_the_next_round(toolset):
++    fields = list(agent.DECISION_SCHEMA["properties"])
++    assert fields.index("plan") < fields.index("calls") and "plan" in agent.DECISION_SCHEMA["required"]
++    steps = ["the collaborators of Alpha University", "for all of 1, the one with most papers"]
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, then="continue") | {"plan": steps},
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
++    first, second = result["_llm"].decisions()
++    assert "Your plan:" not in first and f"Your plan: 1. {steps[0]} 2. {steps[1]}" in second
++    assert result["agent"]["plan"] == steps
++
++
+ def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
+     result = ask(toolset, "How many papers did Alpha's collaborators publish?",
+                  decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
+@@ -799,7 +811,7 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
+     from scientific_network.rag.agent import decision_schema
+ 
+     schema = decision_schema(False)
+-    assert set(schema["required"]) == {"language", "question", "action", "calls", "then", "message", "answer_steps"}
++    assert set(schema["required"]) == {"language", "question", "plan", "action", "calls", "then", "message", "answer_steps"}
+     branches = {branch["properties"]["tool"]["const"]: branch["properties"]["args"]
+                 for branch in schema["properties"]["calls"]["items"]["anyOf"]}
+     assert branches["series"]["additionalProperties"] is False

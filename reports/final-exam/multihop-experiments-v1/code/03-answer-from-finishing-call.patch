@@ -1,0 +1,74 @@
+diff --git a/src/scientific_network/rag/agent.py b/src/scientific_network/rag/agent.py
+index d4037c8..61801f7 100644
+--- a/src/scientific_network/rag/agent.py
++++ b/src/scientific_network/rag/agent.py
+@@ -572,6 +572,26 @@ class _Run:
+         """Steps that retrieved something beyond looking a name up."""
+         return [s for s in self.steps if s["status"] == "ok" and s["tool"] != "find"]
+ 
++    def refreshed_answer_steps(self, declared: list[int] | None, ran: list[dict[str, Any]]) -> list[int] | None:
++        """The planner names its answer steps before its calls get their numbers, so a round meant to finish the
++        answer can name only earlier steps. The steps that round ended on then lead. An earlier step stays only
++        if it is a separate part: not an input of theirs, and not the same kind of query asked again."""
++        new = [s for s in ran if s["status"] == "ok" and s["tool"] != "find"]
++        named = [n for n in declared or [] if type(n) is int and 1 <= n <= len(self.steps)]
++        if not new or not named or min(s["step"] for s in ran) <= max(named):
++            return declared
++        inputs: set[int] = set()
++        pending = [n for s in new for n in s["depends_on"]]
++        while pending:
++            number = pending.pop()
++            if number not in inputs:
++                inputs.add(number)
++                pending.extend(self.steps[number - 1]["depends_on"])
++        asked_again = {(s["tool"], s["args"].get("by")) for s in new}
++        kept = [n for n in named if n not in inputs
++                and (self.steps[n - 1]["tool"], self.steps[n - 1]["args"].get("by")) not in asked_again]
++        return [s["step"] for s in new if s["step"] not in inputs] + kept
++
+     def unused_set(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
+         """A step that found several entities no later step used, and a later step that went back to what
+         that step started from. Read from the executed steps alone, never from the question's wording.
+@@ -938,7 +958,7 @@ def stream_ask(
+             # Looking names up answers nothing by itself, so only a round that also queried can end the loop.
+             ready_to_finish = False
+             if decided["then"] == "answer" and not last_round_failed and any(s["tool"] != "find" for s in ran):
+-                declared_steps = decided.get("answer_steps")
++                declared_steps = run.refreshed_answer_steps(decided.get("answer_steps"), ran)
+                 ready_to_finish = True
+                 unused = None if rechecked_chain or not can_continue() else run.unused_set()
+                 if unused:
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index 06600f1..562780f 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -286,6 +286,29 @@ def test_a_complete_chain_costs_no_extra_planning(toolset):
+     assert result["agent"]["rounds"] == 1 and not result["agent"]["chain_rechecked"]
+ 
+ 
++PARTNERS_OF_ALPHA = (find("Alpha University", "Organization"),
++                     ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
++
++
++@pytest.mark.parametrize(("earlier", "named", "answer"), [
++    ((), [2], [3]),                                                          # named the step it built on
++    ((("aggregate", {"by": "organization"}),), [3], [4]),                    # named the query it then corrected
++    ((("papers", {"filters": {"organization_id": "$step1.ids[0]"}}),), [3], [4, 3]),  # a separate part stays
++])
++def test_a_finishing_call_is_the_answer_though_the_planner_named_an_earlier_step(toolset, earlier, named, answer):
++    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, *earlier, then="continue"),
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": named})
++    assert result["answer_steps"] == answer
++
++
++def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
++    result = ask(toolset, "Who are Alpha's collaborators and which publishes most?",
++                 decide(*PARTNERS_OF_ALPHA, then="continue"),
++                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [2, 3]})
++    assert result["answer_steps"] == [2, 3]
++
++
+ def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
+     result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                  decide(find("Alpha University", "Organization"),

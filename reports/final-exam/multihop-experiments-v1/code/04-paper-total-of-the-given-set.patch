@@ -1,0 +1,51 @@
+diff --git a/src/scientific_network/rag/tools.py b/src/scientific_network/rag/tools.py
+index f7db77e..4dec1b9 100644
+--- a/src/scientific_network/rag/tools.py
++++ b/src/scientific_network/rag/tools.py
+@@ -2557,6 +2557,8 @@ class RAGToolset:
+                     rank_here, previous = position, row[value_key]
+                 row["rank"] = rank_here
+         total_groups = len(rows)
++        # With named groups, what was counted is their papers, not everything the filters match.
++        counted = set().union(*groups.values()) if wanted_groups else base
+         shown = rows if grouping == "year" else rows[:lim]
+         context_rows = [] if grouping == "year" or wanted_groups else [
+             r for r in rows[len(shown):CONTEXT_SIZE] if r["paper_count"]
+@@ -2604,7 +2606,7 @@ class RAGToolset:
+                 note += " This measures the named organization's own output. Use neighbors for its collaboration partners."
+         else:
+             noun = plural if total_groups != 1 else grouping
+-            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(base)} distinct papers ({scope})."
++            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(counted)} distinct papers ({scope})."
+             if total_groups > len(shown):
+                 note += f" The rows show the top {len(shown)}."
+             if len(shown) < total_groups and rows[len(shown)][value_key] == shown[-1][value_key]:
+@@ -2659,7 +2661,7 @@ class RAGToolset:
+             metric=value_key,
+             metric_label=METRIC_LABELS[value_key],
+             total_count=total_groups,
+-            population_papers=len(base),
++            population_papers=len(counted),
+             basis=basis,
+             caveats=caveats,
+             context_rows=context_rows if nonzero else [],
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index 562780f..efc4863 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -309,6 +309,15 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
+     assert result["answer_steps"] == [2, 3]
+ 
+ 
++def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
++    result = ask(toolset, "How many papers did Alpha's collaborators publish?",
++                 decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
++    expected = reference_papers("beta") | reference_papers("gamma")
++    assert len(expected) < len(PAPERS)
++    assert result["steps"][-1]["population_papers"] == len(expected)
++    assert f"over {len(expected)} distinct papers" in result["steps"][-1]["note"]
++
++
+ def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
+     result = ask(toolset, "Rank Alpha's collaborators by their publications",
+                  decide(find("Alpha University", "Organization"),

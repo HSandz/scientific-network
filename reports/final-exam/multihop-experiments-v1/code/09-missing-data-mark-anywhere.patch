@@ -1,0 +1,51 @@
+diff --git a/src/scientific_network/rag/answer.py b/src/scientific_network/rag/answer.py
+index 3bc3bee..1490a45 100644
+--- a/src/scientific_network/rag/answer.py
++++ b/src/scientific_network/rag/answer.py
+@@ -656,7 +656,7 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
+     return errors
+ 
+ 
+-#: First word of a writer reply that reports an unfinished retrieval instead of an answer.
++#: Reports an unfinished retrieval instead of an answer. A small model may write it after a sentence, not first.
+ INCOMPLETE_MARK = "INCOMPLETE:"
+ _INCOMPLETE_RULE = (
+     "\n- First check that the results measure what the question asks about, for the entities it asks about. If a needed "
+@@ -774,11 +774,11 @@ def write_answer(
+             errors = [str(exc)]
+             continue
+         text = result.content.strip()
+-        if may_report_incomplete and text.startswith(INCOMPLETE_MARK):
++        if may_report_incomplete and INCOMPLETE_MARK in text:
+             w_tok = _meter_call_tokens(llm, base_tokens)
+             return {
+                 "answer": "", "source": "incomplete", "errors": [], "attempts": attempt + 1,
+-                "incomplete": " ".join(text.removeprefix(INCOMPLETE_MARK).split())[:300],
++                "incomplete": " ".join(text.split(INCOMPLETE_MARK, 1)[1].split())[:300],
+                 "writer_tokens": fallback_tokens if w_tok is None else w_tok,
+                 "writer_s": round(time.monotonic() - t_start, 4), "prompt_version": version,
+             }
+@@ -789,7 +789,7 @@ def write_answer(
+             + check_hybrid_prose(text, steps, asked)
+             + check_results_used("\n".join([text, *additions]), steps, trace, asked)
+         )
+-        if text.startswith(INCOMPLETE_MARK):
++        if INCOMPLETE_MARK in text:
+             errors.append("answer from the results given, even if they are only part of what was asked")
+         if not errors:
+             final_text = "\n".join([text, *additions])
+diff --git a/tests/test_rag_ask_acceptance.py b/tests/test_rag_ask_acceptance.py
+index d91b001..2fc1110 100644
+--- a/tests/test_rag_ask_acceptance.py
++++ b/tests/test_rag_ask_acceptance.py
+@@ -323,8 +323,8 @@ def test_what_the_writer_finds_missing_goes_back_to_the_planner_once(toolset):
+                        ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
+     ranked = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
+     result = ask(toolset, "Which of Alpha's collaborators publishes most?", first_hop,
+-                 "INCOMPLETE: the number of papers of each partner", ranked,
+-                 "INCOMPLETE: something else", "INCOMPLETE: something else")
++                 "The results do not say. INCOMPLETE: the number of papers of each partner", ranked,
++                 "INCOMPLETE: something else", "Only part of it. INCOMPLETE: something else")
+     assert "Still missing: the number of papers of each partner" in result["_llm"].decisions()[1]
+     assert len(result["_llm"].decisions()) == 2 and result["answer_steps"] == [3]
+     assert result["agent"]["reported_incomplete"] and "INCOMPLETE" not in result["answer"]
