@@ -389,3 +389,298 @@ def test_real_phase5_preparation_artifacts_if_present() -> None:
         if row["is_quarantined"]:
             assert row["text_scope"] == "official_title_only"
             assert row["abstract"] is None
+
+
+# ---------------------------------------------------------------------------
+# Phase 5.2 tests (evidence contracts, occurrence & weighted metrics, validators)
+# ---------------------------------------------------------------------------
+
+def _syn_v3_meta(
+    reviewer_id: str = "rev-a",
+    model_family: str = "fam-a",
+    run_id: str = "run-a",
+    session_id: str = "sess-a",
+) -> dict[str, str]:
+    return {
+        "reviewer_id": reviewer_id,
+        "model_family": model_family,
+        "model_id": f"{model_family}-model",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": run_id,
+        "session_id": session_id,
+        "prompt_sha256": "a" * 64,
+        "config_sha256": "b" * 64,
+        "sample_manifest_sha256": "c" * 64,
+        "evidence_manifest_sha256": "d" * 64,
+        "timestamp": "2026-12-10T00:00:00+00:00",
+    }
+
+
+def test_locator_only_evidence_rejected_for_decided_verdict() -> None:
+    pkts = [
+        {
+            "unit_id": "u1",
+            "stratum": "all",
+            "design_weight": 1.0,
+            "evidence": [{"evidence_id": "ev_loc", "has_accessible_content": False}],
+        },
+        {
+            "unit_id": "u2",
+            "stratum": "all",
+            "design_weight": 1.0,
+            "evidence": [{"evidence_id": "ev_ok", "has_accessible_content": True}],
+        },
+    ]
+    verdicts = [
+        {
+            "unit_id": "u1",
+            "verdict": "CORRECT",
+            "evidence_refs": ["ev_loc"],
+            "reason_code": "ok",
+            "justification": "locator only",
+            "reviewer_metadata": _syn_v3_meta(),
+        },
+        {
+            "unit_id": "u2",
+            "verdict": "CORRECT",
+            "evidence_refs": ["ev_ok"],
+            "reason_code": "ok",
+            "justification": "accessible",
+            "reviewer_metadata": _syn_v3_meta(),
+        },
+    ]
+    val = validate_verdict_records(pkts, verdicts, require_complete=True)
+    assert val["is_complete"] is False
+    assert val["invalid_ids"] == ["u1"]
+    assert any(e["error"] == "locator_only_or_unavailable_evidence_refs" for e in val["errors"])
+
+
+def test_claim_scorer_singleton_noncensus_and_one_stratum_fpc() -> None:
+    # Singleton noncensus stratum -> CI withheld, never invented
+    pkts_sing = [
+        {"unit_id": "u0", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 1, "design_weight": 10.0, "evidence": [{"evidence_id": "e0"}]},
+        {"unit_id": "u1", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e1"}]},
+        {"unit_id": "u2", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e2"}]},
+    ]
+    verdicts = [
+        {"unit_id": "u0", "verdict": "CORRECT", "evidence_refs": ["e0"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
+        {"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_meta()},
+        {"unit_id": "u2", "verdict": "CORRECT", "evidence_refs": ["e2"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
+    ]
+    res_sing = score_claim_task("cites", pkts_sing, verdicts)
+    assert res_sing["decided_precision_ci_95"] is None
+    assert res_sing["ci_withheld_reason"] == "singleton_noncensus_stratum"
+    assert res_sing["singleton_noncensus_strata"] == ["s1"]
+
+    # 1-stratum SRSWOR with design metadata -> uses stratified_srswor_ratio_linearization_95 (FPC)
+    pkts_1s = [
+        {"unit_id": f"u{i}", "stratum": "all", "stratum_population_n": 6, "stratum_sample_n": 3, "design_weight": 2.0, "evidence": [{"evidence_id": f"e{i}"}]}
+        for i in range(3)
+    ]
+    res_1s = score_claim_task("part_of", pkts_1s, verdicts)
+    assert res_1s["ci_method"] == "stratified_srswor_ratio_linearization_95"
+    assert res_1s["decided_precision_ci_95"] is not None
+
+    # Unknown sector abstention
+    pkts_sec = [
+        {"unit_id": "o1", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "academia"}, "evidence": [{"evidence_id": "e1"}]},
+        {"unit_id": "o2", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "industry"}, "evidence": [{"evidence_id": "e2"}]},
+        {"unit_id": "o3", "task": "organization_sector", "stratum": "unknown_sector", "stratum_population_n": 5, "stratum_sample_n": 1, "design_weight": 5.0, "claim": {"stated_sector": "unknown"}, "evidence": []},
+    ]
+    v_sec = [
+        {"unit_id": "o1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
+        {"unit_id": "o2", "verdict": "INCORRECT", "evidence_refs": ["e2"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_meta()},
+        {"unit_id": "o3", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "unk", "justification": "abstention", "reviewer_metadata": _syn_meta()},
+    ]
+    res_sec = score_claim_task("organization_sector", pkts_sec, v_sec)
+    assert res_sec["counts"]["unknown_sector_abstentions"] == 1
+    assert res_sec["decided_precision"] == pytest.approx(0.5)
+    assert res_sec["metric_scope"] == "known_sector_only"
+
+
+def test_occurrence_entity_scoring_and_validation() -> None:
+    from scientific_network.evaluation.phase5_metrics import score_occurrence_entity_mentions
+
+    texts = {"p1": "We use BERT and BERT for NER."}
+    # Repeated 'BERT' at [7:11] and [16:20] are distinct occurrences
+    gold = {
+        "p1": [
+            {"type": "Method", "start": 7, "end": 11, "text": "BERT"},
+            {"type": "Method", "start": 16, "end": 20, "text": "BERT"},
+            {"type": "Task", "start": 25, "end": 28, "text": "NER"},
+        ]
+    }
+    pred = {
+        "p1": [
+            {"type": "Method", "start": 7, "end": 11, "text": "BERT"},
+            {"type": "Task", "start": 25, "end": 28, "text": "NER"},
+        ]
+    }
+    res = score_occurrence_entity_mentions(gold, pred, texts)
+    assert res["exact_occurrence"]["per_type"]["Method"] == {"tp": 1, "fp": 0, "fn": 1, "precision": 1.0, "recall": 0.5, "f1": pytest.approx(2 / 3)}
+    assert res["exact_occurrence"]["micro"]["tp"] == 2
+    assert res["exact_occurrence"]["micro"]["fn"] == 1
+
+    # Duplicate occurrence rejected
+    with pytest.raises(ValueError, match="duplicate occurrence"):
+        score_occurrence_entity_mentions({"p1": [gold["p1"][0], gold["p1"][0]]}, pred, texts)
+
+    # Substring mismatch rejected
+    with pytest.raises(ValueError, match="substring mismatch"):
+        score_occurrence_entity_mentions({"p1": [{"type": "Method", "start": 7, "end": 11, "text": "GPT4"}]}, pred, texts)
+
+
+def test_weighted_paper_entities_and_topics_with_singleton_ci() -> None:
+    import hashlib
+    from scientific_network.evaluation.phase5_metrics import score_weighted_paper_entities, score_weighted_paper_topics
+
+    texts = {
+        "p1": "BERT for NER",
+        "p2": "ResNet on ImageNet",
+        "p3": "GNN",
+    }
+    hashes = {k: hashlib.sha256(v.encode("utf-8")).hexdigest() for k, v in texts.items()}
+    design = [
+        {"paper_id": "p1", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+        {"paper_id": "p2", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+        {"paper_id": "p3", "stratum": "s2", "stratum_population_n": 2, "stratum_sample_n": 1, "design_weight": 2.0},
+    ]
+    gold_ent = {
+        "p1": {"annotation_status": "complete", "annotation_text_sha256": hashes["p1"], "text_scope": "title_and_approved_abstract", "entities": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"annotation_status": "complete", "annotation_text_sha256": hashes["p2"], "text_scope": "title_and_approved_abstract", "entities": [{"type": "Method", "start": 0, "end": 6, "text": "ResNet"}]},
+        "p3": {"annotation_status": "complete", "annotation_text_sha256": hashes["p3"], "text_scope": "official_title_only", "entities": []},
+    }
+    pred_ent = {
+        "p1": {"status": "compatible_exact_offsets", "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"status": "compatible_exact_offsets", "mentions": []},
+        "p3": {"status": "compatible_exact_offsets", "mentions": [{"type": "Method", "start": 0, "end": 3, "text": "GNN"}]},
+    }
+    # Weighted: p1(w=5, tp=1), p2(w=5, fn=1), p3(w=2, fp=1) => P = 5/7, R = 5/10 = 0.5, F1 = 10/17
+    ent_res = score_weighted_paper_entities(design, gold_ent, pred_ent, texts)
+    assert ent_res["publishable"] is True
+    assert ent_res["micro"]["weighted"]["precision"] == pytest.approx(5 / 7)
+    assert ent_res["micro"]["weighted"]["recall"] == pytest.approx(0.5)
+    assert ent_res["micro"]["weighted"]["f1"] == pytest.approx(10 / 17)
+    # Singleton noncensus stratum s2 -> CI withheld
+    assert ent_res["micro"]["weighted"]["f1_ci_95"] is None
+    assert ent_res["micro"]["weighted"]["f1_ci_withheld_reason"] == "singleton_noncensus_stratum"
+
+    # Incomplete reference withholds publishable estimates
+    gold_inc = dict(gold_ent)
+    gold_inc["p3"] = {"annotation_status": "unverifiable", "annotation_text_sha256": hashes["p3"], "entities": None}
+    inc_res = score_weighted_paper_entities(design, gold_inc, pred_ent, texts)
+    assert inc_res["publishable"] is False
+    assert inc_res["status"] == "incomplete"
+
+    # Weighted topics with 2-per-stratum design -> valid CI
+    design_ok = [
+        {"paper_id": "p1", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+        {"paper_id": "p2", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+    ]
+    gold_top = {
+        "p1": {"annotation_status": "complete", "topics": ["topic:a"]},
+        "p2": {"annotation_status": "complete", "topics": []},
+    }
+    pred_top = {
+        "p1": {"topics": ["topic:a"]},
+        "p2": {"topics": ["topic:b"]},
+    }
+    top_res = score_weighted_paper_topics(design_ok, gold_top, pred_top, ["topic:a", "topic:b"])
+    assert top_res["publishable"] is True
+    assert top_res["micro"]["weighted"]["precision"] == pytest.approx(0.5)
+    assert top_res["micro"]["weighted"]["recall"] == pytest.approx(1.0)
+    assert top_res["micro"]["weighted"]["f1_ci_95"] is not None
+
+
+def test_contracts_independence_adjudication_and_paper_reference() -> None:
+    import hashlib
+    from scientific_network.evaluation.phase5_contracts import (
+        validate_adjudication_records,
+        validate_human_subset,
+        validate_paper_reference_annotations,
+        validate_reviewer_independence,
+    )
+
+    pkts = [
+        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
+        {"unit_id": "u2", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "e2", "has_accessible_content": True}]},
+    ]
+    va = [
+        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")},
+        {"unit_id": "u2", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "unk", "justification": "unk", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")},
+    ]
+    vb = [
+        {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")},
+        {"unit_id": "u2", "verdict": "INCORRECT", "evidence_refs": ["e2"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")},
+    ]
+    indep = validate_reviewer_independence(va, vb)
+    assert indep["valid"] is True
+    assert indep["independence_classification"] == "distinct_model_families_independent_sessions"
+
+    # Reject shared session_id
+    vb_same_sess = [dict(r, reviewer_metadata=_syn_v3_meta("rev-b", "fam-b", "run-b", "sess-a")) for r in vb]
+    assert validate_reviewer_independence(va, vb_same_sess)["valid"] is False
+
+    # Adjudication only for disagreements (u2)
+    adj_ok = [{
+        "unit_id": "u2",
+        "reviewer_a_verdict": "UNVERIFIABLE",
+        "reviewer_b_verdict": "INCORRECT",
+        "verdict": "INCORRECT",
+        "evidence_refs": ["e2"],
+        "justification": "resolved",
+        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "run_id": "adj-run", "timestamp": "2026-12-10T00:00:00+00:00"},
+    }]
+    assert validate_adjudication_records(pkts, va, vb, adj_ok)["valid"] is True
+
+    # Reject adjudication on agreed unit u1
+    adj_bad = adj_ok + [{
+        "unit_id": "u1",
+        "reviewer_a_verdict": "CORRECT",
+        "reviewer_b_verdict": "CORRECT",
+        "verdict": "CORRECT",
+        "evidence_refs": ["e1"],
+        "justification": "unneeded",
+        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "run_id": "adj-run", "timestamp": "2026-12-10T00:00:00+00:00"},
+    }]
+    assert validate_adjudication_records(pkts, va, vb, adj_bad)["valid"] is False
+
+    # Paper reference annotation validator rejects parent topic ID
+    txt = "BERT for NER"
+    sha = hashlib.sha256(txt.encode("utf-8")).hexdigest()
+    blind = [{"paper_id": "p1", "annotation_text": txt, "annotation_text_sha256": sha}]
+    bad_ann = [{
+        "paper_id": "p1",
+        "annotation_text_sha256": sha,
+        "annotation_status": "complete",
+        "entities": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}],
+        "topics": ["parent:ml"],
+        "topic_support_spans": {"parent:ml": [{"start": 0, "end": 4}]},
+        "annotator_provenance": {"annotator_id": "ann-1", "run_id": "r1", "timestamp": "2026-12-10T00:00:00+00:00"},
+    }]
+    p_val = validate_paper_reference_annotations(blind, bad_ann, ["leaf:nlp"], ["parent:ml"])
+    assert p_val["valid"] is False
+    assert any("non_assignable_parent_topic" in e["error"] for e in p_val["errors"])
+
+    # Human subset validator
+    h_ok = [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "annotator_metadata": {"annotator_role": "human", "annotator_id": "h1"}}]
+    assert validate_human_subset(pkts, h_ok)["valid"] is True
+
+
+def test_score_paper_synthetic_cli_v3(tmp_path: Path) -> None:
+    demo = Path("reports/data-quality-phase5-v3/synthetic-paper-fixture-demo.json")
+    out = tmp_path / "paper_out.json"
+    rc = phase5_cli_main(["score-paper-synthetic", "--fixture", str(demo), "--output", str(out)])
+    assert rc == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["is_synthetic"] is True
+    assert data["entities"]["publishable"] is True
+    assert data["topics"]["publishable"] is True
+
+    claim_demo = Path("reports/data-quality-phase5-v3/synthetic-fixture-demo.json")
+    claim_out = tmp_path / "claim_out.json"
+    rc2 = phase5_cli_main(["score-synthetic", "--fixture", str(claim_demo), "--output", str(claim_out)])
+    assert rc2 == 0
+    c_data = json.loads(claim_out.read_text(encoding="utf-8"))
+    assert c_data["ci_method"] == "stratified_srswor_ratio_linearization_95"

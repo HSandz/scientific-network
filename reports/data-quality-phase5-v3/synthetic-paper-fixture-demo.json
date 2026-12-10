@@ -1,0 +1,29 @@
+{
+  "is_synthetic": true,
+  "mode": "occurrence_exact",
+  "taxonomy_leaf_ids": ["topic:nlp", "topic:cv"],
+  "texts_by_paper": {
+    "syn:p1": "BERT for NER",
+    "syn:p2": "ResNet on ImageNet"
+  },
+  "design_rows": [
+    {"paper_id": "syn:p1", "stratum": "AAAI_2024__topic_1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+    {"paper_id": "syn:p2", "stratum": "AAAI_2024__topic_1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0}
+  ],
+  "gold_entities": {
+    "syn:p1": {"annotation_status": "complete", "text_scope": "title_and_approved_abstract", "entities": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+    "syn:p2": {"annotation_status": "complete", "text_scope": "title_and_approved_abstract", "entities": [{"type": "Method", "start": 0, "end": 6, "text": "ResNet"}]}
+  },
+  "pred_entities": {
+    "syn:p1": {"status": "compatible_exact_offsets", "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+    "syn:p2": {"status": "compatible_exact_offsets", "mentions": []}
+  },
+  "gold_topics": {
+    "syn:p1": {"annotation_status": "complete", "topics": ["topic:nlp"]},
+    "syn:p2": {"annotation_status": "complete", "topics": ["topic:cv"]}
+  },
+  "pred_topics": {
+    "syn:p1": {"topics": ["topic:nlp"]},
+    "syn:p2": {"topics": ["topic:nlp"]}
+  }
+}

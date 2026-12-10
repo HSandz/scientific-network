@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase5ReviewerVerdictV3",
+  "type": "object",
+  "required": [
+    "unit_id",
+    "verdict",
+    "evidence_refs",
+    "reason_code",
+    "justification",
+    "reviewer_metadata"
+  ],
+  "properties": {
+    "unit_id": {"type": "string"},
+    "verdict": {"enum": ["CORRECT", "INCORRECT", "UNVERIFIABLE"]},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+    "reason_code": {"type": "string", "minLength": 1},
+    "justification": {"type": "string", "minLength": 1},
+    "reviewer_metadata": {
+      "type": "object",
+      "required": [
+        "reviewer_id",
+        "model_family",
+        "model_id",
+        "model_version",
+        "provider",
+        "run_id",
+        "session_id",
+        "prompt_sha256",
+        "config_sha256",
+        "sample_manifest_sha256",
+        "evidence_manifest_sha256",
+        "timestamp"
+      ],
+      "properties": {
+        "reviewer_id": {"type": "string", "minLength": 1},
+        "model_family": {"type": "string", "minLength": 1},
+        "model_id": {"type": "string", "minLength": 1},
+        "model_version": {"type": "string", "minLength": 1},
+        "provider": {"type": "string", "minLength": 1},
+        "run_id": {"type": "string", "minLength": 1},
+        "session_id": {"type": "string", "minLength": 1},
+        "prompt_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+        "config_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+        "sample_manifest_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+        "evidence_manifest_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+        "timestamp": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

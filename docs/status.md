@@ -1,6 +1,6 @@
 # Current status
 
-**Updated** 2026-12-10 ([WORK-2026-12-10-004](work-log/2026-12-10-004-phase5-evaluation-framework.md))
+**Updated** 2026-12-10 ([WORK-2026-12-10-006](work-log/2026-12-10-006-phase5-evidence-and-weighted-scoring.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -43,13 +43,13 @@
 3. **Prompt files need separate approval to commit.**
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
 5. **S3 core in the app (D050):** the Navigator still reads `analysis-final-exam-v2`; showing the core is open.
-6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer.
+6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer. The draft deck has been reviewed and has a [slide artwork plan](final-exam/slide-art-generation-plan.md) awaiting execution.
 7. **Data quality:** candidate ready for independent staging review using the v3 bundle and retained database. Disabled Ask and unmeasured live answers block full production feature parity. A promotion requires separate authorization.
 
 ## Local run notes
 
 R29 passed `uv run pytest -q` (1,013 passed, 1 skipped), `make test-quick` (5/5) and `make test-browser` (3/3, 97 browser tests). Two 8,192-token slots are configured locally. See [test commands](../apps/research-explorer/README.md).
 
-### Phase 5.1 review (2026-12-10)
+### Phase 5.2 preparation (2026-12-10)
 
-Preparation v2 is the reviewed framework; use [the v2 report](../reports/data-quality-phase5-v2/data-quality-report.md) and `configs/evaluation-phase5-v2.yaml`. The original v1 freeze and sample membership remain unchanged. Evaluation is NOT_STARTED; complete evidence and scoring prerequisites before authorizing a pilot.
+Preparation v3 is verified offline (`evaluation_status=NOT_STARTED`, `real_review_labels=0`, `real_semantic_metrics=not_measured`, `pilot_status=NOT_RUN`); see [the v3 report](../reports/data-quality-phase5-v3/data-quality-report.md) and `configs/evaluation-phase5-v3.yaml`. Sample membership, strata, and weights remain identical to v1/v2. Two-level evidence packaging (328/350 HTTP requests), occurrence-level entity scoring, design-weighted paper metrics, and future contract validators are ready for separately authorized pilot execution.

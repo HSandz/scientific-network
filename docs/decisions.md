@@ -2533,3 +2533,10 @@ and `enriched-eb4276f1526b`) without executing any semantic evaluation.
 ## D058 — Phase 5.1 preparation review (2026-12-10)
 
 Adopt the reviewed preparation v2, preserving v1 and the same sample units, weights and strata. Blind annotation packets omit topic-derived sampling metadata; only the 16 taxonomy leaves are assigned as direct labels. Source packages and evidence references must validate. Unknown-sector abstentions are separate from known-sector correctness. No real review or semantic measurement is authorized; remaining evidence and scoring prerequisites are documented in the [v2 review](../reports/data-quality-phase5-v2/data-quality-report.md).
+
+## D059 — Phase 5.2 evidence preparation and weighted scoring readiness (2026-12-10)
+
+Adopt versioned preparation `phase5-eval-v3` (`configs/evaluation-phase5-v3.yaml` and `configs/evaluation-phase5-e4-extension-v2.yaml`) while keeping `v1`/`v2`, sample membership, strata, and weights unchanged (`evaluation_status=NOT_STARTED`, `real_review_labels=0`, `real_semantic_metrics=not_measured`, `pilot_status=NOT_RUN`, `targeted_risk_sample=none`):
+- Bounded read-only HTTP acquisition (`<=350` requests; `328` issued, `260` ok, `68` `ojs.aaai.org` HTTP 520 unavailable) packaged offline into two-level evidence (`construction_source_fidelity` and `independent_corroboration`), enforcing `has_accessible_content=True` on decided verdicts.
+- Occurrence-level character-offset entity scoring (`score_occurrence_entity_mentions`), stage-separated comparator inputs, immutable `annotation_text` blind packets (`phase5-blind-paper-packet-v3`), and design-weighted paper-level entity/topic scoring with stratified SRSWOR ratio linearization and explicit CI withholding for singleton noncensus strata.
+- Machine-readable contract validators (`phase5_contracts.py`) for provenance, A/B reviewer independence, disagreement-only adjudication, 16-leaf paper annotations, and human-subset validation. See [v3 review](../reports/data-quality-phase5-v3/data-quality-report.md).

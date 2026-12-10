@@ -7,6 +7,10 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-10-007 — Slide artwork review](2026-12-10-007-slide-art-review.md): reviewed 49 slides and prepared a Sunburst brief for the cover and four workflow icons.
+
+- [WORK-2026-12-10-006 — Phase 5.2 evaluation evidence and weighted scoring preparation](2026-12-10-006-phase5-evidence-and-weighted-scoring.md): v3 two-level evidence preparation (328/350 HTTP requests), occurrence-level & design-weighted paper scoring, future contract validators, byte-identical replay, 1,162 offline tests passing; `evaluation_status=NOT_STARTED`.
+
 - [WORK-2026-12-10-005 — Phase 5.1 preparation review](2026-12-10-005-phase5-preparation-review.md): v2 blind packets, corrected taxonomy/metrics, unchanged samples, byte-identical replay; evaluation remains NOT_STARTED.
 
 - [WORK-2026-12-10-004 — Phase 5.1 data quality evaluation framework (preparation only)](2026-12-10-004-phase5-evaluation-framework.md): protocol, reconciled scorecard, probability sample freeze (527 claims, 100 papers, 30 pilot), unlabeled packets, metric engine, byte-identical replay, 1,151 offline tests passing; `evaluation_status=NOT_STARTED`.

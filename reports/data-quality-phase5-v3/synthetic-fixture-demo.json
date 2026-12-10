@@ -1,0 +1,18 @@
+{
+  "is_synthetic": true,
+  "task": "part_of",
+  "is_census": false,
+  "population_n": 10,
+  "packets": [
+    {"unit_id": "syn:1", "stratum": "all", "stratum_population_n": 10, "stratum_sample_n": 4, "design_weight": 2.5, "evidence": [{"evidence_id": "ev:1", "has_accessible_content": true}]},
+    {"unit_id": "syn:2", "stratum": "all", "stratum_population_n": 10, "stratum_sample_n": 4, "design_weight": 2.5, "evidence": [{"evidence_id": "ev:2", "has_accessible_content": true}]},
+    {"unit_id": "syn:3", "stratum": "all", "stratum_population_n": 10, "stratum_sample_n": 4, "design_weight": 2.5, "evidence": [{"evidence_id": "ev:3", "has_accessible_content": true}]},
+    {"unit_id": "syn:4", "stratum": "all", "stratum_population_n": 10, "stratum_sample_n": 4, "design_weight": 2.5, "evidence": [{"evidence_id": "ev:4", "has_accessible_content": true}]}
+  ],
+  "verdicts": [
+    {"unit_id": "syn:1", "verdict": "CORRECT", "evidence_refs": ["ev:1"], "reason_code": "ok", "justification": "synthetic", "reviewer_metadata": {"reviewer_id": "syn", "model_family": "syn", "model_id": "syn", "provider": "local", "run_id": "syn", "timestamp": "2026-12-10T00:00:00+00:00"}},
+    {"unit_id": "syn:2", "verdict": "CORRECT", "evidence_refs": ["ev:2"], "reason_code": "ok", "justification": "synthetic", "reviewer_metadata": {"reviewer_id": "syn", "model_family": "syn", "model_id": "syn", "provider": "local", "run_id": "syn", "timestamp": "2026-12-10T00:00:00+00:00"}},
+    {"unit_id": "syn:3", "verdict": "INCORRECT", "evidence_refs": ["ev:3"], "reason_code": "no", "justification": "synthetic", "reviewer_metadata": {"reviewer_id": "syn", "model_family": "syn", "model_id": "syn", "provider": "local", "run_id": "syn", "timestamp": "2026-12-10T00:00:00+00:00"}},
+    {"unit_id": "syn:4", "verdict": "UNVERIFIABLE", "evidence_refs": [], "reason_code": "unk", "justification": "synthetic", "reviewer_metadata": {"reviewer_id": "syn", "model_family": "syn", "model_id": "syn", "provider": "local", "run_id": "syn", "timestamp": "2026-12-10T00:00:00+00:00"}}
+  ]
+}

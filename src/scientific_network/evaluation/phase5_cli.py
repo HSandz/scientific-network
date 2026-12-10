@@ -9,7 +9,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from scientific_network.evaluation.phase5_metrics import score_claim_task, validate_verdict_records
+from scientific_network.evaluation.phase5_contracts import (
+    validate_adjudication_records,
+    validate_paper_reference_annotations,
+    validate_reviewer_independence,
+)
+from scientific_network.evaluation.phase5_evidence import acquire_independent_evidence
+from scientific_network.evaluation.phase5_metrics import (
+    score_claim_task,
+    score_weighted_paper_entities,
+    score_weighted_paper_topics,
+    validate_verdict_records,
+)
 from scientific_network.evaluation.phase5_packets import CandidateSourceReader, build_all_packets
 from scientific_network.evaluation.phase5_protocol import (
     ExecutionAuthorizationError,
@@ -177,16 +188,23 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     _write_json(report_out / "source-availability.json", source_avail)
 
     # 6. Artifact manifest with input/output/code/config/lockfile hashes
+    e4_cfg = (
+        Path("configs/evaluation-phase5-e4-extension-v2.yaml")
+        if protocol.get("protocol_version") == "phase5-eval-v3"
+        else Path("configs/evaluation-phase5-e4-extension-v1.yaml")
+    )
     prov = execution_receipt(
         "scientific_network.evaluation.phase5_cli",
         "scientific_network.evaluation.phase5_protocol",
         "scientific_network.evaluation.phase5_scorecard",
         "scientific_network.evaluation.phase5_sampling",
         "scientific_network.evaluation.phase5_packets",
+        "scientific_network.evaluation.phase5_evidence",
         "scientific_network.evaluation.phase5_metrics",
+        "scientific_network.evaluation.phase5_contracts",
         configs=[
             Path(args.config),
-            Path("configs/evaluation-phase5-e4-extension-v1.yaml"),
+            e4_cfg,
             Path(cand["taxonomy_config_path"]),
         ],
     )
@@ -245,9 +263,16 @@ def cmd_validate(args: argparse.Namespace) -> int:
         if actual != expected:
             raise ValueError(f"Local restricted output mismatch for {rel}: {actual} != {expected}")
 
-    # Verify permissions on local restricted output
+    # Verify permissions on local restricted output (0700 on all dirs, 0600 on all files)
     if (local_out.stat().st_mode & 0o777) != 0o700:
         raise ValueError(f"Expected mode 0700 on {local_out}")
+    for p in local_out.rglob("*"):
+        if p.is_symlink():
+            raise ValueError(f"Symlink not permitted in local output: {p}")
+        if p.is_dir() and (p.stat().st_mode & 0o777) != 0o700:
+            raise ValueError(f"Expected mode 0700 on directory {p}")
+        if p.is_file() and (p.stat().st_mode & 0o777) != 0o600:
+            raise ValueError(f"Expected mode 0600 on file {p}")
     if protocol["evaluation_status"] != "NOT_STARTED":
         raise ValueError("Unexpected evaluation_status")
     for key, expected in {"evaluation_status": "NOT_STARTED", "real_review_labels": 0,
@@ -258,8 +283,6 @@ def cmd_validate(args: argparse.Namespace) -> int:
     actual_local = {str(p.relative_to(local_out)) for p in local_out.rglob("*") if p.is_file()}
     if actual_local != set(manifest["local_restricted_outputs_sha256"]):
         raise ValueError("Unmanifested or missing local artifact files")
-    if any(p.is_symlink() or p.stat().st_mode & 0o077 for p in local_out.rglob("*") if p.is_file()):
-        raise ValueError("Local artifact is not a private regular file")
     return 0
 
 
@@ -288,6 +311,81 @@ def cmd_import_validated_labels(args: argparse.Namespace) -> int:
         return 2
     _write_json(Path(args.output), {"status": "validated", "planned_n": val["planned_n"], "received_n": val["received_n"]})
     return 0
+
+
+def cmd_acquire_evidence(args: argparse.Namespace) -> int:
+    repo_root = Path(args.repo_root).resolve()
+    protocol = load_protocol(repo_root / args.config, repo_root=repo_root, verify_hashes=True)
+    samples = json.loads((repo_root / args.sample_ids).read_text(encoding="utf-8"))
+    cache_dir = repo_root / args.evidence_cache
+    receipt = acquire_independent_evidence(
+        protocol,
+        samples,
+        cache_dir,
+        repo_root=repo_root,
+        max_requests=int(args.max_requests),
+    )
+    print(json.dumps({"status": "acquired", "new_http_requests": receipt["new_http_requests"], "status_counts": receipt["status_counts"]}, sort_keys=True))
+    return 0
+
+
+def cmd_score_paper_synthetic(args: argparse.Namespace) -> int:
+    fixture = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
+    if fixture.get("is_synthetic") is not True:
+        raise ValueError("score-paper-synthetic refuses fixtures without is_synthetic=true")
+    ent_res = score_weighted_paper_entities(
+        fixture["design_rows"],
+        fixture["gold_entities"],
+        fixture["pred_entities"],
+        fixture["texts_by_paper"],
+        mode=fixture.get("mode", "occurrence_exact"),
+    )
+    top_res = score_weighted_paper_topics(
+        fixture["design_rows"],
+        fixture["gold_topics"],
+        fixture["pred_topics"],
+        fixture["taxonomy_leaf_ids"],
+    )
+    out = {"is_synthetic": True, "entities": ent_res, "topics": top_res}
+    _write_json(Path(args.output), out)
+    return 0
+
+
+def cmd_validate_verdicts(args: argparse.Namespace) -> int:
+    packets = [json.loads(l) for l in Path(args.packets).read_text(encoding="utf-8").splitlines() if l.strip()]
+    verdicts_a = [json.loads(l) for l in Path(args.verdicts_a).read_text(encoding="utf-8").splitlines() if l.strip()]
+    val_a = validate_verdict_records(packets, verdicts_a, require_complete=True)
+    res: dict[str, Any] = {"reviewer_a": {"is_complete": val_a["is_complete"], "errors": val_a["errors"]}}
+    ok = val_a["is_complete"]
+    if args.verdicts_b:
+        verdicts_b = [json.loads(l) for l in Path(args.verdicts_b).read_text(encoding="utf-8").splitlines() if l.strip()]
+        val_b = validate_verdict_records(packets, verdicts_b, require_complete=True)
+        indep = validate_reviewer_independence(verdicts_a, verdicts_b)
+        res["reviewer_b"] = {"is_complete": val_b["is_complete"], "errors": val_b["errors"]}
+        res["independence"] = indep
+        ok = ok and val_b["is_complete"] and indep["valid"]
+    _write_json(Path(args.output), res)
+    return 0 if ok else 2
+
+
+def cmd_validate_adjudications(args: argparse.Namespace) -> int:
+    packets = [json.loads(l) for l in Path(args.packets).read_text(encoding="utf-8").splitlines() if l.strip()]
+    verdicts_a = [json.loads(l) for l in Path(args.verdicts_a).read_text(encoding="utf-8").splitlines() if l.strip()]
+    verdicts_b = [json.loads(l) for l in Path(args.verdicts_b).read_text(encoding="utf-8").splitlines() if l.strip()]
+    adjs = [json.loads(l) for l in Path(args.adjudications).read_text(encoding="utf-8").splitlines() if l.strip()]
+    res = validate_adjudication_records(packets, verdicts_a, verdicts_b, adjs)
+    _write_json(Path(args.output), res)
+    return 0 if res["valid"] else 2
+
+
+def cmd_validate_paper_references(args: argparse.Namespace) -> int:
+    blind = [json.loads(l) for l in Path(args.packets).read_text(encoding="utf-8").splitlines() if l.strip()]
+    anns = [json.loads(l) for l in Path(args.annotations).read_text(encoding="utf-8").splitlines() if l.strip()]
+    leaf_ids = [t["id"] for t in blind[0]["taxonomy_leaves"]] if blind else []
+    parent_ids = [t["id"] for t in blind[0]["taxonomy_parents"]] if blind else []
+    res = validate_paper_reference_annotations(blind, anns, leaf_ids, parent_ids)
+    _write_json(Path(args.output), res)
+    return 0 if res["valid"] else 2
 
 
 def cmd_run_review(args: argparse.Namespace) -> int:
@@ -324,6 +422,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_imp.add_argument("--verdicts", required=True)
     p_imp.add_argument("--output", required=True)
     p_imp.set_defaults(func=cmd_import_validated_labels)
+
+    p_acq = sub.add_parser("acquire-evidence", help="Bounded read-only HTTP acquisition for frozen sample units")
+    p_acq.add_argument("--config", required=True)
+    p_acq.add_argument("--sample-ids", required=True)
+    p_acq.add_argument("--evidence-cache", required=True)
+    p_acq.add_argument("--max-requests", type=int, default=350)
+    p_acq.set_defaults(func=cmd_acquire_evidence)
+
+    p_psyn = sub.add_parser("score-paper-synthetic", help="Score a purely synthetic paper-level entity/topic fixture")
+    p_psyn.add_argument("--fixture", required=True)
+    p_psyn.add_argument("--output", required=True)
+    p_psyn.set_defaults(func=cmd_score_paper_synthetic)
+
+    p_vv = sub.add_parser("validate-verdicts", help="Validate A/B reviewer verdict contracts and independence")
+    p_vv.add_argument("--packets", required=True)
+    p_vv.add_argument("--verdicts-a", required=True)
+    p_vv.add_argument("--verdicts-b", default=None)
+    p_vv.add_argument("--output", required=True)
+    p_vv.set_defaults(func=cmd_validate_verdicts)
+
+    p_va = sub.add_parser("validate-adjudications", help="Validate adjudication records against A/B disagreements")
+    p_va.add_argument("--packets", required=True)
+    p_va.add_argument("--verdicts-a", required=True)
+    p_va.add_argument("--verdicts-b", required=True)
+    p_va.add_argument("--adjudications", required=True)
+    p_va.add_argument("--output", required=True)
+    p_va.set_defaults(func=cmd_validate_adjudications)
+
+    p_vp = sub.add_parser("validate-paper-references", help="Validate paper reference annotations against blind packets")
+    p_vp.add_argument("--packets", required=True)
+    p_vp.add_argument("--annotations", required=True)
+    p_vp.add_argument("--output", required=True)
+    p_vp.set_defaults(func=cmd_validate_paper_references)
 
     p_run = sub.add_parser("run-review", help="Hard-gated live reviewer runner (blocked in Phase 5.1)")
     p_run.add_argument("--config", required=True)

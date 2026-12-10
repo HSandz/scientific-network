@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase5HumanValidationRecordV3",
+  "type": "object",
+  "required": ["unit_id", "verdict", "evidence_refs", "annotator_metadata"],
+  "properties": {
+    "unit_id": {"type": "string"},
+    "verdict": {"enum": ["CORRECT", "INCORRECT", "UNVERIFIABLE"]},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+    "annotator_metadata": {
+      "type": "object",
+      "required": ["annotator_role", "annotator_id"],
+      "properties": {
+        "annotator_role": {"const": "human"},
+        "annotator_id": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

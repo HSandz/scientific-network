@@ -125,9 +125,39 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                 raise ProtocolValidationError(f"Missing frozen reference pin: {path_key}")
             if sha256_file(repo_root / ref[path_key]) != ref[hash_key]:
                 raise ProtocolValidationError(f"Frozen reference SHA-256 mismatch: {path_key}")
-        if protocol.get("protocol_version") == "phase5-eval-v2":
+        if protocol.get("protocol_version") in {"phase5-eval-v2", "phase5-eval-v3"}:
             if sha256_file(repo_root / candidate["wiki_leads_path"]) != candidate["wiki_leads_sha256"]:
                 raise ProtocolValidationError("Wikipedia lead snapshot SHA-256 mismatch")
+
+        if protocol.get("protocol_version") == "phase5-eval-v3":
+            v3_pairs = [
+                ("works_jsonl_path", "works_jsonl_sha256"),
+                ("org_wikidata_path", "org_wikidata_sha256"),
+                ("org_wikipedia_path", "org_wikipedia_sha256"),
+                ("phase2_org_sector_decisions_path", "phase2_org_sector_decisions_sha256"),
+                ("mentions_relex_path", "mentions_relex_sha256"),
+                ("slm_verified_path", "slm_verified_sha256"),
+                ("slm_only_test_path", "slm_only_test_sha256"),
+            ]
+            for path_key, hash_key in v3_pairs:
+                rel_path = candidate.get(path_key)
+                expected = candidate.get(hash_key)
+                if not rel_path or not expected:
+                    raise ProtocolValidationError(f"Missing pinned v3 candidate entry: {path_key}/{hash_key}")
+                target = repo_root / rel_path
+                if not target.is_file():
+                    raise ProtocolValidationError(f"Pinned v3 candidate artifact missing: {target}")
+                actual = sha256_file(target)
+                if actual != expected:
+                    raise ProtocolValidationError(
+                        f"SHA-256 mismatch for {rel_path}: expected {expected}, got {actual}"
+                    )
+            if candidate.get("evidence_cache_dir") and candidate.get("acquisition_receipt_sha256"):
+                receipt_path = repo_root / candidate["evidence_cache_dir"] / "acquisition-receipt.json"
+                if not receipt_path.is_file():
+                    raise ProtocolValidationError(f"Pinned acquisition receipt missing: {receipt_path}")
+                if sha256_file(receipt_path) != candidate["acquisition_receipt_sha256"]:
+                    raise ProtocolValidationError("Acquisition receipt SHA-256 mismatch")
 
     return protocol
 
@@ -288,12 +318,21 @@ def build_ablation_availability(
             "covered_sample_papers": len(covered),
             "missing_sample_papers": len(sample_set) - len(covered),
             "quarantined_papers_in_coverage": len(quarantined_in_covered),
+            "occurrence_offset_support": name in {"encoder_only", "encoder_plus_slm"},
+            "text_snapshot_compatibility": (
+                "verified_compatible_with_phase4_texts"
+                if name in {"encoder_only", "encoder_plus_slm"}
+                else "concept_level_only_no_character_offsets"
+            ),
             "availability": "complete_for_eligible" if len(covered) == len(sample_set) else "partial_test_split_only",
         }
 
     return {
         "ablation_status": "not_measured",
         "execution_authorized": False,
-        "note": "No new model inference run in Phase 5.1. slm_only covers only the 200 historical enrichment-v1 test papers.",
+        "note": (
+            "No new model inference run in Phase 5.2. slm_only covers only 2/100 main sampled papers "
+            "(200 historical enrichment-v1 test papers) and lacks character-offset predictions."
+        ),
         "variants": variants,
     }
