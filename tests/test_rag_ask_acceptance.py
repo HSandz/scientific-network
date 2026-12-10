@@ -286,6 +286,29 @@ def test_a_complete_chain_costs_no_extra_planning(toolset):
     assert result["agent"]["rounds"] == 1 and not result["agent"]["chain_rechecked"]
 
 
+PARTNERS_OF_ALPHA = (find("Alpha University", "Organization"),
+                     ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
+
+
+@pytest.mark.parametrize(("earlier", "named", "answer"), [
+    ((), [2], [3]),                                                          # named the step it built on
+    ((("aggregate", {"by": "organization"}),), [3], [4]),                    # named the query it then corrected
+    ((("papers", {"filters": {"organization_id": "$step1.ids[0]"}}),), [3], [4, 3]),  # a separate part stays
+])
+def test_a_finishing_call_is_the_answer_though_the_planner_named_an_earlier_step(toolset, earlier, named, answer):
+    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
+                 decide(*PARTNERS_OF_ALPHA, *earlier, then="continue"),
+                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": named})
+    assert result["answer_steps"] == answer
+
+
+def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
+    result = ask(toolset, "Who are Alpha's collaborators and which publishes most?",
+                 decide(*PARTNERS_OF_ALPHA, then="continue"),
+                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [2, 3]})
+    assert result["answer_steps"] == [2, 3]
+
+
 def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
     result = ask(toolset, "Rank Alpha's collaborators by their publications",
                  decide(find("Alpha University", "Organization"),
