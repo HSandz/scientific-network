@@ -2,6 +2,7 @@
 
     modal run apps/research-explorer/scripts/ask_multihop_modal.py --out reports/runs/<work-id>
 
+``--thinking`` turns reasoning on for "new" only: with ``MULTIHOP_BASE=HEAD`` that is the one difference.
 ``--sets v4`` runs only those question sets. ``MULTIHOP_BASE`` names the commit to compare with (default ``main``).
 Uses the pinned llama.cpp image and GGUF files of ``ops/llm``. Models, graph and code go into the image, which is
 built without a GPU. Only committed files and the public data release are used; no credentials are sent.
@@ -59,8 +60,8 @@ if modal.is_local():
     )
 
 
-@app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=LIMIT_S, retries=0, max_containers=4)
-def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "") -> dict[str, str]:
+@app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=LIMIT_S, retries=0, max_containers=8)
+def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", thinking: bool = False) -> dict[str, str]:
     import os
     import time
     import urllib.request
@@ -68,7 +69,7 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "") 
     started = time.monotonic()
     server = subprocess.Popen(
         ["/app/llama-server", "--model", f"/m/{model}.gguf", "--alias", model, "--n-gpu-layers", "99", "--ctx-size", str(10240 * SLOTS),
-         "--parallel", str(SLOTS), "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja",
+         "--parallel", str(SLOTS), "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--jinja", "--reasoning-budget", "1024",
          "--host", "127.0.0.1", "--port", "8080"], cwd="/app", stdout=open("/server.log", "w"), stderr=subprocess.STDOUT)
     while True:
         try:
@@ -85,7 +86,7 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "") 
     left = LIMIT_S - 25 - (time.monotonic() - started)
     runs = [subprocess.Popen(
         ["python3", SCRIPT, "run", "--graph", "/graph.json", "--model", model, "--label", f"{label}-{model[8:10]}",
-         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--shard", shard,
+         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--shard", shard, *(["--thinking"] if thinking and label == "new" else []),
          *(["--cases", *(f"data/manifests/multihop-check-{name}/cases.jsonl" for name in sets.split(","))] if sets else []), "--limit-s", str(left - 30)],
         cwd=f"/{label}", env={**os.environ, "PYTHONPATH": "src"}) for label in labels]
     for process in runs:
@@ -99,11 +100,11 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "") 
 
 
 @app.local_entrypoint()
-def main(out: str, models: str = "qwen3.5-4b-q4_k_m", sets: str = "") -> None:
+def main(out: str, models: str = "qwen3.5-4b-q4_k_m", sets: str = "", thinking: bool = False, shards: int = 2) -> None:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    jobs = [evaluate.spawn(model, [label], shard, sets) for model in models.split(",") for label in ("base", "new")
-            for shard in ("1/2", "2/2")]
+    jobs = [evaluate.spawn(model, [label], shard, sets, thinking) for model in models.split(",") for label in ("base", "new")
+            for shard in (f"{n}/{shards}" for n in range(1, shards + 1))]
     for old in folder.glob("*-4b.jsonl"):
         raise SystemExit(f"{old} exists; choose a new --out folder")
     for job in jobs:

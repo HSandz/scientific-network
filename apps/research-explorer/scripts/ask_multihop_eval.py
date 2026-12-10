@@ -392,6 +392,21 @@ def run(args) -> None:
     from scientific_network.rag.llm import LLMClient, LLMConfig
     from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
 
+    class ThinkingClient(LLMClient):
+        """The model reasons before each reply. The reply's own token limit stays; the reasoning gets room of its own."""
+
+        thought, replies, tokens = 0, 0, 0
+
+        def _body(self, messages, schema, schema_name, max_tokens):
+            return super()._body(messages, schema, schema_name, (max_tokens or self.config.max_tokens) + THINKING_TOKENS)
+
+        def _post(self, body):
+            payload = super()._post(body)
+            self.replies += 1
+            self.thought += bool((payload["choices"][0]["message"].get("reasoning_content") or "").strip())
+            self.tokens += int((payload.get("usage") or {}).get("completion_tokens") or 0)
+            return payload
+
     agent.TIME_BUDGET_S = 600.0  # parallel questions wait for each other; the same for every version compared
     graph = json.loads(args.graph.read_text(encoding="utf-8"))
     toolset = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=ROOT / "reports/final-exam/analysis-v2",
@@ -414,7 +429,9 @@ def run(args) -> None:
             record["error"] = "not run: time limit"
         else:
             t = time.monotonic()
-            llm = LLMClient(LLMConfig(base_url=args.url, model=args.model, seed=attempt, max_tokens=1200, timeout=left))
+            config = LLMConfig(base_url=args.url, model=args.model, seed=attempt, max_tokens=1200, timeout=left,
+                               enable_thinking=args.thinking)
+            llm = (ThinkingClient if args.thinking else LLMClient)(config)
             try:
                 got = agent.run_ask(case["question"], toolset=toolset, llm=llm)
                 record.update({k: got.get(k) for k in ("outcome", "answer", "answer_steps", "agent", "language")})
@@ -424,6 +441,8 @@ def run(args) -> None:
             except Exception as problem:  # noqa: BLE001 - one failed question must not lose the others
                 record["error"] = f"{type(problem).__name__}: {problem}"[:300]
             record["seconds"] = round(time.monotonic() - t, 1)
+            if args.thinking:
+                record["thinking"] = {"replies": llm.replies, "with_reasoning": llm.thought, "tokens": llm.tokens}
         with lock, path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(record, ensure_ascii=False) + "\n")
         print(args.label, case["id"], record.get("outcome"), record.get("seconds"), record.get("error", ""), flush=True)
@@ -433,6 +452,8 @@ def run(args) -> None:
     print(f"{args.label}: {len(jobs)} questions in {time.monotonic() - started:.0f} s", flush=True)
 
 
+#: Room for the reasoning of one reply; the server stops it there (``--reasoning-budget``).
+THINKING_TOKENS = 1024
 VALUE_KEYS = ("paper_count", "support_count", "citations", "value", "share_delta")
 
 
@@ -521,6 +542,7 @@ def main() -> None:
     r.add_argument("--split", choices=("test", "demo"))
     r.add_argument("--demo-runs", type=int, default=3)
     r.add_argument("--workers", type=int, default=8)
+    r.add_argument("--thinking", action="store_true", help="let the model reason before each reply")
     r.add_argument("--shard", default="1/1", help="part of the questions to run, such as 1/2")
     r.add_argument("--limit-s", type=float, default=240.0)
     s = commands.add_parser("score")
