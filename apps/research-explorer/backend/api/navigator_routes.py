@@ -76,6 +76,8 @@ class AskRequest(BaseModel):
     history: list[HistoryTurn] = Field(default_factory=list, max_length=conversation.HISTORY_MAX_TURNS)
     #: Tokens the browser has counted for this conversation. The server keeps no conversation state.
     tokens_used: int = Field(0, ge=0)
+    #: Let the model reason before each reply: better on multi-step questions, several times slower.
+    thinking: bool = False
 
 
 @navigator_router.get("/trends")
@@ -280,6 +282,7 @@ def post_ask(
                 resolved_overrides=req.resolved_overrides,
                 history=[turn.model_dump(exclude_none=True) for turn in req.history],
                 tokens_used=req.tokens_used,
+                thinking=req.thinking,
             )
         except Exception:
             logger.exception("Ask request failed")
@@ -295,6 +298,7 @@ def post_ask(
                 resolved_overrides=req.resolved_overrides,
                 history=[turn.model_dump(exclude_none=True) for turn in req.history],
                 tokens_used=req.tokens_used,
+                thinking=req.thinking,
             ):
                 etype = ev.get("event", "message")
                 payload = json.dumps(ev.get("data", {}), ensure_ascii=False)

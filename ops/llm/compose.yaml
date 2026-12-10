@@ -36,6 +36,8 @@ services:
       - --cache-type-v
       - ${LLM_KV_TYPE:-q8_0}
       - --jinja
+      - --reasoning-budget
+      - '${LLM_REASONING_BUDGET:-1024}'
       - --metrics
       - --no-webui
       - --host

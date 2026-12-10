@@ -498,6 +498,11 @@ def test_openrouter_production_model_is_disclosed_without_relabelling_frozen_eva
     assert body["reasoning"] == {"effort": "none"}
     assert body["provider"] == {"order": ["primeintellect/flex"], "allow_fallbacks": False}
     assert body["service_tier"] == "flex"
+    thinking = service._get_llm(thinking=True)._body([], None, "", 600)
+    assert thinking["reasoning"] == {"max_tokens": 1024} and thinking["max_tokens"] == 600 + 1024
+    assert thinking["chat_template_kwargs"] == {"enable_thinking": True}
+    assert thinking["provider"] == body["provider"] and thinking["service_tier"] == "flex"
+    assert service._get_llm()._body([], None, "", None) == body, "the normal client is unchanged"
 
 
 @pytest.mark.parametrize("override", [
@@ -576,6 +581,18 @@ def test_a_message_makes_no_call_outside_the_agent_loop(nav_client: TestClient, 
     assert asked == [("Who is Bo An?", [])]
     assert [name for name, _ in events] == ["usage", "status", "usage", "final"]
     assert events[-1][1]["usage"]["question_tokens"] == 220
+
+
+def test_thinking_is_off_unless_asked_for_and_skips_recordings(nav_client: TestClient, pipeline, monkeypatch):
+    use, asked = pipeline
+    use("x", "x", "x", "x")
+    service = nav_client.app.state.navigator_service
+    chosen: list[bool] = []
+    monkeypatch.setattr(service, "_get_llm", lambda thinking=False: chosen.append(thinking) or service._injected_llm)
+    monkeypatch.setattr(service, "_lookup_cached_demo", lambda question: pytest.fail("a recording was made without thinking"))
+    nav_client.post("/api/ask", json={"question": "Who is Bo An?"})
+    nav_client.post("/api/ask", json={"question": "Who is Bo An?", "thinking": True, "use_cache": True, "stream": False})
+    assert chosen == [False, True] and len(asked) == 2
 
 
 def test_follow_up_reaches_the_loop_with_its_history(nav_client: TestClient, pipeline):

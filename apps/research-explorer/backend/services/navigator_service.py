@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from collections import defaultdict
+from dataclasses import replace
 import gzip
 import json
 import logging
@@ -33,6 +34,11 @@ from scientific_network.rag.tools import (  # noqa: E402
 )
 
 logger = logging.getLogger(__name__)
+
+#: "Think before answering": tokens one reply may spend on reasoning, and how long new rounds may start.
+#: The local server needs the same limit (``--reasoning-budget``, ops/llm/compose.yaml).
+THINKING_TOKENS = 1024
+THINKING_TIME_BUDGET_S = 180.0
 
 ENRICHED_LABELS: tuple[str, ...] = (
     "Researcher",
@@ -285,6 +291,7 @@ class NavigatorService:
         self._entity_desc_cache: dict[str, dict[str, Any]] | None = None
         self._demo_cache_data: dict[str, Any] | None = None
         self._llm_client: LLMClient | None = None
+        self._thinking_client: LLMClient | None = None
 
     def _build_alias_lookup(self) -> dict[str, list[str]]:
         out: dict[str, list[str]] = defaultdict(list)
@@ -385,6 +392,9 @@ class NavigatorService:
         if self._llm_client is not None:
             self._llm_client.close()
             self._llm_client = None
+        if self._thinking_client is not None:
+            self._thinking_client.close()
+            self._thinking_client = None
         if self._rag_toolset is not None and hasattr(self._rag_toolset.backend, "close"):
             self._rag_toolset.backend.close()
             self._rag_toolset = None
@@ -492,7 +502,7 @@ class NavigatorService:
             "timeout": float(llm_cfg.get("timeout", 60.0)),
         }
 
-    def _llm_routing(self, spec: dict[str, Any]) -> dict[str, Any]:
+    def _llm_routing(self, spec: dict[str, Any], thinking: bool = False) -> dict[str, Any]:
         if spec["provider"] != "openrouter":
             return {}
         route = self.settings.llm_provider_order or "primeintellect/flex"
@@ -500,14 +510,22 @@ class NavigatorService:
         if (spec["model"], route, tier) != ("qwen/qwen3.5-9b", "primeintellect/flex", "flex"):
             raise LLMError("OpenRouter requires Qwen3.5-9B on Prime Intellect flex")
         return {
-            "reasoning": {"effort": "none"},
+            "reasoning": {"max_tokens": THINKING_TOKENS} if thinking else {"effort": "none"},
             "provider": {"order": [route], "allow_fallbacks": False},
             "service_tier": tier,
         }
 
-    def _get_llm(self) -> LLMClient:
+    def _get_llm(self, thinking: bool = False) -> LLMClient:
         if self._injected_llm is not None:
             return self._injected_llm
+        if thinking:
+            if self._thinking_client is None:
+                plain = self._get_llm().config
+                self._thinking_client = LLMClient(replace(
+                    plain, enable_thinking=True, thinking_tokens=THINKING_TOKENS,
+                    extra_body=self._llm_routing(self._llm_runtime_spec(), thinking=True),
+                ))
+            return self._thinking_client
         if self._llm_client is None:
             spec = self._llm_runtime_spec()
             cfg = LLMConfig(
@@ -1941,6 +1959,7 @@ class NavigatorService:
         resolved_overrides: dict[str, str] | None = None,
         history: list[dict[str, Any]] | None = None,
         tokens_used: int = 0,
+        thinking: bool = False,
     ) -> dict[str, Any]:
         """The whole answer at once: the final result of the same events the stream sends."""
         final: dict[str, Any] = {}
@@ -1951,6 +1970,7 @@ class NavigatorService:
             resolved_overrides=resolved_overrides,
             history=history,
             tokens_used=tokens_used,
+            thinking=thinking,
         ):
             if ev["event"] in ("final", "ambiguous"):
                 final = ev["data"]
@@ -1967,8 +1987,9 @@ class NavigatorService:
         resolved_overrides: dict[str, str] | None = None,
         history: list[dict[str, Any]] | None = None,
         tokens_used: int = 0,
+        thinking: bool = False,
     ) -> Iterator[dict[str, Any]]:
-        if use_cache and not resolved_overrides:
+        if use_cache and not resolved_overrides and not thinking:
             cached = self._lookup_cached_demo(question)
             if cached is not None:
                 # A recording calls no model, so it uses none of the conversation's tokens.
@@ -2021,7 +2042,7 @@ class NavigatorService:
             return result
 
         try:
-            meter = conversation.MeteredLLM(self._get_llm())
+            meter = conversation.MeteredLLM(self._get_llm(thinking))
             for ev in stream_ask(
                 question,
                 toolset=self._get_toolset(),
@@ -2032,6 +2053,7 @@ class NavigatorService:
                 vector_store=self._get_vector_store(),
                 embed_fn=self._get_embed_fn(),
                 reports_path=self.rag_dir / "community-reports.json",
+                time_budget_s=THINKING_TIME_BUDGET_S if thinking else None,
             ):
                 yield from usage_events()
                 etype = ev.get("event")
