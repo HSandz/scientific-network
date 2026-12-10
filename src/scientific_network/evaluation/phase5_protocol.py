@@ -125,11 +125,11 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                 raise ProtocolValidationError(f"Missing frozen reference pin: {path_key}")
             if sha256_file(repo_root / ref[path_key]) != ref[hash_key]:
                 raise ProtocolValidationError(f"Frozen reference SHA-256 mismatch: {path_key}")
-        if protocol.get("protocol_version") in {"phase5-eval-v2", "phase5-eval-v3"}:
+        if protocol.get("protocol_version") in {"phase5-eval-v2", "phase5-eval-v3", "phase5-eval-v4"}:
             if sha256_file(repo_root / candidate["wiki_leads_path"]) != candidate["wiki_leads_sha256"]:
                 raise ProtocolValidationError("Wikipedia lead snapshot SHA-256 mismatch")
 
-        if protocol.get("protocol_version") == "phase5-eval-v3":
+        if protocol.get("protocol_version") in {"phase5-eval-v3", "phase5-eval-v4"}:
             v3_pairs = [
                 ("works_jsonl_path", "works_jsonl_sha256"),
                 ("org_wikidata_path", "org_wikidata_sha256"),
@@ -143,21 +143,41 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                 rel_path = candidate.get(path_key)
                 expected = candidate.get(hash_key)
                 if not rel_path or not expected:
-                    raise ProtocolValidationError(f"Missing pinned v3 candidate entry: {path_key}/{hash_key}")
+                    raise ProtocolValidationError(f"Missing pinned v3/v4 candidate entry: {path_key}/{hash_key}")
                 target = repo_root / rel_path
                 if not target.is_file():
-                    raise ProtocolValidationError(f"Pinned v3 candidate artifact missing: {target}")
+                    raise ProtocolValidationError(f"Pinned v3/v4 candidate artifact missing: {target}")
                 actual = sha256_file(target)
                 if actual != expected:
                     raise ProtocolValidationError(
                         f"SHA-256 mismatch for {rel_path}: expected {expected}, got {actual}"
                     )
             if candidate.get("evidence_cache_dir") and candidate.get("acquisition_receipt_sha256"):
-                receipt_path = repo_root / candidate["evidence_cache_dir"] / "acquisition-receipt.json"
+                cache_dir = repo_root / candidate["evidence_cache_dir"]
+                receipt_path = cache_dir / "acquisition-receipt.json"
                 if not receipt_path.is_file():
                     raise ProtocolValidationError(f"Pinned acquisition receipt missing: {receipt_path}")
                 if sha256_file(receipt_path) != candidate["acquisition_receipt_sha256"]:
                     raise ProtocolValidationError("Acquisition receipt SHA-256 mismatch")
+                if protocol.get("protocol_version") == "phase5-eval-v4":
+                    req_path = cache_dir / "requests.jsonl"
+                    if not req_path.is_file() or req_path.is_symlink():
+                        raise ProtocolValidationError(f"Pinned acquisition requests.jsonl missing or symlink: {req_path}")
+                    req_expected = candidate.get("acquisition_requests_jsonl_sha256")
+                    if not req_expected or sha256_file(req_path) != req_expected:
+                        raise ProtocolValidationError("Acquisition requests.jsonl SHA-256 mismatch")
+                    obj_root = (cache_dir / "objects").resolve()
+                    for line in req_path.read_text(encoding="utf-8").splitlines():
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        sha = row.get("raw_sha256")
+                        if sha:
+                            obj_path = cache_dir / "objects" / sha
+                            if obj_path.is_symlink() or obj_path.resolve().parent != obj_root or not obj_path.is_file():
+                                raise ProtocolValidationError(f"Missing or invalid cached object {sha}")
+                            if sha256_file(obj_path) != sha or obj_path.stat().st_size != row.get("byte_length"):
+                                raise ProtocolValidationError(f"Cached object hash/size mismatch for {sha}")
 
     return protocol
 

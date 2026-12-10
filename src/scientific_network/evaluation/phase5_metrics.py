@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import re
@@ -13,6 +14,31 @@ from scientific_network.evaluation.precision import precision_interval
 
 ALLOWED_VERDICTS = ("CORRECT", "INCORRECT", "UNVERIFIABLE")
 NON_VERDICT_STATES = ("MISSING", "INVALID", "NOT_RUN")
+ALLOWED_ENTITY_PRED_STATUSES = ("compatible_exact_offsets",)
+ALLOWED_TOPIC_PRED_STATUSES = ("compatible_exact_snapshot", "compatible")
+FACTUAL_CORRECTNESS_TASKS = frozenset({
+    "author_identity_assignment",
+    "affiliation_observation",
+    "cites",
+    "organization_sector",
+})
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def _is_valid_sha256(val: Any) -> bool:
+    return isinstance(val, str) and bool(_SHA256_RE.match(val))
+
+
+def _is_factual_evidence_eligible(ev: dict[str, Any]) -> bool:
+    """True only when an evidence item has accessible content and is eligible for factual correctness."""
+    if ev.get("has_accessible_content") is not True:
+        return False
+    if "eligible_for_factual_correctness" in ev:
+        return ev.get("eligible_for_factual_correctness") is True
+    return (
+        ev.get("evidence_level") == "independent_corroboration"
+        and ev.get("construction_source_overlap") is False
+    )
 
 
 def _safe_div(num: float, den: float) -> float | None:
@@ -24,6 +50,7 @@ def validate_verdict_records(
     verdicts: list[dict[str, Any]],
     *,
     require_complete: bool = True,
+    strict: bool = True,
 ) -> dict[str, Any]:
     """Validate reviewer verdict records against frozen packets and evidence references."""
     packets_by_id = {p["unit_id"]: p for p in packets}
@@ -58,6 +85,10 @@ def validate_verdict_records(
             errors.append({"unit_id": uid, "error": "evidence_refs_not_list"})
             invalid_ids.add(uid)
             continue
+        if len(refs) != len(set(refs)):
+            errors.append({"unit_id": uid, "error": "duplicate_evidence_refs"})
+            invalid_ids.add(uid)
+            continue
         bad_refs = [r for r in refs if r not in supplied_by_id]
         if bad_refs:
             errors.append({"unit_id": uid, "error": f"fabricated_evidence_refs:{bad_refs}"})
@@ -69,11 +100,19 @@ def validate_verdict_records(
                 errors.append({"unit_id": uid, "error": "missing_evidence_refs_for_decided_verdict"})
                 invalid_ids.add(uid)
                 continue
-            accessible_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content", True)]
+            if strict:
+                accessible_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content") is True]
+            else:
+                accessible_refs = [r for r in refs if supplied_by_id[r].get("has_accessible_content", True)]
             if not accessible_refs:
                 errors.append({"unit_id": uid, "error": "locator_only_or_unavailable_evidence_refs"})
                 invalid_ids.add(uid)
                 continue
+            if strict and pkt.get("task") in FACTUAL_CORRECTNESS_TASKS:
+                if not any(_is_factual_evidence_eligible(supplied_by_id[r]) for r in accessible_refs):
+                    errors.append({"unit_id": uid, "error": "insufficient_independent_evidence_for_factual_verdict"})
+                    invalid_ids.add(uid)
+                    continue
 
         if pkt.get("task") == "organization_sector" and pkt.get("claim", {}).get("stated_sector") == "unknown" and v != "UNVERIFIABLE":
             errors.append({"unit_id": uid, "error": "unknown_sector_is_abstention"})
@@ -248,9 +287,10 @@ def score_claim_task(
     bootstrap_seed: int = 20261212,
     bootstrap_replicates: int = 2000,
     allow_incomplete: bool = False,
+    strict: bool = True,
 ) -> dict[str, Any]:
     """Score a single claim task with state conservation, bounds, and design-appropriate intervals."""
-    val = validate_verdict_records(packets, verdicts, require_complete=not allow_incomplete)
+    val = validate_verdict_records(packets, verdicts, require_complete=not allow_incomplete, strict=strict)
     n_planned = len(packets)
     valid_map = val["valid_verdicts"]
 
@@ -661,6 +701,7 @@ def score_author_identity_positions(
     *,
     independent_cluster_reference: dict[str, Any] | None = None,
     allow_incomplete: bool = False,
+    strict: bool = True,
 ) -> dict[str, Any]:
     """Score accepted author position correctness; leave cluster recall/merge-split not_measured without reference."""
     res = score_claim_task(
@@ -668,6 +709,7 @@ def score_author_identity_positions(
         packets,
         verdicts,
         allow_incomplete=allow_incomplete,
+        strict=strict,
     )
     res["global_identity_recall"] = "not_measured"
     res["cluster_merge_split_error"] = "not_measured"
@@ -734,19 +776,26 @@ def _validate_paper_mentions(
     *,
     role: str,
     text_hashes_by_paper: dict[str, str] | None = None,
+    expected_text_hashes_by_paper: dict[str, str] | None = None,
+    require_text_hashes: bool = True,
 ) -> dict[str, list[tuple[str, int, int, str]]]:
-    """Validate occurrence-level mentions (bounds, exact literal substring, type, no duplicates)."""
-    import hashlib
-
+    """Validate occurrence-level mentions (bounds, exact literal substring, type, no duplicates, text hashes)."""
     validated: dict[str, list[tuple[str, int, int, str]]] = {}
     for pid, items in mentions_by_paper.items():
         if pid not in texts_by_paper:
             raise ValueError(f"{role}: unknown paper_id {pid!r} not in text frame")
         text = texts_by_paper[pid]
+        actual_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if require_text_hashes:
+            if not text_hashes_by_paper or pid not in text_hashes_by_paper:
+                raise ValueError(f"{role}: missing annotation_text_sha256 for {pid}")
         if text_hashes_by_paper is not None and pid in text_hashes_by_paper:
-            actual_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()
-            if actual_hash != text_hashes_by_paper[pid]:
+            supplied = text_hashes_by_paper[pid]
+            if not _is_valid_sha256(supplied) or supplied != actual_hash:
                 raise ValueError(f"{role}: annotation_text_sha256 mismatch for {pid}")
+        if expected_text_hashes_by_paper is not None and pid in expected_text_hashes_by_paper:
+            if actual_hash != expected_text_hashes_by_paper[pid]:
+                raise ValueError(f"{role}: annotation_text does not match frozen manifest hash for {pid}")
         seen: set[tuple[str, int, int]] = set()
         out_list: list[tuple[str, int, int, str]] = []
         for m in items:
@@ -756,7 +805,7 @@ def _validate_paper_mentions(
             start = m.get("start")
             end = m.get("end")
             span_text = m.get("text")
-            if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start or end > len(text):
+            if not isinstance(start, int) or isinstance(start, bool) or not isinstance(end, int) or isinstance(end, bool) or start < 0 or end <= start or end > len(text):
                 raise ValueError(f"{role}: invalid span bounds ({start}, {end}) for {pid} (len={len(text)})")
             if not isinstance(span_text, str) or text[start:end] != span_text:
                 raise ValueError(
@@ -834,15 +883,31 @@ def score_occurrence_entity_mentions(
     alias_map: dict[str, str] | None = None,
     relaxed_iou_threshold: float = 0.5,
     text_hashes_by_paper: dict[str, str] | None = None,
+    expected_text_hashes_by_paper: dict[str, str] | None = None,
+    require_text_hashes: bool = False,
+    allow_missing_predictions: bool = False,
 ) -> dict[str, Any]:
     """Score exact occurrence-level mention extraction (primary) and relaxed one-to-one matching (secondary)."""
     if set(pred_by_paper) - set(gold_by_paper):
         raise ValueError("Prediction paper missing from reference frame")
+    missing_preds = sorted(set(gold_by_paper) - set(pred_by_paper))
+    if missing_preds and not allow_missing_predictions:
+        raise ValueError(f"Missing prediction papers in occurrence scoring: {missing_preds}")
     g_val = _validate_paper_mentions(
-        gold_by_paper, texts_by_paper, role="gold", text_hashes_by_paper=text_hashes_by_paper
+        gold_by_paper,
+        texts_by_paper,
+        role="gold",
+        text_hashes_by_paper=text_hashes_by_paper,
+        expected_text_hashes_by_paper=expected_text_hashes_by_paper,
+        require_text_hashes=require_text_hashes,
     )
     p_val = _validate_paper_mentions(
-        pred_by_paper, texts_by_paper, role="pred", text_hashes_by_paper=text_hashes_by_paper
+        pred_by_paper,
+        texts_by_paper,
+        role="pred",
+        text_hashes_by_paper=text_hashes_by_paper,
+        expected_text_hashes_by_paper=expected_text_hashes_by_paper,
+        require_text_hashes=require_text_hashes,
     )
 
     papers = sorted(g_val)
@@ -988,6 +1053,8 @@ def score_weighted_paper_entities(
     alias_map: dict[str, str] | None = None,
     relaxed_iou_threshold: float = 0.5,
     allow_incomplete: bool = False,
+    strict: bool = True,
+    expected_text_hashes_by_paper: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Design-weighted paper-level entity mention P/R/F1 and uncertainty for stratified probability sample."""
     design_by_pid = validate_paper_sample_design(design_rows)
@@ -1000,12 +1067,22 @@ def score_weighted_paper_entities(
     status_counts: Counter[str] = Counter()
     complete_gold_mentions: dict[str, list[dict[str, Any]]] = {}
     complete_pred_mentions: dict[str, list[dict[str, Any]]] = {}
-    text_hashes: dict[str, str] = {}
+    gold_text_hashes: dict[str, str] = {}
+    pred_text_hashes: dict[str, str] = {}
     missing_pred_n = 0
+    incompatible_pred_n = 0
+    invalid_gold_hash_n = 0
     empty_gold_n = 0
     empty_pred_n = 0
 
     for pid in sorted(frame_ids):
+        if pid not in texts_by_paper:
+            raise ValueError(f"Missing text for sampled paper {pid}")
+        actual_text_sha = hashlib.sha256(texts_by_paper[pid].encode("utf-8")).hexdigest()
+        if expected_text_hashes_by_paper is not None:
+            if pid not in expected_text_hashes_by_paper or actual_text_sha != expected_text_hashes_by_paper[pid]:
+                raise ValueError(f"Paper text does not match frozen expected SHA-256 for {pid}")
+
         g_rec = gold_records.get(pid)
         p_rec = pred_records.get(pid)
         g_status = (g_rec or {}).get("annotation_status", "not_run")
@@ -1013,31 +1090,58 @@ def score_weighted_paper_entities(
             raise ValueError(f"Invalid annotation_status {g_status!r} for {pid}")
         status_counts[g_status] += 1
 
-        if g_rec and g_rec.get("annotation_text_sha256"):
-            text_hashes[pid] = g_rec["annotation_text_sha256"]
+        g_hash = (g_rec or {}).get("annotation_text_sha256")
+        if strict and g_rec is not None:
+            if not _is_valid_sha256(g_hash) or g_hash != actual_text_sha:
+                invalid_gold_hash_n += 1
+        if g_hash:
+            gold_text_hashes[pid] = g_hash
 
-        p_missing = p_rec is None or p_rec.get("status") in {"missing", "missing_artifact", "incompatible_text_snapshot", "offset_mismatch"} or p_rec.get("mentions") is None
-        if p_missing:
+        if p_rec is None:
+            p_bad = True
             missing_pred_n += 1
+        else:
+            p_status = p_rec.get("status")
+            p_mentions = p_rec.get("mentions")
+            p_hash = p_rec.get("annotation_text_sha256")
+            if strict:
+                p_status_ok = p_status in ALLOWED_ENTITY_PRED_STATUSES
+                p_hash_ok = _is_valid_sha256(p_hash) and p_hash == actual_text_sha
+            else:
+                p_status_ok = p_status not in {"missing", "missing_artifact", "incompatible_text_snapshot", "offset_mismatch", "candidate_id_mismatch"}
+                p_hash_ok = (p_hash is None) or (p_hash == actual_text_sha)
+            p_bad = (not p_status_ok) or (not p_hash_ok) or (not isinstance(p_mentions, list))
+            if p_bad:
+                incompatible_pred_n += 1
+            elif p_hash:
+                pred_text_hashes[pid] = p_hash
 
         if g_status == "complete":
             g_ents = g_rec.get("entities")
-            if g_ents is None:
-                raise ValueError(f"Complete annotation for {pid} has entities=None")
+            if not isinstance(g_ents, list):
+                raise ValueError(f"Complete annotation for {pid} has non-list entities")
             if len(g_ents) == 0:
                 empty_gold_n += 1
-            if not p_missing:
+            if not p_bad:
                 p_ents = p_rec["mentions"]
                 if len(p_ents) == 0:
                     empty_pred_n += 1
                 complete_gold_mentions[pid] = g_ents
                 complete_pred_mentions[pid] = p_ents
 
-    is_complete = (status_counts["complete"] == len(frame_ids)) and (missing_pred_n == 0)
+    is_complete = (
+        status_counts["complete"] == len(frame_ids)
+        and missing_pred_n == 0
+        and incompatible_pred_n == 0
+        and invalid_gold_hash_n == 0
+    )
     diagnostics = {
         "planned_papers": len(frame_ids),
         "annotation_status_counts": dict(sorted(status_counts.items())),
-        "missing_or_incompatible_predictions": missing_pred_n,
+        "missing_predictions": missing_pred_n,
+        "incompatible_predictions": incompatible_pred_n,
+        "missing_or_incompatible_predictions": missing_pred_n + incompatible_pred_n,
+        "invalid_gold_text_hashes": invalid_gold_hash_n,
         "empty_complete_gold_papers": empty_gold_n,
         "empty_pred_papers": empty_pred_n,
     }
@@ -1057,8 +1161,22 @@ def score_weighted_paper_entities(
             "macro": None,
         }
 
-    g_val = _validate_paper_mentions(complete_gold_mentions, texts_by_paper, role="gold", text_hashes_by_paper=text_hashes)
-    p_val = _validate_paper_mentions(complete_pred_mentions, texts_by_paper, role="pred", text_hashes_by_paper=text_hashes)
+    g_val = _validate_paper_mentions(
+        complete_gold_mentions,
+        texts_by_paper,
+        role="gold",
+        text_hashes_by_paper=gold_text_hashes,
+        expected_text_hashes_by_paper=expected_text_hashes_by_paper,
+        require_text_hashes=strict,
+    )
+    p_val = _validate_paper_mentions(
+        complete_pred_mentions,
+        texts_by_paper,
+        role="pred",
+        text_hashes_by_paper=pred_text_hashes,
+        expected_text_hashes_by_paper=expected_text_hashes_by_paper,
+        require_text_hashes=strict,
+    )
 
     eval_pids = sorted(complete_gold_mentions)
     if not eval_pids:
@@ -1176,6 +1294,9 @@ def score_weighted_paper_topics(
     taxonomy_leaf_ids: list[str],
     *,
     allow_incomplete: bool = False,
+    strict: bool = True,
+    texts_by_paper: dict[str, str] | None = None,
+    expected_text_hashes_by_paper: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Design-weighted multi-label 16-leaf topic P/R/F1, coverage, and uncertainty."""
     if len(set(taxonomy_leaf_ids)) != len(taxonomy_leaf_ids):
@@ -1191,10 +1312,24 @@ def score_weighted_paper_topics(
     status_counts: Counter[str] = Counter()
     complete_pids: list[str] = []
     missing_pred_n = 0
+    incompatible_pred_n = 0
+    invalid_gold_hash_n = 0
     empty_gold_n = 0
     empty_pred_n = 0
 
     for pid in sorted(frame_ids):
+        expected_sha: str | None = None
+        if texts_by_paper is not None:
+            if pid not in texts_by_paper:
+                raise ValueError(f"Missing text for sampled paper {pid}")
+            expected_sha = hashlib.sha256(texts_by_paper[pid].encode("utf-8")).hexdigest()
+        if expected_text_hashes_by_paper is not None:
+            if pid not in expected_text_hashes_by_paper:
+                raise ValueError(f"Missing expected hash for sampled paper {pid}")
+            if expected_sha is not None and expected_sha != expected_text_hashes_by_paper[pid]:
+                raise ValueError(f"Paper text does not match frozen expected SHA-256 for {pid}")
+            expected_sha = expected_text_hashes_by_paper[pid]
+
         g_rec = gold_records.get(pid)
         p_rec = pred_records.get(pid)
         g_status = (g_rec or {}).get("annotation_status", "not_run")
@@ -1202,32 +1337,61 @@ def score_weighted_paper_topics(
             raise ValueError(f"Invalid annotation_status {g_status!r} for {pid}")
         status_counts[g_status] += 1
 
-        p_missing = p_rec is None or p_rec.get("topics") is None
-        if p_missing:
+        if strict and g_rec is not None and expected_sha is not None:
+            g_hash = g_rec.get("annotation_text_sha256")
+            if not _is_valid_sha256(g_hash) or g_hash != expected_sha:
+                invalid_gold_hash_n += 1
+
+        if p_rec is None:
+            p_bad = True
             missing_pred_n += 1
+        else:
+            p_status = p_rec.get("status")
+            p_topics_raw = p_rec.get("topics")
+            p_hash = p_rec.get("annotation_text_sha256")
+            if strict:
+                p_status_ok = p_status in ALLOWED_TOPIC_PRED_STATUSES
+                p_hash_ok = (expected_sha is None) or (_is_valid_sha256(p_hash) and p_hash == expected_sha)
+            else:
+                p_status_ok = p_status not in {"missing", "missing_artifact", "incompatible_text_snapshot"}
+                p_hash_ok = True
+            p_bad = (not p_status_ok) or (not p_hash_ok) or (not isinstance(p_topics_raw, list))
+            if p_bad:
+                incompatible_pred_n += 1
 
         if g_status == "complete":
             g_topics = g_rec.get("topics")
-            if g_topics is None:
-                raise ValueError(f"Complete topic annotation for {pid} has topics=None")
+            if not isinstance(g_topics, list):
+                raise ValueError(f"Complete topic annotation for {pid} has non-list topics")
+            if len(set(g_topics)) != len(g_topics):
+                raise ValueError(f"Duplicate gold topic IDs in {pid}")
             if set(g_topics) - allowed:
                 raise ValueError(f"Non-leaf or unknown gold topic ID in {pid}: {sorted(set(g_topics) - allowed)}")
             if len(g_topics) == 0:
                 empty_gold_n += 1
-            if not p_missing:
+            if not p_bad:
                 p_topics = p_rec["topics"]
+                if len(set(p_topics)) != len(p_topics):
+                    raise ValueError(f"Duplicate pred topic IDs in {pid}")
                 if set(p_topics) - allowed:
                     raise ValueError(f"Non-leaf or unknown pred topic ID in {pid}: {sorted(set(p_topics) - allowed)}")
                 if len(p_topics) == 0:
                     empty_pred_n += 1
                 complete_pids.append(pid)
 
-    is_complete = (status_counts["complete"] == len(frame_ids)) and (missing_pred_n == 0)
+    is_complete = (
+        status_counts["complete"] == len(frame_ids)
+        and missing_pred_n == 0
+        and incompatible_pred_n == 0
+        and invalid_gold_hash_n == 0
+    )
     diagnostics = {
         "planned_papers": len(frame_ids),
         "taxonomy_leaf_count": len(taxonomy_leaf_ids),
         "annotation_status_counts": dict(sorted(status_counts.items())),
         "missing_predictions": missing_pred_n,
+        "incompatible_predictions": incompatible_pred_n,
+        "invalid_gold_text_hashes": invalid_gold_hash_n,
         "empty_complete_gold_papers": empty_gold_n,
         "empty_pred_papers": empty_pred_n,
     }

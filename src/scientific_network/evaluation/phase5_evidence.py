@@ -74,6 +74,94 @@ def _norm_text_simple(text: str | None) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
 
 
+def _norm_orcid(orcid: str | None) -> str | None:
+    if not orcid:
+        return None
+    val = orcid.strip()
+    for prefix in ("https://orcid.org/", "http://orcid.org/"):
+        if val.startswith(prefix):
+            val = val[len(prefix):]
+    return val.strip("/") or None
+
+
+def _norm_name_tokens(name: str | None) -> set[str]:
+    if not name:
+        return set()
+    return {tok for tok in re.sub(r"[^a-z0-9]+", " ", name.lower()).split() if tok}
+
+
+def _names_compatible(a: str | None, b: str | None) -> bool:
+    ta = _norm_name_tokens(a)
+    tb = _norm_name_tokens(b)
+    if not ta or not tb:
+        return False
+    return ta == tb or ta <= tb or tb <= ta or len(ta & tb) >= min(2, len(ta), len(tb))
+
+
+def _resolve_json_locator(data: Any, locator: str) -> Any:
+    """Resolve a dotted/indexed JSON locator such as 'results[2].authorships[0]'."""
+    cur = data
+    for part in locator.lstrip("$.").split("."):
+        if not part:
+            continue
+        m = re.match(r"^([^\[\]]+)(?:\[(\d+)\])?$", part)
+        if not m:
+            return None
+        key, idx = m.group(1), m.group(2)
+        if not isinstance(cur, dict) or key not in cur:
+            return None
+        cur = cur[key]
+        if idx is not None:
+            i = int(idx)
+            if not isinstance(cur, list) or i < 0 or i >= len(cur):
+                return None
+            cur = cur[i]
+    return cur
+
+
+def _check_proceedings_alignment(
+    parsed: dict[str, Any],
+    paper_node: dict[str, Any],
+    *,
+    expected_author_name: str | None = None,
+    pos: int | None = None,
+) -> dict[str, Any]:
+    """Validate DOI, title, author count, position, and name alignment against official roster."""
+    props = paper_node.get("properties", {})
+    exp_doi = _norm_doi(props.get("doi"))
+    got_doi = _norm_doi(parsed.get("meta_doi"))
+    doi_matches = bool(exp_doi and got_doi and exp_doi == got_doi)
+
+    exp_title = _norm_text_simple(paper_node.get("name"))
+    got_title = _norm_text_simple(parsed.get("meta_title"))
+    title_matches = bool(exp_title and got_title and (exp_title == got_title or exp_title in got_title or got_title in exp_title))
+
+    authors = parsed.get("authors", [])
+    exp_count = props.get("author_count")
+    if isinstance(exp_count, int) and exp_count > 0:
+        author_count_matches = len(authors) == exp_count
+    else:
+        author_count_matches = len(authors) > 0
+
+    position_in_range = bool(pos is not None and 1 <= pos <= len(authors))
+    matched_author = authors[pos - 1] if position_in_range and pos is not None else None
+    name_compatible = (
+        _names_compatible(expected_author_name, matched_author.get("name"))
+        if (expected_author_name and matched_author)
+        else bool(matched_author)
+    )
+    aligned = bool((doi_matches or title_matches) and author_count_matches and position_in_range and name_compatible)
+    return {
+        "doi_matches": doi_matches,
+        "title_matches": title_matches,
+        "author_count_matches": author_count_matches,
+        "position_in_range": position_in_range,
+        "name_compatible": name_compatible,
+        "aligned": aligned,
+        "matched_author": matched_author,
+    }
+
+
 def _text_sha256(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -545,7 +633,7 @@ class EvidenceBundleBuilder:
         cand = protocol["candidate"]
         self.repo_root = repo_root
 
-        # Pinned local construction files
+        # Pinned local construction files (no leaked pipeline decision files)
         self.works_by_paper: dict[str, dict[str, Any]] = {}
         works_path = repo_root / cand["works_jsonl_path"]
         with works_path.open("r", encoding="utf-8") as f:
@@ -554,24 +642,28 @@ class EvidenceBundleBuilder:
                     r = json.loads(line)
                     self.works_by_paper[r["paper_id"]] = r
 
-        self.org_wikidata = json.loads((repo_root / cand["org_wikidata_path"]).read_text(encoding="utf-8")).get("matches", {})
-        self.org_wikipedia = json.loads((repo_root / cand["org_wikipedia_path"]).read_text(encoding="utf-8"))
+        org_wd_path = repo_root / cand["org_wikidata_path"]
+        org_wp_path = repo_root / cand["org_wikipedia_path"]
+        base_graph_path = repo_root / cand["base_graph_path"]
 
-        self.sector_decisions: dict[str, dict[str, Any]] = {}
-        with (repo_root / cand["phase2_org_sector_decisions_path"]).open("r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    r = json.loads(line)
-                    self.sector_decisions[r["organization_id"]] = r
+        self.org_wikidata = json.loads(org_wd_path.read_text(encoding="utf-8")).get("matches", {})
+        self.org_wikipedia = json.loads(org_wp_path.read_text(encoding="utf-8"))
 
-        self.pos_ledger: dict[tuple[str, int], dict[str, Any]] = {}
-        with (repo_root / cand["position_ledger_path"]).open("r", encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    r = json.loads(line)
-                    self.pos_ledger[(r["paper_id"], int(r["official_position"]))] = r
+        base_graph = json.loads(base_graph_path.read_text(encoding="utf-8"))
+        self.base_graph_sector_counts: dict[str, int] = dict(sorted(Counter(
+            n.get("properties", {}).get("sector")
+            for n in base_graph.get("nodes", [])
+            if n.get("label") == "Organization"
+        ).items()))
 
-        # Frozen independent acquisition cache (optional if not yet acquired, but pinned when configured)
+        self.source_file_hashes: dict[str, str] = {
+            "works_jsonl": sha256_file(works_path),
+            "org_wikidata": sha256_file(org_wd_path),
+            "org_wikipedia": sha256_file(org_wp_path),
+            "base_graph": sha256_file(base_graph_path),
+        }
+
+        # Frozen independent acquisition cache (verified end-to-end when configured)
         self.cache_dir: Path | None = None
         self.requests_by_url: dict[str, dict[str, Any]] = {}
         self.acquisition_receipt: dict[str, Any] | None = None
@@ -579,14 +671,34 @@ class EvidenceBundleBuilder:
         if ev_dir_rel:
             cdir = repo_root / ev_dir_rel
             if cdir.is_dir() and (cdir / "requests.jsonl").is_file():
+                if cdir.is_symlink():
+                    raise ValueError(f"Symlink not permitted for evidence_cache_dir: {cdir}")
+                req_file = cdir / "requests.jsonl"
+                receipt_file = cdir / "acquisition-receipt.json"
+                if req_file.is_symlink() or (receipt_file.exists() and receipt_file.is_symlink()):
+                    raise ValueError("Symlink not permitted in evidence cache metadata")
                 self.cache_dir = cdir
-                with (cdir / "requests.jsonl").open("r", encoding="utf-8") as f:
+                if receipt_file.is_file():
+                    self.acquisition_receipt = json.loads(receipt_file.read_text(encoding="utf-8"))
+                    self.source_file_hashes["acquisition_receipt"] = sha256_file(receipt_file)
+                    actual_req_sha = sha256_file(req_file)
+                    if actual_req_sha != self.acquisition_receipt.get("requests_jsonl_sha256"):
+                        raise ValueError("Evidence cache requests.jsonl SHA-256 does not match acquisition-receipt.json")
+                    self.source_file_hashes["acquisition_requests_jsonl"] = actual_req_sha
+                obj_root = (cdir / "objects").resolve()
+                with req_file.open("r", encoding="utf-8") as f:
                     for line in f:
                         if line.strip():
                             rec = json.loads(line)
                             self.requests_by_url[rec["canonical_url"]] = rec
-                if (cdir / "acquisition-receipt.json").is_file():
-                    self.acquisition_receipt = json.loads((cdir / "acquisition-receipt.json").read_text(encoding="utf-8"))
+                            sha = rec.get("raw_sha256")
+                            if sha:
+                                obj_path = cdir / "objects" / sha
+                                if obj_path.is_symlink() or obj_path.resolve().parent != obj_root or not obj_path.is_file():
+                                    raise ValueError(f"Invalid or missing cached evidence object for {rec['canonical_url']}")
+                                raw_bytes = obj_path.read_bytes()
+                                if hashlib.sha256(raw_bytes).hexdigest() != sha or len(raw_bytes) != rec.get("byte_length"):
+                                    raise ValueError(f"Cached object hash/length mismatch for {rec['canonical_url']}")
 
     def _read_cached_bytes(self, url: str) -> tuple[dict[str, Any] | None, bytes | None]:
         rec = self.requests_by_url.get(url)
@@ -603,6 +715,41 @@ class EvidenceBundleBuilder:
             raise ValueError(f"Corrupted cached object {sha} for {url}")
         return rec, data
 
+    _IN_SOURCE_TASKS = frozenset({
+        "uses_method",
+        "uses_dataset",
+        "addresses_task",
+        "applied_to",
+        "evaluated_on",
+        "entity_linking",
+        "part_of",
+        "member_of",
+        "related_to",
+    })
+
+    def _load_supplementary_record(self, supp_ref: dict[str, Any]) -> tuple[dict[str, Any], str, str | None] | None:
+        """Resolve a pinned supplementary raw JSON object and verify its SHA-256."""
+        src = supp_ref.get("source") or {}
+        rel_path = src.get("path")
+        expected_sha = src.get("sha256")
+        locator = src.get("locator")
+        if not rel_path or not expected_sha or not locator:
+            return None
+        obj_path = (self.repo_root / rel_path).resolve()
+        repo_resolved = self.repo_root.resolve()
+        if repo_resolved not in obj_path.parents or obj_path.is_symlink() or not obj_path.is_file():
+            raise ValueError(f"Invalid supplementary raw object path: {rel_path}")
+        actual_sha = sha256_file(obj_path)
+        if actual_sha != expected_sha:
+            raise ValueError(f"Supplementary raw object SHA-256 mismatch: {rel_path}")
+        data = json.loads(obj_path.read_text(encoding="utf-8"))
+        # For author_id locators like results[2].authorships[0].author.id, extract the full authorship dict
+        auth_loc = locator.replace(".author.id", "")
+        resolved = _resolve_json_locator(data, auth_loc)
+        if not isinstance(resolved, dict):
+            resolved = {"value": _resolve_json_locator(data, locator)}
+        return resolved, actual_sha, src.get("retrieved_at")
+
     def enrich_claim_packet(
         self,
         task: str,
@@ -612,20 +759,38 @@ class EvidenceBundleBuilder:
         aff_by_id: dict[str, dict[str, Any]],
         reader: Any,
     ) -> None:
-        """Enrich packet['evidence'] with two-level evidence items and availability metadata."""
+        """Enrich packet['evidence'] with honest multi-level evidence items and availability metadata."""
         uid = packet["unit_id"]
+        is_in_source = task in self._IN_SOURCE_TASKS
 
-        # Tag existing ledger evidence items with full contract fields
+        # Tag existing ledger evidence items with full contract fields (never default missing flags to True)
         for ev in packet.get("evidence", []):
             has_content = bool(ev.get("literal_surface") or ev.get("excerpt") or ev.get("wikidata") or ev.get("wikipedia"))
-            ev.setdefault("evidence_level", "construction_source_fidelity")
+            ev.setdefault("evidence_level", "in_source_declared_frame" if is_in_source else "construction_source_fidelity")
             ev.setdefault("source_role", ev.get("source") or ev.get("kind") or "ledger_evidence")
             ev.setdefault("dependency_group", ev.get("source") or ev.get("kind") or "ledger")
             ev.setdefault("canonical_url", ev.get("source_url"))
             ev.setdefault("retrieval_status", "ok" if has_content else "locator_only")
+            ev.setdefault("transport_success", has_content)
+            ev.setdefault("parsed_record_available", has_content)
+            ev.setdefault("source_file_sha256", ev.get("source_file_sha256"))
+            ev.setdefault("raw_response_sha256", ev.get("raw_response_sha256"))
+            ev.setdefault(
+                "canonical_excerpt_sha256",
+                _text_sha256(ev["excerpt"]) if isinstance(ev.get("excerpt"), str) else None,
+            )
             ev.setdefault("text_sha256", (ev.get("literal_surface") or {}).get("text_sha256"))
             ev.setdefault("document_version_or_date", ev.get("retrieved_at"))
             ev.setdefault("has_accessible_content", has_content)
+            ev.setdefault("task_evidence_usable", has_content)
+            ev.setdefault("eligible_for_in_source_task", bool(is_in_source and has_content))
+            ev.setdefault("eligible_for_factual_correctness", False)
+            ev.setdefault(
+                "availability_reason",
+                ("in_source_declared_frame" if is_in_source else "construction_source_only")
+                if has_content
+                else "locator_only",
+            )
             ev["construction_source_overlap"] = True
 
         if task == "organization_sector":
@@ -641,58 +806,58 @@ class EvidenceBundleBuilder:
         elif task == "related_to":
             self._enrich_related_to(uid, packet, edges_by_id, nodes_by_id, reader)
 
-        # Compute packet-level availability summary
+        # Ensure evidence_id uniqueness within packet
+        ev_ids = [ev.get("evidence_id") for ev in packet["evidence"]]
+        if len(ev_ids) != len(set(ev_ids)):
+            raise ValueError(f"Duplicate evidence_id within packet {uid}")
+
+        # Compute honest packet-level availability summary
         const_ok = any(
-            ev.get("evidence_level") == "construction_source_fidelity" and ev.get("has_accessible_content")
+            ev.get("evidence_level") in {"construction_source_fidelity", "in_source_declared_frame"}
+            and ev.get("has_accessible_content") is True
+            and ev.get("task_evidence_usable") is True
             for ev in packet["evidence"]
         )
+        same_src_evs = [ev for ev in packet["evidence"] if ev.get("evidence_level") == "same_source_refresh"]
+        same_src_ok = any(ev.get("has_accessible_content") is True for ev in same_src_evs)
+
         indep_evs = [ev for ev in packet["evidence"] if ev.get("evidence_level") == "independent_corroboration"]
-        indep_ok = any(ev.get("has_accessible_content") for ev in indep_evs)
-        if indep_ok:
+        indep_usable = any(
+            ev.get("has_accessible_content") is True and ev.get("task_evidence_usable") is True
+            for ev in indep_evs
+        )
+        factual_eligible = any(
+            ev.get("has_accessible_content") is True and ev.get("eligible_for_factual_correctness") is True
+            for ev in packet["evidence"]
+        )
+        if indep_usable:
             indep_status = "available"
         elif any(ev.get("retrieval_status") == "blocked" for ev in indep_evs):
             indep_status = "blocked"
-        elif task in {"uses_method", "uses_dataset", "addresses_task", "applied_to", "evaluated_on", "entity_linking", "part_of", "member_of", "related_to"}:
-            indep_status = "not_applicable_local_frame"
+        elif is_in_source:
+            indep_status = "not_applicable_in_source_frame"
         else:
             indep_status = "unavailable"
 
         packet["evidence_availability"] = {
             "construction_source_fidelity": "available" if const_ok else "unavailable",
+            "same_source_refresh": (
+                "available" if same_src_ok else ("not_applicable" if not same_src_evs else "unavailable")
+            ),
             "independent_corroboration": indep_status,
+            "independent_factual_corroboration_eligible": factual_eligible,
             "evidence_count_total": len(packet["evidence"]),
-            "accessible_content_count": sum(1 for ev in packet["evidence"] if ev.get("has_accessible_content")),
+            "transport_success_count": sum(1 for ev in packet["evidence"] if ev.get("transport_success") is True),
+            "parsed_record_available_count": sum(1 for ev in packet["evidence"] if ev.get("parsed_record_available") is True),
+            "accessible_content_count": sum(1 for ev in packet["evidence"] if ev.get("has_accessible_content") is True),
+            "task_usable_count": sum(1 for ev in packet["evidence"] if ev.get("task_evidence_usable") is True),
+            "factual_eligible_count": sum(1 for ev in packet["evidence"] if ev.get("eligible_for_factual_correctness") is True),
+            "availability_reasons": sorted({str(ev.get("availability_reason")) for ev in packet["evidence"] if ev.get("availability_reason")}),
         }
 
     def _enrich_org_sector(self, oid: str, packet: dict[str, Any], nodes_by_id: dict[str, dict[str, Any]]) -> None:
         org = nodes_by_id[oid]
         props = org.get("properties", {})
-        sec_dec = self.sector_decisions.get(oid)
-        if sec_dec:
-            excerpt_obj = {
-                "original_sector": sec_dec.get("original_sector"),
-                "proposed_sector": sec_dec.get("proposed_sector"),
-                "decision_reason": sec_dec.get("decision_reason"),
-                "source_metadata": sec_dec.get("source_metadata"),
-            }
-            excerpt_str = json.dumps(excerpt_obj, sort_keys=True, ensure_ascii=False)
-            packet["evidence"].append({
-                "evidence_id": f"const:phase2-sector:{oid}",
-                "kind": "construction_source_decision",
-                "evidence_level": "construction_source_fidelity",
-                "source_role": "phase2_sector_decision",
-                "dependency_group": "openalex",
-                "canonical_url": props.get("ror"),
-                "retrieval_status": "ok",
-                "retrieved_at": "2026-12-09T23:14:00+07:00",
-                "raw_sha256": _text_sha256(excerpt_str),
-                "text_sha256": _text_sha256(excerpt_str),
-                "document_version_or_date": "data-quality-phase2-v1",
-                "source_locator": f"organization-sector-decisions.jsonl:organization_id={oid}",
-                "excerpt": excerpt_str,
-                "has_accessible_content": True,
-                "construction_source_overlap": True,
-            })
 
         wd = self.org_wikidata.get(oid)
         if wd:
@@ -705,16 +870,25 @@ class EvidenceBundleBuilder:
                 "dependency_group": "wikidata",
                 "canonical_url": f"https://www.wikidata.org/wiki/{wd.get('qid')}" if wd.get("qid") else None,
                 "retrieval_status": "ok",
-                "retrieved_at": "2026-11-24T12:58:00+07:00",
-                "raw_sha256": _text_sha256(wd_str),
+                "retrieved_at": None,
+                "source_file_sha256": self.source_file_hashes["org_wikidata"],
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": _text_sha256(wd_str),
                 "text_sha256": _text_sha256(wd_str),
                 "document_version_or_date": "enrichment-v1",
                 "source_locator": f"org-wikidata.json:matches.{oid}",
                 "excerpt": wd_str,
+                "transport_success": True,
+                "parsed_record_available": True,
                 "has_accessible_content": True,
+                "task_evidence_usable": True,
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
+                "availability_reason": "construction_source_only",
             })
 
+        ror_ok = False
         ror_id = _norm_ror_id(props.get("ror"))
         if ror_id:
             ror_url = f"https://api.ror.org/v2/organizations/{ror_id}"
@@ -722,43 +896,63 @@ class EvidenceBundleBuilder:
             if raw is not None and rec is not None:
                 parsed = _parse_ror_v2(raw)
                 p_str = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+                ror_ok = True
                 packet["evidence"].append({
-                    "evidence_id": f"indep:ror:{ror_id}",
-                    "kind": "independent_ror_v2",
-                    "evidence_level": "independent_corroboration",
+                    "evidence_id": f"refresh:ror:{ror_id}",
+                    "kind": "same_source_refresh_ror_v2",
+                    "evidence_level": "same_source_refresh",
                     "source_role": "ror_v2_record",
                     "dependency_group": "ror",
                     "canonical_url": ror_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(p_str),
                     "text_sha256": _text_sha256(p_str),
                     "document_version_or_date": parsed.get("last_modified"),
                     "source_locator": f"api.ror.org/v2/organizations/{ror_id}",
                     "excerpt": p_str,
+                    "transport_success": True,
+                    "parsed_record_available": True,
                     "has_accessible_content": True,
-                    "construction_source_overlap": False,
+                    "task_evidence_usable": True,
+                    "eligible_for_factual_correctness": False,
+                    "same_source_family": True,
+                    "construction_source_overlap": True,
+                    "availability_reason": "same_source_refresh",
                 })
             elif rec is not None:
                 packet["evidence"].append({
-                    "evidence_id": f"indep:ror:{ror_id}",
-                    "kind": "independent_ror_v2",
-                    "evidence_level": "independent_corroboration",
+                    "evidence_id": f"refresh:ror:{ror_id}",
+                    "kind": "same_source_refresh_ror_v2",
+                    "evidence_level": "same_source_refresh",
                     "source_role": "ror_v2_record",
                     "dependency_group": "ror",
                     "canonical_url": ror_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
                     "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
                     "text_sha256": None,
                     "document_version_or_date": None,
                     "source_locator": f"api.ror.org/v2/organizations/{ror_id}",
                     "excerpt": None,
                     "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
                     "has_accessible_content": False,
-                    "construction_source_overlap": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
+                    "same_source_family": True,
+                    "construction_source_overlap": True,
+                    "availability_reason": rec.get("error") or "unavailable",
                 })
 
+        wd_ok = False
         qid = (wd or {}).get("qid")
         if qid:
             wd_url = f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json"
@@ -766,47 +960,75 @@ class EvidenceBundleBuilder:
             if raw is not None and rec is not None:
                 parsed = _parse_wikidata_entity(raw, qid)
                 p_str = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+                wd_ok = True
                 packet["evidence"].append({
-                    "evidence_id": f"indep:wikidata:{qid}",
-                    "kind": "independent_wikidata_entity",
-                    "evidence_level": "independent_corroboration",
+                    "evidence_id": f"refresh:wikidata:{qid}",
+                    "kind": "same_source_refresh_wikidata_entity",
+                    "evidence_level": "same_source_refresh",
                     "source_role": "wikidata_entity_record",
                     "dependency_group": "wikidata",
                     "canonical_url": wd_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(p_str),
                     "text_sha256": _text_sha256(p_str),
                     "document_version_or_date": parsed.get("modified"),
                     "source_locator": f"Special:EntityData/{qid}.json#claims.P31",
                     "excerpt": p_str,
+                    "transport_success": True,
+                    "parsed_record_available": True,
                     "has_accessible_content": True,
-                    "construction_source_overlap": False,
+                    "task_evidence_usable": True,
+                    "eligible_for_factual_correctness": False,
+                    "same_source_family": True,
+                    "construction_source_overlap": True,
+                    "availability_reason": "same_source_refresh",
                 })
             elif rec is not None:
                 packet["evidence"].append({
-                    "evidence_id": f"indep:wikidata:{qid}",
-                    "kind": "independent_wikidata_entity",
-                    "evidence_level": "independent_corroboration",
+                    "evidence_id": f"refresh:wikidata:{qid}",
+                    "kind": "same_source_refresh_wikidata_entity",
+                    "evidence_level": "same_source_refresh",
                     "source_role": "wikidata_entity_record",
                     "dependency_group": "wikidata",
                     "canonical_url": wd_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
                     "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
                     "text_sha256": None,
                     "document_version_or_date": None,
                     "source_locator": f"Special:EntityData/{qid}.json",
                     "excerpt": None,
                     "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
                     "has_accessible_content": False,
-                    "construction_source_overlap": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
+                    "same_source_family": True,
+                    "construction_source_overlap": True,
+                    "availability_reason": rec.get("error") or "unavailable",
                 })
 
+        packet["sector_evidence_dimensions"] = {
+            "stated_sector": props.get("sector"),
+            "is_unknown_abstention": props.get("sector") == "unknown",
+            "ror_same_source_refresh_available": ror_ok,
+            "wikidata_same_source_refresh_available": wd_ok,
+            "independent_legal_about_document_available": False,
+            "availability_reason": "no_independent_legal_or_about_source",
+        }
+        sector_list = ", ".join(f"{k} ({v})" for k, v in self.base_graph_sector_counts.items())
         packet["sector_crosswalk_notes"] = (
-            "Graph sector ontology: academia, industry, government, research_institute, unknown. "
-            "ROR v2 types (education, company, government, facility, nonprofit, healthcare, other, archive, funder) "
-            "may map ambiguously (e.g., facility/nonprofit/healthcare); unknown is treated as abstention, never corrected during preparation."
+            f"Base graph sector ontology ({sector_list}). "
+            "ROR v2 and Wikidata snapshots are same-source refreshes of construction sources, not independent legal/about corroboration; "
+            "unknown is treated as abstention, never corrected during preparation."
         )
 
     def _enrich_author_identity(
@@ -825,6 +1047,7 @@ class EvidenceBundleBuilder:
         # OpenAlex authorships are 0-indexed while official_position in AUTHORED is 1-indexed
         idx = pos - 1 if 1 <= pos <= len(authorships) else None
         auth_rec = authorships[idx] if idx is not None else None
+        frozen_author_id = ((auth_rec or {}).get("author") or {}).get("id") if auth_rec else None
         if auth_rec:
             a_str = json.dumps(auth_rec, sort_keys=True, ensure_ascii=False)
             packet["evidence"].append({
@@ -834,47 +1057,95 @@ class EvidenceBundleBuilder:
                 "source_role": "openalex_authorship_record",
                 "dependency_group": "openalex",
                 "canonical_url": (work.get("openalex") or {}).get("id"),
-                "retrieval_status": "ok",
-                "retrieved_at": "2026-11-08T03:22:00+07:00",
-                "raw_sha256": _text_sha256(a_str),
+                "retrieval_status": "ok" if frozen_author_id else "author_id_null",
+                "retrieved_at": None,
+                "source_file_sha256": self.source_file_hashes["works_jsonl"],
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": _text_sha256(a_str),
                 "text_sha256": _text_sha256(a_str),
                 "document_version_or_date": str(work.get("year")),
                 "source_locator": f"works.jsonl:paper_id={pid}.openalex.authorships[{idx}]",
                 "excerpt": a_str,
-                "has_accessible_content": True,
+                "transport_success": True,
+                "parsed_record_available": True,
+                "has_accessible_content": bool(frozen_author_id),
+                "task_evidence_usable": bool(frozen_author_id),
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
+                "availability_reason": (
+                    "construction_source_only" if frozen_author_id else "frozen_author_id_null_see_supplementary"
+                ),
             })
 
-        pos_row = self.pos_ledger.get((pid, pos))
-        if pos_row:
-            p_str = json.dumps(pos_row, sort_keys=True, ensure_ascii=False)
-            packet["evidence"].append({
-                "evidence_id": f"const:pos-ledger:{uid}",
-                "kind": "construction_source_position_ledger",
-                "evidence_level": "construction_source_fidelity",
-                "source_role": "position_ledger_record",
-                "dependency_group": "position_ledger",
-                "canonical_url": None,
-                "retrieval_status": "ok",
-                "retrieved_at": "2026-12-10T00:18:00+07:00",
-                "raw_sha256": _text_sha256(p_str),
-                "text_sha256": _text_sha256(p_str),
-                "document_version_or_date": "data-quality-phase3-v1",
-                "source_locator": f"projected-position-ledger.jsonl:paper_id={pid},official_position={pos}",
-                "excerpt": p_str,
-                "has_accessible_content": True,
-                "construction_source_overlap": True,
-            })
+        # Resolve any supplementary raw author recovery evidence (do NOT expose projected-position-ledger decisions)
+        supp_resolved = False
+        supp_refs: list[dict[str, Any]] = []
+        for ev in packet.get("evidence", []):
+            for sr in ev.get("supplementary_source_refs", []):
+                if sr.get("role") == "author_id":
+                    supp_refs.append(sr)
+        for sr in supp_refs:
+            loaded = self._load_supplementary_record(sr)
+            if loaded is not None:
+                supp_obj, supp_sha, supp_ts = loaded
+                supp_str = json.dumps(supp_obj, sort_keys=True, ensure_ascii=False)
+                src_meta = sr["source"]
+                supp_resolved = True
+                packet["evidence"].append({
+                    "evidence_id": f"const:supp-oa-authorship:{uid}",
+                    "kind": "construction_source_supplementary_authorship",
+                    "evidence_level": "construction_source_fidelity",
+                    "source_role": "supplementary_openalex_authorship_record",
+                    "dependency_group": "openalex",
+                    "canonical_url": src_meta.get("url"),
+                    "retrieval_status": "ok",
+                    "retrieved_at": supp_ts,
+                    "source_file_sha256": supp_sha,
+                    "raw_response_sha256": supp_sha,
+                    "raw_sha256": supp_sha,
+                    "canonical_excerpt_sha256": _text_sha256(supp_str),
+                    "text_sha256": _text_sha256(supp_str),
+                    "document_version_or_date": str((work or {}).get("year")),
+                    "source_locator": f"{src_meta['path']}#{src_meta['locator']}",
+                    "excerpt": supp_str,
+                    "transport_success": True,
+                    "parsed_record_available": True,
+                    "has_accessible_content": True,
+                    "task_evidence_usable": True,
+                    "eligible_for_factual_correctness": False,
+                    "construction_source_overlap": True,
+                    "availability_reason": "supplementary_construction_record_resolved",
+                })
+                break
 
         official_url = nodes_by_id[pid].get("properties", {}).get("official_url")
         byline_corroborated = False
         identity_corroborated = False
+        structurally_aligned = False
+        matched_orcid: str | None = None
+        node_orcid = nodes_by_id[rid].get("properties", {}).get("orcid")
         if official_url:
             rec, raw = self._read_cached_bytes(official_url)
             if raw is not None and rec is not None:
                 parsed = _parse_proceedings_html(raw, official_url)
+                alignment = _check_proceedings_alignment(
+                    parsed,
+                    nodes_by_id[pid],
+                    expected_author_name=nodes_by_id[rid].get("name"),
+                    pos=pos,
+                )
+                matched_author = alignment["matched_author"]
                 authors = parsed.get("authors", [])
-                matched_author = authors[idx] if (idx is not None and idx < len(authors)) else None
+                structurally_aligned = alignment["aligned"]
+                byline_corroborated = bool(structurally_aligned and (matched_author or parsed.get("ijcai_authors_text")))
+                matched_orcid = matched_author.get("orcid") if matched_author else None
+                identity_corroborated = bool(
+                    byline_corroborated
+                    and matched_orcid
+                    and node_orcid
+                    and _norm_orcid(matched_orcid) == _norm_orcid(node_orcid)
+                )
                 excerpt_obj = {
                     "meta_title": parsed.get("meta_title"),
                     "meta_doi": parsed.get("meta_doi"),
@@ -882,10 +1153,9 @@ class EvidenceBundleBuilder:
                     "matched_byline_author": matched_author,
                     "all_byline_authors_count": len(authors),
                     "ijcai_authors_text": parsed.get("ijcai_authors_text"),
+                    "alignment": {k: v for k, v in alignment.items() if k != "matched_author"},
                 }
                 e_str = json.dumps(excerpt_obj, sort_keys=True, ensure_ascii=False)
-                byline_corroborated = bool(matched_author or parsed.get("ijcai_authors_text"))
-                identity_corroborated = bool(matched_author and matched_author.get("orcid"))
                 packet["evidence"].append({
                     "evidence_id": f"indep:proceedings:{pid}",
                     "kind": "independent_official_proceedings",
@@ -895,13 +1165,25 @@ class EvidenceBundleBuilder:
                     "canonical_url": official_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(e_str),
                     "text_sha256": _text_sha256(e_str),
                     "document_version_or_date": str(nodes_by_id[pid].get("properties", {}).get("year")),
                     "source_locator": f"{official_url}#citation_author[{pos}]",
                     "excerpt": e_str,
-                    "has_accessible_content": True,
+                    "transport_success": True,
+                    "parsed_record_available": True,
+                    "has_accessible_content": byline_corroborated,
+                    "task_evidence_usable": byline_corroborated,
+                    "eligible_for_factual_correctness": identity_corroborated,
                     "construction_source_overlap": False,
+                    "availability_reason": (
+                        "unique_identity_corroborated"
+                        if identity_corroborated
+                        else ("byline_only_unique_identity_unavailable" if byline_corroborated else "missing_author_alignment")
+                    ),
                 })
             elif rec is not None:
                 packet["evidence"].append({
@@ -913,21 +1195,34 @@ class EvidenceBundleBuilder:
                     "canonical_url": official_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
                     "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
                     "text_sha256": None,
                     "document_version_or_date": None,
                     "source_locator": official_url,
                     "excerpt": None,
                     "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
                     "has_accessible_content": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
                     "construction_source_overlap": False,
+                    "availability_reason": rec.get("error") or "unavailable",
                 })
 
         packet["identity_evidence_dimensions"] = {
             "researcher_id": rid,
-            "researcher_orcid": nodes_by_id[rid].get("properties", {}).get("orcid"),
+            "researcher_orcid": node_orcid,
+            "matched_proceedings_orcid": matched_orcid,
             "byline_position": pos,
+            "frozen_author_id_present": bool(frozen_author_id),
+            "supplementary_recovered_author_resolved": supp_resolved,
+            "proceedings_structurally_aligned": structurally_aligned,
             "byline_corroboration_present": byline_corroborated,
+            "unique_identity_evidence_available": identity_corroborated,
             "independent_identity_corroboration_present": identity_corroborated,
             "note": "Names alone are not evidence for unique researcher identity; separate byline match from unique identity evidence.",
         }
@@ -980,28 +1275,48 @@ class EvidenceBundleBuilder:
                 "dependency_group": "openalex",
                 "canonical_url": (work.get("openalex") or {}).get("id"),
                 "retrieval_status": "ok",
-                "retrieved_at": "2026-11-08T03:22:00+07:00",
-                "raw_sha256": _text_sha256(a_str),
+                "retrieved_at": None,
+                "source_file_sha256": self.source_file_hashes["works_jsonl"],
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": _text_sha256(a_str),
                 "text_sha256": _text_sha256(a_str),
                 "document_version_or_date": str(work.get("year")),
                 "source_locator": f"works.jsonl:paper_id={pid}.openalex.authorships[{matched_idx}]",
                 "excerpt": a_str,
+                "transport_success": True,
+                "parsed_record_available": True,
                 "has_accessible_content": True,
+                "task_evidence_usable": True,
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
+                "availability_reason": "construction_source_only",
             })
 
         official_url = nodes_by_id[pid].get("properties", {}).get("official_url")
+        byline_aligned = False
+        has_author_inst = False
         if official_url:
             rec, raw = self._read_cached_bytes(official_url)
             if raw is not None and rec is not None:
                 parsed = _parse_proceedings_html(raw, official_url)
-                authors = parsed.get("authors", [])
-                matched_byline = authors[matched_idx] if (matched_idx is not None and matched_idx < len(authors)) else None
+                pos_1based = (matched_idx + 1) if matched_idx is not None else None
+                alignment = _check_proceedings_alignment(
+                    parsed,
+                    nodes_by_id[pid],
+                    expected_author_name=nodes_by_id[rid].get("name"),
+                    pos=pos_1based,
+                )
+                matched_byline = alignment["matched_author"]
+                byline_aligned = alignment["aligned"]
+                has_author_inst = bool(byline_aligned and matched_byline and matched_byline.get("institutions"))
                 excerpt_obj = {
                     "meta_title": parsed.get("meta_title"),
+                    "meta_doi": parsed.get("meta_doi"),
                     "paper_year": nodes_by_id[pid].get("properties", {}).get("year"),
                     "matched_byline_author": matched_byline,
                     "ijcai_authors_text": parsed.get("ijcai_authors_text"),
+                    "alignment": {k: v for k, v in alignment.items() if k != "matched_author"},
                 }
                 e_str = json.dumps(excerpt_obj, sort_keys=True, ensure_ascii=False)
                 packet["evidence"].append({
@@ -1013,13 +1328,25 @@ class EvidenceBundleBuilder:
                     "canonical_url": official_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(e_str),
                     "text_sha256": _text_sha256(e_str),
                     "document_version_or_date": str(nodes_by_id[pid].get("properties", {}).get("year")),
-                    "source_locator": f"{official_url}#citation_author_institution",
+                    "source_locator": f"{official_url}#citation_author_institution[{pos_1based}]",
                     "excerpt": e_str,
-                    "has_accessible_content": True,
+                    "transport_success": True,
+                    "parsed_record_available": True,
+                    "has_accessible_content": has_author_inst,
+                    "task_evidence_usable": has_author_inst,
+                    "eligible_for_factual_correctness": has_author_inst,
                     "construction_source_overlap": False,
+                    "availability_reason": (
+                        "author_specific_institution_present"
+                        if has_author_inst
+                        else "missing_author_alignment_or_institution"
+                    ),
                 })
             elif rec is not None:
                 packet["evidence"].append({
@@ -1031,15 +1358,31 @@ class EvidenceBundleBuilder:
                     "canonical_url": official_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
                     "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
                     "text_sha256": None,
                     "document_version_or_date": None,
                     "source_locator": official_url,
                     "excerpt": None,
                     "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
                     "has_accessible_content": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
                     "construction_source_overlap": False,
+                    "availability_reason": rec.get("error") or "unavailable",
                 })
+
+        packet["affiliation_evidence_dimensions"] = {
+            "byline_position_aligned": byline_aligned,
+            "author_specific_institution_string_present": has_author_inst,
+            "org_identity_alias_country_corroborated": False,
+            "temporal_applicability_present": bool(nodes_by_id[pid].get("properties", {}).get("year")),
+            "note": "Publisher affiliation string supports paper-author attribution only; does not independently establish unique organization ID.",
+        }
 
     def _enrich_cites(
         self,
@@ -1081,16 +1424,28 @@ class EvidenceBundleBuilder:
                 "dependency_group": "openalex",
                 "canonical_url": (src_work.get("openalex") or {}).get("id"),
                 "retrieval_status": "ok",
-                "retrieved_at": "2026-11-08T03:22:00+07:00",
-                "raw_sha256": _text_sha256(c_str),
+                "retrieved_at": None,
+                "source_file_sha256": self.source_file_hashes["works_jsonl"],
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": _text_sha256(c_str),
                 "text_sha256": _text_sha256(c_str),
                 "document_version_or_date": str(src_work.get("year")),
                 "source_locator": f"works.jsonl:paper_id={src_id}.openalex.referenced_works[{ref_idx}]",
                 "excerpt": c_str,
+                "transport_success": True,
+                "parsed_record_available": True,
                 "has_accessible_content": True,
+                "task_evidence_usable": True,
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
+                "availability_reason": "construction_source_only",
             })
 
+        cr_transport_ok = False
+        cr_ref_list_present = False
+        cr_exact_doi = False
+        cr_title_only = False
         doi = _norm_doi(src_props.get("doi"))
         if doi:
             cr_url = f"https://api.crossref.org/works/{quote(doi, safe='/')}"
@@ -1098,22 +1453,36 @@ class EvidenceBundleBuilder:
             if raw is not None and rec is not None:
                 parsed = _parse_crossref_work(raw, tgt_props.get("doi"), nodes_by_id[tgt_id]["name"])
                 p_str = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+                cr_transport_ok = True
+                cr_ref_list_present = bool(parsed["reference_list_present"])
+                cr_exact_doi = any(m["match_type"] == "doi_exact" for m in parsed["matched_target_references"])
+                cr_title_only = (not cr_exact_doi) and any(
+                    m["match_type"] == "title_substring" for m in parsed["matched_target_references"]
+                )
                 packet["evidence"].append({
                     "evidence_id": f"indep:crossref:{doi}",
                     "kind": "independent_crossref_references",
                     "evidence_level": "independent_corroboration",
                     "source_role": "crossref_work_record",
-                    "dependency_group": "crossref",
+                    "dependency_group": "crossref_publisher_deposited",
                     "canonical_url": cr_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(p_str),
                     "text_sha256": _text_sha256(p_str),
                     "document_version_or_date": parsed.get("deposited_timestamp"),
                     "source_locator": f"api.crossref.org/works/{doi}#message.reference",
                     "excerpt": p_str,
-                    "has_accessible_content": True,
+                    "transport_success": True,
+                    "parsed_record_available": True,
+                    "has_accessible_content": cr_ref_list_present,
+                    "task_evidence_usable": cr_ref_list_present,
+                    "eligible_for_factual_correctness": cr_ref_list_present,
                     "construction_source_overlap": False,
+                    "availability_reason": "reference_list_present" if cr_ref_list_present else "reference_list_absent",
                 })
             elif rec is not None:
                 packet["evidence"].append({
@@ -1121,25 +1490,37 @@ class EvidenceBundleBuilder:
                     "kind": "independent_crossref_references",
                     "evidence_level": "independent_corroboration",
                     "source_role": "crossref_work_record",
-                    "dependency_group": "crossref",
+                    "dependency_group": "crossref_publisher_deposited",
                     "canonical_url": cr_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
                     "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
                     "text_sha256": None,
                     "document_version_or_date": None,
                     "source_locator": f"api.crossref.org/works/{doi}",
                     "excerpt": None,
                     "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
                     "has_accessible_content": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
                     "construction_source_overlap": False,
+                    "availability_reason": rec.get("error") or "unavailable",
                 })
 
+        proc_transport_ok = False
+        proc_refs_extracted = False
         official_url = src_props.get("official_url")
         if official_url:
             rec, raw = self._read_cached_bytes(official_url)
             if raw is not None and rec is not None:
                 parsed = _parse_proceedings_html(raw, official_url)
+                proc_transport_ok = True
+                proc_refs_extracted = parsed.get("meta_references_count", 0) > 0
                 p_str = json.dumps({
                     "meta_title": parsed.get("meta_title"),
                     "meta_doi": parsed.get("meta_doi"),
@@ -1155,14 +1536,60 @@ class EvidenceBundleBuilder:
                     "canonical_url": official_url,
                     "retrieval_status": rec["retrieval_status"],
                     "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": rec["raw_sha256"],
+                    "raw_response_sha256": rec["raw_sha256"],
                     "raw_sha256": rec["raw_sha256"],
+                    "canonical_excerpt_sha256": _text_sha256(p_str),
                     "text_sha256": _text_sha256(p_str),
                     "document_version_or_date": str(src_props.get("year")),
                     "source_locator": f"{official_url}#citation_reference",
                     "excerpt": p_str,
-                    "has_accessible_content": True,
+                    "transport_success": True,
+                    "parsed_record_available": True,
+                    "has_accessible_content": proc_refs_extracted,
+                    "task_evidence_usable": proc_refs_extracted,
+                    "eligible_for_factual_correctness": proc_refs_extracted,
                     "construction_source_overlap": False,
+                    "availability_reason": "reference_list_present" if proc_refs_extracted else "reference_list_absent",
                 })
+            elif rec is not None:
+                packet["evidence"].append({
+                    "evidence_id": f"indep:proceedings:{src_id}",
+                    "kind": "independent_official_proceedings",
+                    "evidence_level": "independent_corroboration",
+                    "source_role": "official_proceedings_page",
+                    "dependency_group": "official_proceedings",
+                    "canonical_url": official_url,
+                    "retrieval_status": rec["retrieval_status"],
+                    "retrieved_at": rec["retrieved_at"],
+                    "source_file_sha256": None,
+                    "raw_response_sha256": None,
+                    "raw_sha256": None,
+                    "canonical_excerpt_sha256": None,
+                    "text_sha256": None,
+                    "document_version_or_date": None,
+                    "source_locator": official_url,
+                    "excerpt": None,
+                    "error": rec.get("error"),
+                    "transport_success": False,
+                    "parsed_record_available": False,
+                    "has_accessible_content": False,
+                    "task_evidence_usable": False,
+                    "eligible_for_factual_correctness": False,
+                    "construction_source_overlap": False,
+                    "availability_reason": rec.get("error") or "unavailable",
+                })
+
+        packet["citation_evidence_dimensions"] = {
+            "construction_ref_present": ref_idx is not None,
+            "crossref_transport_ok": cr_transport_ok,
+            "crossref_reference_list_present": cr_ref_list_present,
+            "crossref_exact_doi_match": cr_exact_doi,
+            "crossref_title_only_match": cr_title_only,
+            "proceedings_transport_ok": proc_transport_ok,
+            "proceedings_references_extracted": proc_refs_extracted,
+            "negative_citation_claim_forbidden_when_list_absent": True,
+        }
 
     def _enrich_org_hierarchy(self, uid: str, packet: dict[str, Any], edges_by_id: dict[str, dict[str, Any]]) -> None:
         edge = edges_by_id[uid]
@@ -1173,19 +1600,28 @@ class EvidenceBundleBuilder:
             packet["evidence"].append({
                 "evidence_id": f"const:org-wikidata:{src_id}",
                 "kind": "construction_source_wikidata",
-                "evidence_level": "construction_source_fidelity",
+                "evidence_level": "in_source_declared_frame",
                 "source_role": "local_org_wikidata_snapshot",
                 "dependency_group": "wikidata",
                 "canonical_url": f"https://www.wikidata.org/wiki/{wd.get('qid')}" if wd.get("qid") else None,
                 "retrieval_status": "ok",
-                "retrieved_at": "2026-11-24T12:58:00+07:00",
-                "raw_sha256": _text_sha256(wd_str),
+                "retrieved_at": None,
+                "source_file_sha256": self.source_file_hashes["org_wikidata"],
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": _text_sha256(wd_str),
                 "text_sha256": _text_sha256(wd_str),
                 "document_version_or_date": "enrichment-v1",
                 "source_locator": f"org-wikidata.json:matches.{src_id}",
                 "excerpt": wd_str,
+                "transport_success": True,
+                "parsed_record_available": True,
                 "has_accessible_content": True,
+                "task_evidence_usable": True,
+                "eligible_for_in_source_task": True,
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
+                "availability_reason": "in_source_declared_frame",
             })
 
     def _enrich_related_to(
@@ -1205,21 +1641,31 @@ class EvidenceBundleBuilder:
                 packet["evidence"].append({
                     "evidence_id": f"const:lead:{role}:{wiki_title}",
                     "kind": "construction_source_lead",
-                    "evidence_level": "construction_source_fidelity",
+                    "evidence_level": "in_source_declared_frame",
                     "source_role": "wikipedia_lead_snapshot",
                     "dependency_group": "wikipedia",
                     "canonical_url": node.get("properties", {}).get("wikipedia_url"),
                     "retrieval_status": "ok",
-                    "retrieved_at": "2026-11-24T12:58:00+07:00",
-                    "raw_sha256": reader.wiki_leads_sha256,
+                    "retrieved_at": None,
+                    "source_file_sha256": reader.wiki_leads_sha256,
+                    "raw_response_sha256": None,
+                    "raw_sha256": None,
+                    "canonical_excerpt_sha256": _text_sha256(lead),
                     "text_sha256": _text_sha256(lead),
                     "document_version_or_date": str(node.get("properties", {}).get("wikipedia_revision_id")),
                     "source_locator": f"link-leads.jsonl:id={wiki_title}",
                     "excerpt": lead,
+                    "transport_success": True,
+                    "parsed_record_available": True,
                     "has_accessible_content": True,
+                    "task_evidence_usable": True,
+                    "eligible_for_in_source_task": True,
+                    "eligible_for_factual_correctness": False,
                     "construction_source_overlap": True,
+                    "availability_reason": "in_source_declared_frame",
                 })
         sp_ids = edge.get("properties", {}).get("support_paper_ids", [])
+        packet["support_estimand"] = "relation_supported_by_wikipedia_link_and_cooccurrence"
         packet["total_support_count"] = len(sp_ids)
         packet["shown_support_count"] = len(sp_ids)
         packet["supporting_papers"] = [

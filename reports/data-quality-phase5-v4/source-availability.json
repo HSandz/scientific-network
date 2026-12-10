@@ -1,0 +1,1234 @@
+{
+  "acquisition_receipt": {
+    "blocked_domains": [],
+    "domain_counts": {
+      "api.crossref.org": 42,
+      "api.ror.org": 42,
+      "ojs.aaai.org": 147,
+      "www.ijcai.org": 55,
+      "www.wikidata.org": 42
+    },
+    "new_http_requests": 328,
+    "planned_unique_urls": 328,
+    "policy": {
+      "allowed_domains": [
+        "api.crossref.org",
+        "api.ror.org",
+        "ijcai.org",
+        "ojs.aaai.org",
+        "www.ijcai.org",
+        "www.wikidata.org"
+      ],
+      "domain_block_threshold": 3,
+      "domain_sleep_seconds": 0.35,
+      "max_http_requests": 350,
+      "max_response_bytes": 8000000,
+      "max_retries": 0,
+      "timeout_seconds": 15
+    },
+    "receipt_version": "phase5-acquisition-receipt-v1",
+    "requests_jsonl_sha256": "1cd2729d0651bcbdd135ba56acfabf263974ebbb78b9dfcdb32f0bcd37a5da9e",
+    "status_counts": {
+      "ok": 260,
+      "unavailable": 68
+    }
+  },
+  "base_graph_sector_counts": {
+    "academia": 1261,
+    "government": 56,
+    "industry": 270,
+    "nonprofit": 40,
+    "unknown": 420
+  },
+  "main_tasks": {
+    "addresses_task": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "affiliation_observation": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 21,
+        "author_specific_institution_present": 59,
+        "construction_source_only": 80,
+        "locator_only": 80
+      },
+      "construction_source_fidelity": {
+        "available": 80,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "author_specific_institution_string_present": 59,
+        "byline_position_aligned": 59,
+        "org_identity_alias_country_corroborated": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 59,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 59,
+        "unavailable_or_not_applicable": 21
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "parsed_record_available": 59,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 80
+      },
+      "sample_n": 80,
+      "transport_success": 59
+    },
+    "applied_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 36
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "author_identity_assignment": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 31,
+        "byline_only_unique_identity_unavailable": 48,
+        "construction_source_only": 79,
+        "frozen_author_id_null_see_supplementary": 1,
+        "locator_only": 81,
+        "missing_author_alignment": 1,
+        "supplementary_construction_record_resolved": 1
+      },
+      "construction_source_fidelity": {
+        "available": 80,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "byline_corroboration_present": 48,
+        "frozen_author_id_present": 79,
+        "proceedings_structurally_aligned": 48,
+        "supplementary_recovered_author_resolved": 1,
+        "unique_identity_evidence_available": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 1,
+        "task_evidence_usable": 48,
+        "unavailable_or_not_applicable": 32
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "parsed_record_available": 49,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 80
+      },
+      "sample_n": 80,
+      "transport_success": 49
+    },
+    "cites": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 15,
+        "construction_source_only": 40,
+        "locator_only": 40,
+        "reference_list_absent": 65
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "crossref_exact_doi_match": 0,
+        "crossref_reference_list_present": 0,
+        "crossref_title_only_match": 0,
+        "crossref_transport_ok": 40,
+        "openalex_ref_present": 40,
+        "proceedings_references_extracted": 0,
+        "proceedings_transport_ok": 25
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 40,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 40,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "sample_n": 40,
+      "transport_success": 40
+    },
+    "entity_linking": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 50
+      },
+      "construction_source_fidelity": {
+        "available": 50,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 50
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 50,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 50
+      },
+      "sample_n": 50,
+      "transport_success": 0
+    },
+    "evaluated_on": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 36
+      },
+      "construction_source_fidelity": {
+        "available": 31,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 31
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 31,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 31
+      },
+      "sample_n": 31,
+      "transport_success": 0
+    },
+    "member_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 60
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "organization_sector": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "construction_source_only": 40,
+        "same_source_refresh": 80
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "independent_legal_about_document_available": 0,
+        "known_sector_n": 32,
+        "ror_same_source_refresh_available": 40,
+        "unknown_sector_abstention_n": 8,
+        "wikidata_same_source_refresh_available": 40
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 40,
+      "same_source_refresh": {
+        "available": 40,
+        "unavailable_or_not_applicable": 0
+      },
+      "sample_n": 40,
+      "transport_success": 40
+    },
+    "paper_reference": {
+      "independent_source_todo": "Optional full-PDF extraction study is out of Phase 5.2 scope; title+approved_abstract is the declared frame.",
+      "official_title_only": 0,
+      "quarantined_title_only": 0,
+      "sample_n": 100,
+      "title_and_approved_abstract": 100
+    },
+    "part_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 83
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "sample_n": 40,
+      "transport_success": 0
+    },
+    "related_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 48
+      },
+      "construction_source_fidelity": {
+        "available": 16,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 16
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 16,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 16
+      },
+      "sample_n": 16,
+      "transport_success": 0
+    },
+    "uses_dataset": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "uses_method": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    }
+  },
+  "pilot_tasks": {
+    "addresses_task": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "affiliation_observation": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 1,
+        "author_specific_institution_present": 1,
+        "construction_source_only": 2,
+        "locator_only": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "author_specific_institution_string_present": 1,
+        "byline_position_aligned": 1,
+        "org_identity_alias_country_corroborated": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 1,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 1,
+        "unavailable_or_not_applicable": 1
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 1,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 1
+    },
+    "applied_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "author_identity_assignment": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 1,
+        "byline_only_unique_identity_unavailable": 1,
+        "construction_source_only": 2,
+        "locator_only": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "byline_corroboration_present": 1,
+        "frozen_author_id_present": 2,
+        "proceedings_structurally_aligned": 1,
+        "supplementary_recovered_author_resolved": 0,
+        "unique_identity_evidence_available": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 1,
+        "unavailable_or_not_applicable": 1
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 1,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 1
+    },
+    "cites": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "construction_source_only": 2,
+        "locator_only": 2,
+        "reference_list_absent": 4
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "crossref_exact_doi_match": 0,
+        "crossref_reference_list_present": 0,
+        "crossref_title_only_match": 0,
+        "crossref_transport_ok": 2,
+        "openalex_ref_present": 2,
+        "proceedings_references_extracted": 0,
+        "proceedings_transport_ok": 2
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 2,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 2,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 2
+    },
+    "entity_linking": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "evaluated_on": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {},
+      "construction_source_fidelity": {
+        "available": 0,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 0
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 0,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 0
+      },
+      "sample_n": 0,
+      "transport_success": 0
+    },
+    "member_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 4
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "organization_sector": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "construction_source_only": 2,
+        "same_source_refresh": 4
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "independent_legal_about_document_available": 0,
+        "known_sector_n": 2,
+        "ror_same_source_refresh_available": 2,
+        "unknown_sector_abstention_n": 0,
+        "wikidata_same_source_refresh_available": 2
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 2,
+      "same_source_refresh": {
+        "available": 2,
+        "unavailable_or_not_applicable": 0
+      },
+      "sample_n": 2,
+      "transport_success": 2
+    },
+    "paper_reference": {
+      "official_title_only": 0,
+      "quarantined_title_only": 0,
+      "sample_n": 8,
+      "title_and_approved_abstract": 8
+    },
+    "part_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 4
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "related_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {},
+      "construction_source_fidelity": {
+        "available": 0,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 0
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 0,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 0
+      },
+      "sample_n": 0,
+      "transport_success": 0
+    },
+    "uses_dataset": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    },
+    "uses_method": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 2
+      },
+      "construction_source_fidelity": {
+        "available": 2,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 2,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 2
+      },
+      "sample_n": 2,
+      "transport_success": 0
+    }
+  },
+  "source_availability_version": "phase5-source-availability-v3",
+  "source_file_hashes": {
+    "acquisition_receipt": "81565edbeaf5e44819b69529d8b472ff7d133f8cc4e2ee95ba8388922ee14e05",
+    "acquisition_requests_jsonl": "1cd2729d0651bcbdd135ba56acfabf263974ebbb78b9dfcdb32f0bcd37a5da9e",
+    "base_graph": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b",
+    "org_wikidata": "a94a6dd297b5af67aee055ff0dd51caa42e3794e1da5721e13fe1743af7412f3",
+    "org_wikipedia": "53f7a986104c9903b544abdab2fe9b418dff00184c90a7eaf1f3518bffe806f2",
+    "works_jsonl": "2b7f3bc15ad46398e9f55ece060536050215238355e9580d2689f00005f55047"
+  },
+  "tasks": {
+    "addresses_task": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "affiliation_observation": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 21,
+        "author_specific_institution_present": 59,
+        "construction_source_only": 80,
+        "locator_only": 80
+      },
+      "construction_source_fidelity": {
+        "available": 80,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "author_specific_institution_string_present": 59,
+        "byline_position_aligned": 59,
+        "org_identity_alias_country_corroborated": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 59,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 59,
+        "unavailable_or_not_applicable": 21
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "parsed_record_available": 59,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 80
+      },
+      "sample_n": 80,
+      "transport_success": 59
+    },
+    "applied_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 36
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "author_identity_assignment": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 31,
+        "byline_only_unique_identity_unavailable": 48,
+        "construction_source_only": 79,
+        "frozen_author_id_null_see_supplementary": 1,
+        "locator_only": 81,
+        "missing_author_alignment": 1,
+        "supplementary_construction_record_resolved": 1
+      },
+      "construction_source_fidelity": {
+        "available": 80,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "byline_corroboration_present": 48,
+        "frozen_author_id_present": 79,
+        "proceedings_structurally_aligned": 48,
+        "supplementary_recovered_author_resolved": 1,
+        "unique_identity_evidence_available": 0
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 1,
+        "task_evidence_usable": 48,
+        "unavailable_or_not_applicable": 32
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "parsed_record_available": 49,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 80
+      },
+      "sample_n": 80,
+      "transport_success": 49
+    },
+    "cites": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "HTTPError:520": 15,
+        "construction_source_only": 40,
+        "locator_only": 40,
+        "reference_list_absent": 65
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "crossref_exact_doi_match": 0,
+        "crossref_reference_list_present": 0,
+        "crossref_title_only_match": 0,
+        "crossref_transport_ok": 40,
+        "openalex_ref_present": 40,
+        "proceedings_references_extracted": 0,
+        "proceedings_transport_ok": 25
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 40,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 40,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "sample_n": 40,
+      "transport_success": 40
+    },
+    "entity_linking": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 50
+      },
+      "construction_source_fidelity": {
+        "available": 50,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 50
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 50,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 50
+      },
+      "sample_n": 50,
+      "transport_success": 0
+    },
+    "evaluated_on": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 36
+      },
+      "construction_source_fidelity": {
+        "available": 31,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 31
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 31,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 31
+      },
+      "sample_n": 31,
+      "transport_success": 0
+    },
+    "member_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 60
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "organization_sector": {
+      "applicable_to_factual_corroboration": true,
+      "availability_reason_counts": {
+        "construction_source_only": 40,
+        "same_source_refresh": 80
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {
+        "independent_legal_about_document_available": 0,
+        "known_sector_n": 32,
+        "ror_same_source_refresh_available": 40,
+        "unknown_sector_abstention_n": 8,
+        "wikidata_same_source_refresh_available": 40
+      },
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 40,
+      "same_source_refresh": {
+        "available": 40,
+        "unavailable_or_not_applicable": 0
+      },
+      "sample_n": 40,
+      "transport_success": 40
+    },
+    "paper_reference": {
+      "independent_source_todo": "Optional full-PDF extraction study is out of Phase 5.2 scope; title+approved_abstract is the declared frame.",
+      "official_title_only": 0,
+      "quarantined_title_only": 0,
+      "sample_n": 100,
+      "title_and_approved_abstract": 100
+    },
+    "part_of": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 83
+      },
+      "construction_source_fidelity": {
+        "available": 40,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 40
+      },
+      "sample_n": 40,
+      "transport_success": 0
+    },
+    "related_to": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 48
+      },
+      "construction_source_fidelity": {
+        "available": 16,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 16
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 16,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 16
+      },
+      "sample_n": 16,
+      "transport_success": 0
+    },
+    "uses_dataset": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    },
+    "uses_method": {
+      "applicable_to_factual_corroboration": false,
+      "availability_reason_counts": {
+        "in_source_declared_frame": 30
+      },
+      "construction_source_fidelity": {
+        "available": 30,
+        "unavailable": 0
+      },
+      "dimensions": {},
+      "independent_corroboration": {
+        "blocked": 0,
+        "eligible_for_factual_correctness": 0,
+        "locator_or_empty_only": 0,
+        "task_evidence_usable": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "parsed_record_available": 0,
+      "same_source_refresh": {
+        "available": 0,
+        "unavailable_or_not_applicable": 30
+      },
+      "sample_n": 30,
+      "transport_success": 0
+    }
+  }
+}

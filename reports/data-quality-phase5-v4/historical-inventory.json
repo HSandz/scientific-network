@@ -1,0 +1,1237 @@
+{
+  "artifacts": [
+    {
+      "evaluation_kind": "ai_agent_review",
+      "global_correct": 193,
+      "global_precision": 0.965,
+      "global_total": 200,
+      "graph_version": "release-d3c788c3114a",
+      "human_validation": "not_performed",
+      "limitations": [
+        "AI-assessed only; human_validation=not_performed",
+        "Source reuse with OpenAlex construction records; prior exposure caveats documented in release-v4",
+        "Mixed edge units pooled in historical global sample; NOT a candidate result"
+      ],
+      "path": "reports/release-v4/audit-results-agent-v2.json",
+      "reviewer_independence": "not_established",
+      "role": "v4_global_edge_audit",
+      "sample_universe": "v4 release base edges (AUTHORED, AFFILIATED_WITH, PUBLISHED_IN, CITES, HAS_TOPIC)",
+      "sha256": "b1111bb9b834469a37216e53ee3e388757a42c44bf3eabc65e48eb9f29a546dd",
+      "status": "present",
+      "wilson_95": {
+        "confidence": 0.95,
+        "correct": 193,
+        "precision": 0.965,
+        "total": 200,
+        "wilson_lower": 0.9295293884777092,
+        "wilson_upper": 0.9829444579914328
+      }
+    },
+    {
+      "annotation_judgment_count": 60,
+      "evaluation_kind": "ai_agent_review",
+      "human_validation": "not_performed",
+      "limitations": [
+        "Reviewer identity and independence are input-declared and not authenticated by this program.",
+        "Forty papers have one review and ten have two; agreement is reported only on the overlap.",
+        "Paper-normalized metrics give each annotation on an overlap paper half weight; disagreement is retained as reviewer-level evidence rather than adjudicated into a synthetic consensus label.",
+        "This topic evaluation is separate from the global/per-relation edge audit and does not certify the release.",
+        "AI judgments are source-backed declarations; file/ledger validation does not authenticate their correctness.",
+        "Human validation was not performed and evaluator independence is not established, including between fresh contexts.",
+        "Wilson intervals exclude evaluator error and shared-model/source bias; verified course accuracy is not established.",
+        "Historical v3 evaluation; NOT candidate reference"
+      ],
+      "models": {
+        "embedding_classifier": {
+          "by_reviewer": {
+            "A": {
+              "annotation_rows": 30,
+              "effective_paper_weight": 30.0,
+              "macro": {
+                "f1": 0.3368895,
+                "precision": 0.48958333,
+                "recall": 0.29791667
+              },
+              "micro": {
+                "f1": 0.4893617,
+                "false_negative": 39.0,
+                "false_positive": 9.0,
+                "precision": 0.71875,
+                "recall": 0.37096774,
+                "true_positive": 23.0
+              },
+              "per_label": {
+                "topic:causal-inference": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:computer-vision": {
+                  "f1": 0.57142857,
+                  "false_negative": 6.0,
+                  "false_positive": 0.0,
+                  "gold_support": 10.0,
+                  "precision": 1.0,
+                  "predicted_support": 4.0,
+                  "recall": 0.4,
+                  "true_positive": 4.0
+                },
+                "topic:efficient-systems": {
+                  "f1": 0.44444444,
+                  "false_negative": 5.0,
+                  "false_positive": 0.0,
+                  "gold_support": 7.0,
+                  "precision": 1.0,
+                  "predicted_support": 2.0,
+                  "recall": 0.28571429,
+                  "true_positive": 2.0
+                },
+                "topic:generative-modeling": {
+                  "f1": 0.66666667,
+                  "false_negative": 0.0,
+                  "false_positive": 2.0,
+                  "gold_support": 2.0,
+                  "precision": 0.5,
+                  "predicted_support": 4.0,
+                  "recall": 1.0,
+                  "true_positive": 2.0
+                },
+                "topic:graph-ml": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 1.0,
+                  "gold_support": 2.0,
+                  "precision": 0.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multi-agent": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multimodal": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 1.0,
+                  "gold_support": 2.0,
+                  "precision": 0.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:nlp-language-models": {
+                  "f1": 0.8,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": 1.0,
+                  "predicted_support": 2.0,
+                  "recall": 0.66666667,
+                  "true_positive": 2.0
+                },
+                "topic:optimization-theory": {
+                  "f1": 0.0,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 4.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:planning-reasoning": {
+                  "f1": 0.33333333,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.2,
+                  "true_positive": 1.0
+                },
+                "topic:probabilistic-bayesian": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 1.0,
+                  "gold_support": 2.0,
+                  "precision": 0.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:reinforcement-learning": {
+                  "f1": 1.0,
+                  "false_negative": 0.0,
+                  "false_positive": 0.0,
+                  "gold_support": 6.0,
+                  "precision": 1.0,
+                  "predicted_support": 6.0,
+                  "recall": 1.0,
+                  "true_positive": 6.0
+                },
+                "topic:representation-learning": {
+                  "f1": 0.30769231,
+                  "false_negative": 5.0,
+                  "false_positive": 4.0,
+                  "gold_support": 7.0,
+                  "precision": 0.33333333,
+                  "predicted_support": 6.0,
+                  "recall": 0.28571429,
+                  "true_positive": 2.0
+                },
+                "topic:retrieval-recommendation": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:robotics-embodied": {
+                  "f1": 0.66666667,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.5,
+                  "true_positive": 1.0
+                },
+                "topic:trustworthy-ml": {
+                  "f1": 0.6,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 7.0,
+                  "precision": 1.0,
+                  "predicted_support": 3.0,
+                  "recall": 0.42857143,
+                  "true_positive": 3.0
+                }
+              }
+            },
+            "B": {
+              "annotation_rows": 30,
+              "effective_paper_weight": 30.0,
+              "macro": {
+                "f1": 0.3802849,
+                "precision": 0.48333333,
+                "recall": 0.35312169
+              },
+              "micro": {
+                "f1": 0.47727273,
+                "false_negative": 38.0,
+                "false_positive": 8.0,
+                "precision": 0.72413793,
+                "recall": 0.3559322,
+                "true_positive": 21.0
+              },
+              "per_label": {
+                "topic:causal-inference": {
+                  "f1": null,
+                  "false_negative": 0.0,
+                  "false_positive": 0.0,
+                  "gold_support": 0.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": null,
+                  "true_positive": 0.0
+                },
+                "topic:computer-vision": {
+                  "f1": 0.61538462,
+                  "false_negative": 5.0,
+                  "false_positive": 0.0,
+                  "gold_support": 9.0,
+                  "precision": 1.0,
+                  "predicted_support": 4.0,
+                  "recall": 0.44444444,
+                  "true_positive": 4.0
+                },
+                "topic:efficient-systems": {
+                  "f1": 0.4,
+                  "false_negative": 1.0,
+                  "false_positive": 2.0,
+                  "gold_support": 2.0,
+                  "precision": 0.33333333,
+                  "predicted_support": 3.0,
+                  "recall": 0.5,
+                  "true_positive": 1.0
+                },
+                "topic:generative-modeling": {
+                  "f1": 0.75,
+                  "false_negative": 1.0,
+                  "false_positive": 1.0,
+                  "gold_support": 4.0,
+                  "precision": 0.75,
+                  "predicted_support": 4.0,
+                  "recall": 0.75,
+                  "true_positive": 3.0
+                },
+                "topic:graph-ml": {
+                  "f1": 0.4,
+                  "false_negative": 2.0,
+                  "false_positive": 1.0,
+                  "gold_support": 3.0,
+                  "precision": 0.5,
+                  "predicted_support": 2.0,
+                  "recall": 0.33333333,
+                  "true_positive": 1.0
+                },
+                "topic:multi-agent": {
+                  "f1": 0.33333333,
+                  "false_negative": 3.0,
+                  "false_positive": 1.0,
+                  "gold_support": 4.0,
+                  "precision": 0.5,
+                  "predicted_support": 2.0,
+                  "recall": 0.25,
+                  "true_positive": 1.0
+                },
+                "topic:multimodal": {
+                  "f1": 0.0,
+                  "false_negative": 4.0,
+                  "false_positive": 1.0,
+                  "gold_support": 4.0,
+                  "precision": 0.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:nlp-language-models": {
+                  "f1": 0.5,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.33333333,
+                  "true_positive": 1.0
+                },
+                "topic:optimization-theory": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:planning-reasoning": {
+                  "f1": 0.88888889,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": 1.0,
+                  "predicted_support": 4.0,
+                  "recall": 0.8,
+                  "true_positive": 4.0
+                },
+                "topic:probabilistic-bayesian": {
+                  "f1": 0.0,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:reinforcement-learning": {
+                  "f1": 0.75,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": 1.0,
+                  "predicted_support": 3.0,
+                  "recall": 0.6,
+                  "true_positive": 3.0
+                },
+                "topic:representation-learning": {
+                  "f1": 0.4,
+                  "false_negative": 5.0,
+                  "false_positive": 1.0,
+                  "gold_support": 7.0,
+                  "precision": 0.66666667,
+                  "predicted_support": 3.0,
+                  "recall": 0.28571429,
+                  "true_positive": 2.0
+                },
+                "topic:retrieval-recommendation": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:robotics-embodied": {
+                  "f1": 0.66666667,
+                  "false_negative": 0.0,
+                  "false_positive": 1.0,
+                  "gold_support": 1.0,
+                  "precision": 0.5,
+                  "predicted_support": 2.0,
+                  "recall": 1.0,
+                  "true_positive": 1.0
+                },
+                "topic:trustworthy-ml": {
+                  "f1": 0.0,
+                  "false_negative": 6.0,
+                  "false_positive": 0.0,
+                  "gold_support": 6.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                }
+              }
+            }
+          },
+          "paper_normalized_review_metrics": {
+            "annotation_rows": 60,
+            "effective_paper_weight": 50.0,
+            "macro": {
+              "f1": 0.36266822,
+              "precision": 0.49861111,
+              "recall": 0.30662322
+            },
+            "micro": {
+              "f1": 0.46666667,
+              "false_negative": 64.0,
+              "false_positive": 16.0,
+              "precision": 0.68627451,
+              "recall": 0.35353535,
+              "true_positive": 35.0
+            },
+            "per_label": {
+              "topic:causal-inference": {
+                "f1": 0.0,
+                "false_negative": 1.0,
+                "false_positive": 0.0,
+                "gold_support": 1.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:computer-vision": {
+                "f1": 0.52173913,
+                "false_negative": 11.0,
+                "false_positive": 0.0,
+                "gold_support": 17.0,
+                "precision": 1.0,
+                "predicted_support": 6.0,
+                "recall": 0.35294118,
+                "true_positive": 6.0
+              },
+              "topic:efficient-systems": {
+                "f1": 0.42857143,
+                "false_negative": 6.0,
+                "false_positive": 2.0,
+                "gold_support": 9.0,
+                "precision": 0.6,
+                "predicted_support": 5.0,
+                "recall": 0.33333333,
+                "true_positive": 3.0
+              },
+              "topic:generative-modeling": {
+                "f1": 0.66666667,
+                "false_negative": 1.0,
+                "false_positive": 2.0,
+                "gold_support": 4.0,
+                "precision": 0.6,
+                "predicted_support": 5.0,
+                "recall": 0.75,
+                "true_positive": 3.0
+              },
+              "topic:graph-ml": {
+                "f1": 0.33333333,
+                "false_negative": 2.0,
+                "false_positive": 2.0,
+                "gold_support": 3.0,
+                "precision": 0.33333333,
+                "predicted_support": 3.0,
+                "recall": 0.33333333,
+                "true_positive": 1.0
+              },
+              "topic:multi-agent": {
+                "f1": 0.33333333,
+                "false_negative": 3.0,
+                "false_positive": 1.0,
+                "gold_support": 4.0,
+                "precision": 0.5,
+                "predicted_support": 2.0,
+                "recall": 0.25,
+                "true_positive": 1.0
+              },
+              "topic:multimodal": {
+                "f1": 0.0,
+                "false_negative": 5.0,
+                "false_positive": 2.0,
+                "gold_support": 5.0,
+                "precision": 0.0,
+                "predicted_support": 2.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:nlp-language-models": {
+                "f1": 0.66666667,
+                "false_negative": 3.0,
+                "false_positive": 0.0,
+                "gold_support": 6.0,
+                "precision": 1.0,
+                "predicted_support": 3.0,
+                "recall": 0.5,
+                "true_positive": 3.0
+              },
+              "topic:optimization-theory": {
+                "f1": 0.0,
+                "false_negative": 5.0,
+                "false_positive": 0.0,
+                "gold_support": 5.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:planning-reasoning": {
+                "f1": 0.66666667,
+                "false_negative": 4.0,
+                "false_positive": 0.0,
+                "gold_support": 8.0,
+                "precision": 1.0,
+                "predicted_support": 4.0,
+                "recall": 0.5,
+                "true_positive": 4.0
+              },
+              "topic:probabilistic-bayesian": {
+                "f1": 0.0,
+                "false_negative": 4.0,
+                "false_positive": 1.0,
+                "gold_support": 4.0,
+                "precision": 0.0,
+                "predicted_support": 1.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:reinforcement-learning": {
+                "f1": 0.85714286,
+                "false_negative": 2.0,
+                "false_positive": 0.0,
+                "gold_support": 8.0,
+                "precision": 1.0,
+                "predicted_support": 6.0,
+                "recall": 0.75,
+                "true_positive": 6.0
+              },
+              "topic:representation-learning": {
+                "f1": 0.4,
+                "false_negative": 7.0,
+                "false_positive": 5.0,
+                "gold_support": 11.0,
+                "precision": 0.44444444,
+                "predicted_support": 9.0,
+                "recall": 0.36363636,
+                "true_positive": 4.0
+              },
+              "topic:retrieval-recommendation": {
+                "f1": 0.0,
+                "false_negative": 1.0,
+                "false_positive": 0.0,
+                "gold_support": 1.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:robotics-embodied": {
+                "f1": 0.5,
+                "false_negative": 1.0,
+                "false_positive": 1.0,
+                "gold_support": 2.0,
+                "precision": 0.5,
+                "predicted_support": 2.0,
+                "recall": 0.5,
+                "true_positive": 1.0
+              },
+              "topic:trustworthy-ml": {
+                "f1": 0.42857143,
+                "false_negative": 8.0,
+                "false_positive": 0.0,
+                "gold_support": 11.0,
+                "precision": 1.0,
+                "predicted_support": 3.0,
+                "recall": 0.27272727,
+                "true_positive": 3.0
+              }
+            }
+          },
+          "test_paper_coverage": {
+            "coverage_fraction": 0.9,
+            "eligible_papers": 50,
+            "labeled_papers": 45
+          }
+        },
+        "phrase_baseline": {
+          "by_reviewer": {
+            "A": {
+              "annotation_rows": 30,
+              "effective_paper_weight": 30.0,
+              "macro": {
+                "f1": 0.14583333,
+                "precision": 0.28125,
+                "recall": 0.10178571
+              },
+              "micro": {
+                "f1": 0.25,
+                "false_negative": 53.0,
+                "false_positive": 1.0,
+                "precision": 0.9,
+                "recall": 0.14516129,
+                "true_positive": 9.0
+              },
+              "per_label": {
+                "topic:causal-inference": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:computer-vision": {
+                  "f1": 0.33333333,
+                  "false_negative": 8.0,
+                  "false_positive": 0.0,
+                  "gold_support": 10.0,
+                  "precision": 1.0,
+                  "predicted_support": 2.0,
+                  "recall": 0.2,
+                  "true_positive": 2.0
+                },
+                "topic:efficient-systems": {
+                  "f1": 0.0,
+                  "false_negative": 7.0,
+                  "false_positive": 0.0,
+                  "gold_support": 7.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:generative-modeling": {
+                  "f1": 0.66666667,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.5,
+                  "true_positive": 1.0
+                },
+                "topic:graph-ml": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multi-agent": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multimodal": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:nlp-language-models": {
+                  "f1": 0.0,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:optimization-theory": {
+                  "f1": 0.0,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 4.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:planning-reasoning": {
+                  "f1": 0.0,
+                  "false_negative": 5.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:probabilistic-bayesian": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:reinforcement-learning": {
+                  "f1": 0.66666667,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 6.0,
+                  "precision": 1.0,
+                  "predicted_support": 3.0,
+                  "recall": 0.5,
+                  "true_positive": 3.0
+                },
+                "topic:representation-learning": {
+                  "f1": 0.44444444,
+                  "false_negative": 5.0,
+                  "false_positive": 0.0,
+                  "gold_support": 7.0,
+                  "precision": 1.0,
+                  "predicted_support": 2.0,
+                  "recall": 0.28571429,
+                  "true_positive": 2.0
+                },
+                "topic:retrieval-recommendation": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:robotics-embodied": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:trustworthy-ml": {
+                  "f1": 0.22222222,
+                  "false_negative": 6.0,
+                  "false_positive": 1.0,
+                  "gold_support": 7.0,
+                  "precision": 0.5,
+                  "predicted_support": 2.0,
+                  "recall": 0.14285714,
+                  "true_positive": 1.0
+                }
+              }
+            },
+            "B": {
+              "annotation_rows": 30,
+              "effective_paper_weight": 30.0,
+              "macro": {
+                "f1": 0.20444444,
+                "precision": 0.4,
+                "recall": 0.14396825
+              },
+              "micro": {
+                "f1": 0.26470588,
+                "false_negative": 50.0,
+                "false_positive": 0.0,
+                "precision": 1.0,
+                "recall": 0.15254237,
+                "true_positive": 9.0
+              },
+              "per_label": {
+                "topic:causal-inference": {
+                  "f1": null,
+                  "false_negative": 0.0,
+                  "false_positive": 0.0,
+                  "gold_support": 0.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": null,
+                  "true_positive": 0.0
+                },
+                "topic:computer-vision": {
+                  "f1": 0.0,
+                  "false_negative": 9.0,
+                  "false_positive": 0.0,
+                  "gold_support": 9.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:efficient-systems": {
+                  "f1": 0.66666667,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.5,
+                  "true_positive": 1.0
+                },
+                "topic:generative-modeling": {
+                  "f1": 0.4,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 4.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.25,
+                  "true_positive": 1.0
+                },
+                "topic:graph-ml": {
+                  "f1": 0.0,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multi-agent": {
+                  "f1": 0.0,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 4.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:multimodal": {
+                  "f1": 0.0,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 4.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:nlp-language-models": {
+                  "f1": 0.5,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.33333333,
+                  "true_positive": 1.0
+                },
+                "topic:optimization-theory": {
+                  "f1": 0.0,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 2.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:planning-reasoning": {
+                  "f1": 0.0,
+                  "false_negative": 5.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:probabilistic-bayesian": {
+                  "f1": 0.0,
+                  "false_negative": 3.0,
+                  "false_positive": 0.0,
+                  "gold_support": 3.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:reinforcement-learning": {
+                  "f1": 0.75,
+                  "false_negative": 2.0,
+                  "false_positive": 0.0,
+                  "gold_support": 5.0,
+                  "precision": 1.0,
+                  "predicted_support": 3.0,
+                  "recall": 0.6,
+                  "true_positive": 3.0
+                },
+                "topic:representation-learning": {
+                  "f1": 0.25,
+                  "false_negative": 6.0,
+                  "false_positive": 0.0,
+                  "gold_support": 7.0,
+                  "precision": 1.0,
+                  "predicted_support": 1.0,
+                  "recall": 0.14285714,
+                  "true_positive": 1.0
+                },
+                "topic:retrieval-recommendation": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:robotics-embodied": {
+                  "f1": 0.0,
+                  "false_negative": 1.0,
+                  "false_positive": 0.0,
+                  "gold_support": 1.0,
+                  "precision": null,
+                  "predicted_support": 0.0,
+                  "recall": 0.0,
+                  "true_positive": 0.0
+                },
+                "topic:trustworthy-ml": {
+                  "f1": 0.5,
+                  "false_negative": 4.0,
+                  "false_positive": 0.0,
+                  "gold_support": 6.0,
+                  "precision": 1.0,
+                  "predicted_support": 2.0,
+                  "recall": 0.33333333,
+                  "true_positive": 2.0
+                }
+              }
+            }
+          },
+          "paper_normalized_review_metrics": {
+            "annotation_rows": 60,
+            "effective_paper_weight": 50.0,
+            "macro": {
+              "f1": 0.14726962,
+              "precision": 0.41666667,
+              "recall": 0.09431632
+            },
+            "micro": {
+              "f1": 0.2300885,
+              "false_negative": 86.0,
+              "false_positive": 1.0,
+              "precision": 0.92857143,
+              "recall": 0.13131313,
+              "true_positive": 13.0
+            },
+            "per_label": {
+              "topic:causal-inference": {
+                "f1": 0.0,
+                "false_negative": 1.0,
+                "false_positive": 0.0,
+                "gold_support": 1.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:computer-vision": {
+                "f1": 0.21052632,
+                "false_negative": 15.0,
+                "false_positive": 0.0,
+                "gold_support": 17.0,
+                "precision": 1.0,
+                "predicted_support": 2.0,
+                "recall": 0.11764706,
+                "true_positive": 2.0
+              },
+              "topic:efficient-systems": {
+                "f1": 0.2,
+                "false_negative": 8.0,
+                "false_positive": 0.0,
+                "gold_support": 9.0,
+                "precision": 1.0,
+                "predicted_support": 1.0,
+                "recall": 0.11111111,
+                "true_positive": 1.0
+              },
+              "topic:generative-modeling": {
+                "f1": 0.4,
+                "false_negative": 3.0,
+                "false_positive": 0.0,
+                "gold_support": 4.0,
+                "precision": 1.0,
+                "predicted_support": 1.0,
+                "recall": 0.25,
+                "true_positive": 1.0
+              },
+              "topic:graph-ml": {
+                "f1": 0.0,
+                "false_negative": 3.0,
+                "false_positive": 0.0,
+                "gold_support": 3.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:multi-agent": {
+                "f1": 0.0,
+                "false_negative": 4.0,
+                "false_positive": 0.0,
+                "gold_support": 4.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:multimodal": {
+                "f1": 0.0,
+                "false_negative": 5.0,
+                "false_positive": 0.0,
+                "gold_support": 5.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:nlp-language-models": {
+                "f1": 0.28571429,
+                "false_negative": 5.0,
+                "false_positive": 0.0,
+                "gold_support": 6.0,
+                "precision": 1.0,
+                "predicted_support": 1.0,
+                "recall": 0.16666667,
+                "true_positive": 1.0
+              },
+              "topic:optimization-theory": {
+                "f1": 0.0,
+                "false_negative": 5.0,
+                "false_positive": 0.0,
+                "gold_support": 5.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:planning-reasoning": {
+                "f1": 0.0,
+                "false_negative": 8.0,
+                "false_positive": 0.0,
+                "gold_support": 8.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:probabilistic-bayesian": {
+                "f1": 0.0,
+                "false_negative": 4.0,
+                "false_positive": 0.0,
+                "gold_support": 4.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:reinforcement-learning": {
+                "f1": 0.66666667,
+                "false_negative": 4.0,
+                "false_positive": 0.0,
+                "gold_support": 8.0,
+                "precision": 1.0,
+                "predicted_support": 4.0,
+                "recall": 0.5,
+                "true_positive": 4.0
+              },
+              "topic:representation-learning": {
+                "f1": 0.30769231,
+                "false_negative": 9.0,
+                "false_positive": 0.0,
+                "gold_support": 11.0,
+                "precision": 1.0,
+                "predicted_support": 2.0,
+                "recall": 0.18181818,
+                "true_positive": 2.0
+              },
+              "topic:retrieval-recommendation": {
+                "f1": 0.0,
+                "false_negative": 1.0,
+                "false_positive": 0.0,
+                "gold_support": 1.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:robotics-embodied": {
+                "f1": 0.0,
+                "false_negative": 2.0,
+                "false_positive": 0.0,
+                "gold_support": 2.0,
+                "precision": null,
+                "predicted_support": 0.0,
+                "recall": 0.0,
+                "true_positive": 0.0
+              },
+              "topic:trustworthy-ml": {
+                "f1": 0.28571429,
+                "false_negative": 9.0,
+                "false_positive": 1.0,
+                "gold_support": 11.0,
+                "precision": 0.66666667,
+                "predicted_support": 3.0,
+                "recall": 0.18181818,
+                "true_positive": 2.0
+              }
+            }
+          },
+          "test_paper_coverage": {
+            "coverage_fraction": 0.26,
+            "eligible_papers": 50,
+            "labeled_papers": 13
+          }
+        }
+      },
+      "path": "reports/release-v3/topic-eval-agent.json",
+      "reviewer_independence": "not_established",
+      "role": "v3_topic_evaluation",
+      "sha256": "49df5456906d271d0b44b5ede63e1ad53675c3dc2dc1adaa871a9353931f3471",
+      "status": "present",
+      "topic_test_paper_count": 50
+    },
+    {
+      "evaluation_kind": "ai_assessed",
+      "graph_sha256": "011d5fe274ddbbaaa9b13138fe393308f14c4f469b9f9d2dde56ca57ea3d5b8c",
+      "graph_version": "enriched-c0f7d1dd4abd",
+      "limitations": [
+        "Historical enrichment-v1 audit on frozen v3/earlier graph; NOT candidate reference",
+        "AI-assessed labels; post-hoc rule adjustments noted in v3"
+      ],
+      "path": "reports/enrichment-v1/quality.json",
+      "role": "enrichment_v1_e4_audit",
+      "seed": 20261124,
+      "sha256": "b0245b50b5a8c0767b432dc41b7a5989b74bcbc6f3ee6808e3447cf22bd56905",
+      "status": "present",
+      "targets": {
+        "entity_precision": 0.85,
+        "linking_accuracy": 0.85,
+        "relation_precision": 0.8
+      }
+    },
+    {
+      "evaluation_kind": "ai_assessed",
+      "graph_sha256": "02e5a288daf5dffeba0c4b13d66a875f6e27b886a267deffed929a9e53d2ef8f",
+      "graph_version": "enriched-827be09bc987",
+      "limitations": [
+        "Historical enrichment-v2 audit on frozen v3/earlier graph; NOT candidate reference",
+        "AI-assessed labels; post-hoc rule adjustments noted in v3"
+      ],
+      "path": "reports/enrichment-v2/quality.json",
+      "role": "enrichment_v2_e4_audit",
+      "seed": 2026112502,
+      "sha256": "cbc660b5480e6a9063c1a66e5cee437b4de3aee61f4a8ca6482601061e49cbda",
+      "status": "present",
+      "targets": {
+        "linking_accuracy": 0.85,
+        "member_of": "no target declared",
+        "part_of": 0.8,
+        "relation_precision": 0.8
+      }
+    },
+    {
+      "evaluation_kind": "ai_assessed",
+      "graph_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+      "graph_version": "enriched-cb371912e308",
+      "limitations": [
+        "Historical enrichment-v3 audit on frozen v3/earlier graph; NOT candidate reference",
+        "AI-assessed labels; post-hoc rule adjustments noted in v3"
+      ],
+      "path": "reports/enrichment-v3/quality.json",
+      "role": "enrichment_v3_e4_audit",
+      "seed": 2026112504,
+      "sha256": "77a9034dd42f92ae429014b3e461214a43a00675736f4346cd8f6f7a6f401007",
+      "status": "present",
+      "targets": {
+        "entity_precision": 0.85,
+        "linking_accuracy": 0.85,
+        "part_of": 0.8,
+        "relation_precision": 0.8
+      }
+    },
+    {
+      "freeze_sha256": "d262a6fff656cc407a8f5e558791edc2972513f1568b57e4ae5a672b929d29d7",
+      "limitation": "No global pairwise estimand. Partial references are descriptive only. No evaluator-error coverage.",
+      "limitations": [
+        "Zero valid independent references (reference_n=0); experimental identity-v5 artifact only"
+      ],
+      "path": "reports/quality-v5/task2c-v1/semantic-evaluation.json",
+      "reference_n": 0,
+      "role": "identity_candidate_v5_task2c",
+      "sha256": "9343a1694cd24f68f1229af65041c56da9a2c04a020d69fbafdc068ef588c9e1",
+      "status": "present"
+    },
+    {
+      "path": "docs/agent-audit-workflow.md",
+      "role": "agent_audit_workflow_doc",
+      "sha256": "03ede0e3592b4a199c775975d6e9196bde1becae2c4fdc12477f67518490a0b8",
+      "status": "present"
+    },
+    {
+      "path": "configs/evaluation-agent-release-v1.yaml",
+      "role": "agent_release_protocol_v1",
+      "sha256": "c98d1e9f2e06a74f3e1cc60fd7979055c08a513d2fd1c469e308e33252d7a0e1",
+      "status": "present"
+    },
+    {
+      "path": "configs/evaluation-agent-release-v2.yaml",
+      "role": "agent_release_protocol_v2",
+      "sha256": "24ecf240de3210796d66ac9cf70ca88cd22e2d8e2463ed322493ecc7722c467b",
+      "status": "present"
+    }
+  ],
+  "inventory_version": "phase5-historical-inventory-v1",
+  "note": "Historical evaluations are recorded for provenance and exposure auditing only; never reused as candidate ground truth."
+}

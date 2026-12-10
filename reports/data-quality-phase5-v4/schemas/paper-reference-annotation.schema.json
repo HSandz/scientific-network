@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase5PaperReferenceAnnotationV3",
+  "type": "object",
+  "required": [
+    "paper_id",
+    "annotation_text_sha256",
+    "annotation_status",
+    "entities",
+    "topics",
+    "topic_support_spans",
+    "annotator_provenance"
+  ],
+  "properties": {
+    "paper_id": {"type": "string"},
+    "annotation_text_sha256": {"type": "string", "minLength": 64, "maxLength": 64},
+    "annotation_status": {"enum": ["complete", "partial", "unverifiable", "not_run"]},
+    "entities": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["type", "start", "end", "text"],
+        "properties": {
+          "type": {"enum": ["Method", "Task", "Dataset"]},
+          "start": {"type": "integer", "minimum": 0},
+          "end": {"type": "integer", "minimum": 1},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "topics": {
+      "type": ["array", "null"],
+      "items": {"type": "string"}
+    },
+    "topic_support_spans": {"type": "object"},
+    "annotator_provenance": {
+      "type": "object",
+      "required": ["annotator_id", "run_id", "timestamp"],
+      "properties": {
+        "annotator_id": {"type": "string", "minLength": 1},
+        "run_id": {"type": "string", "minLength": 1},
+        "timestamp": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

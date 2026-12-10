@@ -1,0 +1,107 @@
+{
+  "is_synthetic": true,
+  "mode": "occurrence_exact",
+  "taxonomy_leaf_ids": [
+    "topic:nlp",
+    "topic:cv"
+  ],
+  "texts_by_paper": {
+    "syn:p1": "BERT for NER",
+    "syn:p2": "ResNet on ImageNet"
+  },
+  "design_rows": [
+    {
+      "paper_id": "syn:p1",
+      "stratum": "AAAI_2024__topic_1",
+      "stratum_population_n": 10,
+      "stratum_sample_n": 2,
+      "design_weight": 5.0
+    },
+    {
+      "paper_id": "syn:p2",
+      "stratum": "AAAI_2024__topic_1",
+      "stratum_population_n": 10,
+      "stratum_sample_n": 2,
+      "design_weight": 5.0
+    }
+  ],
+  "gold_entities": {
+    "syn:p1": {
+      "annotation_status": "complete",
+      "annotation_text_sha256": "677aa75dafff74a5ffb44758f4168ecbed2b3db5ed878f349e580a9fa92985fb",
+      "text_scope": "title_and_approved_abstract",
+      "entities": [
+        {
+          "type": "Method",
+          "start": 0,
+          "end": 4,
+          "text": "BERT"
+        }
+      ]
+    },
+    "syn:p2": {
+      "annotation_status": "complete",
+      "annotation_text_sha256": "b627a8bd2f81ed6bacf9045f767a39009fb39e0f44e72c12dc916d5919f4b64f",
+      "text_scope": "title_and_approved_abstract",
+      "entities": [
+        {
+          "type": "Method",
+          "start": 0,
+          "end": 6,
+          "text": "ResNet"
+        }
+      ]
+    }
+  },
+  "pred_entities": {
+    "syn:p1": {
+      "status": "compatible_exact_offsets",
+      "annotation_text_sha256": "677aa75dafff74a5ffb44758f4168ecbed2b3db5ed878f349e580a9fa92985fb",
+      "mentions": [
+        {
+          "type": "Method",
+          "start": 0,
+          "end": 4,
+          "text": "BERT"
+        }
+      ]
+    },
+    "syn:p2": {
+      "status": "compatible_exact_offsets",
+      "annotation_text_sha256": "b627a8bd2f81ed6bacf9045f767a39009fb39e0f44e72c12dc916d5919f4b64f",
+      "mentions": []
+    }
+  },
+  "gold_topics": {
+    "syn:p1": {
+      "annotation_status": "complete",
+      "annotation_text_sha256": "677aa75dafff74a5ffb44758f4168ecbed2b3db5ed878f349e580a9fa92985fb",
+      "topics": [
+        "topic:nlp"
+      ]
+    },
+    "syn:p2": {
+      "annotation_status": "complete",
+      "annotation_text_sha256": "b627a8bd2f81ed6bacf9045f767a39009fb39e0f44e72c12dc916d5919f4b64f",
+      "topics": [
+        "topic:cv"
+      ]
+    }
+  },
+  "pred_topics": {
+    "syn:p1": {
+      "status": "compatible_exact_snapshot",
+      "annotation_text_sha256": "677aa75dafff74a5ffb44758f4168ecbed2b3db5ed878f349e580a9fa92985fb",
+      "topics": [
+        "topic:nlp"
+      ]
+    },
+    "syn:p2": {
+      "status": "compatible_exact_snapshot",
+      "annotation_text_sha256": "b627a8bd2f81ed6bacf9045f767a39009fb39e0f44e72c12dc916d5919f4b64f",
+      "topics": [
+        "topic:nlp"
+      ]
+    }
+  }
+}

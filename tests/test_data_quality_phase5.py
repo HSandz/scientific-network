@@ -226,8 +226,8 @@ def test_largest_remainder_allocation() -> None:
 
 def test_verdict_validation_blocks_fabricated_evidence_and_incomplete() -> None:
     pkts = [
-        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "ev1"}]},
-        {"unit_id": "u2", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "ev2"}]},
+        {"unit_id": "u1", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "ev1", "has_accessible_content": True}]},
+        {"unit_id": "u2", "stratum": "all", "design_weight": 1.0, "evidence": [{"evidence_id": "ev2", "has_accessible_content": True}]},
     ]
     bad_verdicts = [
         {
@@ -252,7 +252,7 @@ def test_verdict_validation_blocks_fabricated_evidence_and_incomplete() -> None:
 
 def test_metric_engine_conservation_ci_kappa_and_edge_cases() -> None:
     # 1. Hand-computable SRS + Wilson CI
-    pkts = [{"unit_id": f"u{i}", "stratum": "all", "design_weight": 10.0, "evidence": [{"evidence_id": f"e{i}"}]} for i in range(4)]
+    pkts = [{"unit_id": f"u{i}", "stratum": "all", "design_weight": 10.0, "evidence": [{"evidence_id": f"e{i}", "has_accessible_content": True}]} for i in range(4)]
     verdicts = [
         {"unit_id": "u0", "verdict": "CORRECT", "evidence_refs": ["e0"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
         {"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
@@ -273,10 +273,10 @@ def test_metric_engine_conservation_ci_kappa_and_edge_cases() -> None:
 
     # 3. Unequal weights -> stratified cluster bootstrap deterministic
     pkts_w = [
-        {"unit_id": "u0", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e0"}]},
-        {"unit_id": "u1", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e1"}]},
-        {"unit_id": "u2", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p2"}, "evidence": [{"evidence_id": "e2"}]},
-        {"unit_id": "u3", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p3"}, "evidence": [{"evidence_id": "e3"}]},
+        {"unit_id": "u0", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e0", "has_accessible_content": True}]},
+        {"unit_id": "u1", "stratum": "s1", "design_weight": 1.0, "paper_context": {"paper_id": "p1"}, "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
+        {"unit_id": "u2", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p2"}, "evidence": [{"evidence_id": "e2", "has_accessible_content": True}]},
+        {"unit_id": "u3", "stratum": "s2", "design_weight": 5.0, "paper_context": {"paper_id": "p3"}, "evidence": [{"evidence_id": "e3", "has_accessible_content": True}]},
     ]
     r_w1 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
     r_w2 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
@@ -350,7 +350,7 @@ def test_entity_mentions_and_multilabel_topics_synthetic() -> None:
 def test_score_synthetic_cli(tmp_path: Path) -> None:
     demo = Path("reports/data-quality-phase5-v1/synthetic-fixture-demo.json")
     out = tmp_path / "out.json"
-    rc = phase5_cli_main(["score-synthetic", "--fixture", str(demo), "--output", str(out)])
+    rc = phase5_cli_main(["score-synthetic", "--legacy-compat", "--fixture", str(demo), "--output", str(out)])
     assert rc == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["is_synthetic"] is True
@@ -459,23 +459,23 @@ def test_locator_only_evidence_rejected_for_decided_verdict() -> None:
 def test_claim_scorer_singleton_noncensus_and_one_stratum_fpc() -> None:
     # Singleton noncensus stratum -> CI withheld, never invented
     pkts_sing = [
-        {"unit_id": "u0", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 1, "design_weight": 10.0, "evidence": [{"evidence_id": "e0"}]},
-        {"unit_id": "u1", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e1"}]},
-        {"unit_id": "u2", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e2"}]},
+        {"unit_id": "u0", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 1, "design_weight": 10.0, "evidence": [{"evidence_id": "e0", "has_accessible_content": True}]},
+        {"unit_id": "u1", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
+        {"unit_id": "u2", "stratum": "s2", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "evidence": [{"evidence_id": "e2", "has_accessible_content": True}]},
     ]
     verdicts = [
         {"unit_id": "u0", "verdict": "CORRECT", "evidence_refs": ["e0"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
         {"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_meta()},
         {"unit_id": "u2", "verdict": "CORRECT", "evidence_refs": ["e2"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_meta()},
     ]
-    res_sing = score_claim_task("cites", pkts_sing, verdicts)
+    res_sing = score_claim_task("cites", pkts_sing, verdicts, strict=False)
     assert res_sing["decided_precision_ci_95"] is None
     assert res_sing["ci_withheld_reason"] == "singleton_noncensus_stratum"
     assert res_sing["singleton_noncensus_strata"] == ["s1"]
 
     # 1-stratum SRSWOR with design metadata -> uses stratified_srswor_ratio_linearization_95 (FPC)
     pkts_1s = [
-        {"unit_id": f"u{i}", "stratum": "all", "stratum_population_n": 6, "stratum_sample_n": 3, "design_weight": 2.0, "evidence": [{"evidence_id": f"e{i}"}]}
+        {"unit_id": f"u{i}", "stratum": "all", "stratum_population_n": 6, "stratum_sample_n": 3, "design_weight": 2.0, "evidence": [{"evidence_id": f"e{i}", "has_accessible_content": True}]}
         for i in range(3)
     ]
     res_1s = score_claim_task("part_of", pkts_1s, verdicts)
@@ -484,8 +484,8 @@ def test_claim_scorer_singleton_noncensus_and_one_stratum_fpc() -> None:
 
     # Unknown sector abstention
     pkts_sec = [
-        {"unit_id": "o1", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "academia"}, "evidence": [{"evidence_id": "e1"}]},
-        {"unit_id": "o2", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "industry"}, "evidence": [{"evidence_id": "e2"}]},
+        {"unit_id": "o1", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "academia"}, "evidence": [{"evidence_id": "e1", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
+        {"unit_id": "o2", "task": "organization_sector", "stratum": "known_sector", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0, "claim": {"stated_sector": "industry"}, "evidence": [{"evidence_id": "e2", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
         {"unit_id": "o3", "task": "organization_sector", "stratum": "unknown_sector", "stratum_population_n": 5, "stratum_sample_n": 1, "design_weight": 5.0, "claim": {"stated_sector": "unknown"}, "evidence": []},
     ]
     v_sec = [
@@ -552,9 +552,9 @@ def test_weighted_paper_entities_and_topics_with_singleton_ci() -> None:
         "p3": {"annotation_status": "complete", "annotation_text_sha256": hashes["p3"], "text_scope": "official_title_only", "entities": []},
     }
     pred_ent = {
-        "p1": {"status": "compatible_exact_offsets", "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
-        "p2": {"status": "compatible_exact_offsets", "mentions": []},
-        "p3": {"status": "compatible_exact_offsets", "mentions": [{"type": "Method", "start": 0, "end": 3, "text": "GNN"}]},
+        "p1": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p1"], "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p2"], "mentions": []},
+        "p3": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p3"], "mentions": [{"type": "Method", "start": 0, "end": 3, "text": "GNN"}]},
     }
     # Weighted: p1(w=5, tp=1), p2(w=5, fn=1), p3(w=2, fp=1) => P = 5/7, R = 5/10 = 0.5, F1 = 10/17
     ent_res = score_weighted_paper_entities(design, gold_ent, pred_ent, texts)
@@ -579,14 +579,14 @@ def test_weighted_paper_entities_and_topics_with_singleton_ci() -> None:
         {"paper_id": "p2", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
     ]
     gold_top = {
-        "p1": {"annotation_status": "complete", "topics": ["topic:a"]},
-        "p2": {"annotation_status": "complete", "topics": []},
+        "p1": {"annotation_status": "complete", "annotation_text_sha256": hashes["p1"], "topics": ["topic:a"]},
+        "p2": {"annotation_status": "complete", "annotation_text_sha256": hashes["p2"], "topics": []},
     }
     pred_top = {
-        "p1": {"topics": ["topic:a"]},
-        "p2": {"topics": ["topic:b"]},
+        "p1": {"status": "compatible_exact_snapshot", "annotation_text_sha256": hashes["p1"], "topics": ["topic:a"]},
+        "p2": {"status": "compatible_exact_snapshot", "annotation_text_sha256": hashes["p2"], "topics": ["topic:b"]},
     }
-    top_res = score_weighted_paper_topics(design_ok, gold_top, pred_top, ["topic:a", "topic:b"])
+    top_res = score_weighted_paper_topics(design_ok, gold_top, pred_top, ["topic:a", "topic:b"], texts_by_paper={"p1": texts["p1"], "p2": texts["p2"]})
     assert top_res["publishable"] is True
     assert top_res["micro"]["weighted"]["precision"] == pytest.approx(0.5)
     assert top_res["micro"]["weighted"]["recall"] == pytest.approx(1.0)
@@ -630,7 +630,7 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
         "verdict": "INCORRECT",
         "evidence_refs": ["e2"],
         "justification": "resolved",
-        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "run_id": "adj-run", "timestamp": "2026-12-10T00:00:00+00:00"},
+        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c", "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00"},
     }]
     assert validate_adjudication_records(pkts, va, vb, adj_ok)["valid"] is True
 
@@ -642,7 +642,7 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
         "verdict": "CORRECT",
         "evidence_refs": ["e1"],
         "justification": "unneeded",
-        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "run_id": "adj-run", "timestamp": "2026-12-10T00:00:00+00:00"},
+        "adjudicator_metadata": {"adjudicator_id": "adj-1", "role": "distinct", "model_family": "fam-c", "run_id": "adj-run", "session_id": "adj-sess", "timestamp": "2026-12-10T00:00:00+00:00"},
     }]
     assert validate_adjudication_records(pkts, va, vb, adj_bad)["valid"] is False
 
@@ -671,7 +671,7 @@ def test_contracts_independence_adjudication_and_paper_reference() -> None:
 def test_score_paper_synthetic_cli_v3(tmp_path: Path) -> None:
     demo = Path("reports/data-quality-phase5-v3/synthetic-paper-fixture-demo.json")
     out = tmp_path / "paper_out.json"
-    rc = phase5_cli_main(["score-paper-synthetic", "--fixture", str(demo), "--output", str(out)])
+    rc = phase5_cli_main(["score-paper-synthetic", "--legacy-compat", "--fixture", str(demo), "--output", str(out)])
     assert rc == 0
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["is_synthetic"] is True
@@ -680,7 +680,328 @@ def test_score_paper_synthetic_cli_v3(tmp_path: Path) -> None:
 
     claim_demo = Path("reports/data-quality-phase5-v3/synthetic-fixture-demo.json")
     claim_out = tmp_path / "claim_out.json"
-    rc2 = phase5_cli_main(["score-synthetic", "--fixture", str(claim_demo), "--output", str(claim_out)])
+    rc2 = phase5_cli_main(["score-synthetic", "--legacy-compat", "--fixture", str(claim_demo), "--output", str(claim_out)])
     assert rc2 == 0
     c_data = json.loads(claim_out.read_text(encoding="utf-8"))
     assert c_data["ci_method"] == "stratified_srswor_ratio_linearization_95"
+
+
+# ---------------------------------------------------------------------------
+# Phase 5.3 adversarial regression tests (fail-closed scoring, contracts, binding)
+# ---------------------------------------------------------------------------
+
+def test_phase5_3_fail_closed_scoring_counterexamples() -> None:
+    import hashlib
+    from scientific_network.evaluation.phase5_metrics import (
+        score_occurrence_entity_mentions,
+        score_weighted_paper_entities,
+        score_weighted_paper_topics,
+    )
+
+    texts = {"p1": "BERT for NER", "p2": "ResNet on ImageNet"}
+    hashes = {k: hashlib.sha256(v.encode("utf-8")).hexdigest() for k, v in texts.items()}
+    design = [
+        {"paper_id": "p1", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+        {"paper_id": "p2", "stratum": "s1", "stratum_population_n": 10, "stratum_sample_n": 2, "design_weight": 5.0},
+    ]
+    gold_ent = {
+        "p1": {"annotation_status": "complete", "annotation_text_sha256": hashes["p1"], "entities": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"annotation_status": "complete", "annotation_text_sha256": hashes["p2"], "entities": []},
+    }
+
+    # 1. candidate_id_mismatch + wrong annotation_text_sha256 + mentions=[] -> NOT publishable
+    bad_pred_ent = {
+        "p1": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p1"], "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"status": "candidate_id_mismatch", "annotation_text_sha256": "0" * 64, "mentions": []},
+    }
+    res_ent = score_weighted_paper_entities(design, gold_ent, bad_pred_ent, texts)
+    assert res_ent["publishable"] is False
+    assert res_ent["status"] == "incomplete"
+    assert res_ent["diagnostics"]["incompatible_predictions"] == 1
+
+    # 2. missing_artifact with topics=[] -> NOT publishable
+    gold_top = {
+        "p1": {"annotation_status": "complete", "annotation_text_sha256": hashes["p1"], "topics": ["t1"]},
+        "p2": {"annotation_status": "complete", "annotation_text_sha256": hashes["p2"], "topics": []},
+    }
+    bad_pred_top = {
+        "p1": {"status": "compatible_exact_snapshot", "annotation_text_sha256": hashes["p1"], "topics": ["t1"]},
+        "p2": {"status": "missing_artifact", "annotation_text_sha256": hashes["p2"], "topics": []},
+    }
+    res_top = score_weighted_paper_topics(design, gold_top, bad_pred_top, ["t1"], texts_by_paper=texts)
+    assert res_top["publishable"] is False
+    assert res_top["status"] == "incomplete"
+    assert res_top["diagnostics"]["incompatible_predictions"] == 1
+
+    # 3. score_occurrence_entity_mentions fails closed on missing prediction paper
+    with pytest.raises(ValueError, match="Missing prediction papers"):
+        score_occurrence_entity_mentions(
+            {"p1": gold_ent["p1"]["entities"], "p2": []},
+            {"p1": bad_pred_ent["p1"]["mentions"]},
+            texts,
+        )
+
+    # 4. Complete empty mentions: [] with valid status & sha256 IS valid and publishable
+    good_pred_ent = {
+        "p1": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p1"], "mentions": [{"type": "Method", "start": 0, "end": 4, "text": "BERT"}]},
+        "p2": {"status": "compatible_exact_offsets", "annotation_text_sha256": hashes["p2"], "mentions": []},
+    }
+    ok_ent = score_weighted_paper_entities(design, gold_ent, good_pred_ent, texts)
+    assert ok_ent["publishable"] is True
+    assert ok_ent["diagnostics"]["empty_pred_papers"] == 1
+
+
+def test_phase5_3_adversarial_contracts_and_isolation() -> None:
+    import hashlib
+    from scientific_network.evaluation.phase5_contracts import (
+        validate_adjudication_records,
+        validate_human_subset,
+        validate_paper_reference_annotations,
+        validate_reviewer_independence,
+        validate_verdict_provenance,
+    )
+
+    # 1. Missing has_accessible_content is NOT treated as True
+    pkts_missing_flag = [
+        {"unit_id": "u1", "task": "part_of", "evidence": [{"evidence_id": "e1"}]},
+    ]
+    v_missing_flag = [{
+        "unit_id": "u1",
+        "verdict": "CORRECT",
+        "evidence_refs": ["e1"],
+        "reason_code": "ok",
+        "justification": "missing accessible flag",
+        "reviewer_metadata": _syn_v3_meta(),
+    }]
+    val = validate_verdict_records(pkts_missing_flag, v_missing_flag, require_complete=True, strict=True)
+    assert val["is_complete"] is False
+    assert any(e["error"] == "locator_only_or_unavailable_evidence_refs" for e in val["errors"])
+    assert validate_human_subset(
+        pkts_missing_flag,
+        [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "annotator_metadata": {"annotator_role": "human", "annotator_id": "h1"}}],
+    )["valid"] is False
+
+    # 2. Decided factual-correctness verdict with only construction-source or same_source_refresh evidence is rejected
+    pkts_factual = [
+        {
+            "unit_id": "u_sec",
+            "task": "organization_sector",
+            "claim": {"stated_sector": "academia"},
+            "evidence": [
+                {"evidence_id": "const:1", "evidence_level": "construction_source_fidelity", "has_accessible_content": True, "eligible_for_factual_correctness": False},
+                {"evidence_id": "refresh:1", "evidence_level": "same_source_refresh", "has_accessible_content": True, "eligible_for_factual_correctness": False},
+            ],
+        }
+    ]
+    v_const_only = [{
+        "unit_id": "u_sec",
+        "verdict": "CORRECT",
+        "evidence_refs": ["refresh:1"],
+        "reason_code": "ok",
+        "justification": "same-source refresh only",
+        "reviewer_metadata": _syn_v3_meta(),
+    }]
+    val_fact = validate_verdict_records(pkts_factual, v_const_only, strict=True)
+    assert val_fact["is_complete"] is False
+    assert any(e["error"] == "insufficient_independent_evidence_for_factual_verdict" for e in val_fact["errors"])
+
+    # 3. Arbitrary non-hex string like "synthetic" rejected as SHA-256 provenance
+    bad_meta = _syn_v3_meta()
+    bad_meta["prompt_sha256"] = "synthetic"
+    prov_bad = validate_verdict_provenance([{"unit_id": "u1", "reviewer_metadata": bad_meta}])
+    assert prov_bad["valid"] is False
+    assert any(e["error"] == "invalid_sha256_format:prompt_sha256" for e in prov_bad["errors"])
+
+    # 4. Same reviewer_id + same model_family + different session rejected under strict protocol
+    pkts_ok = [
+        {"unit_id": "u1", "task": "part_of", "evidence": [{"evidence_id": "e1", "has_accessible_content": True}]},
+    ]
+    va = [{"unit_id": "u1", "verdict": "CORRECT", "evidence_refs": ["e1"], "reason_code": "ok", "justification": "ok", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-a", "sess-a")}]
+    vb_same_fam = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-a", "fam-a", "run-b", "sess-b")}]
+    indep_bad = validate_reviewer_independence(va, vb_same_fam)
+    assert indep_bad["valid"] is False
+    assert any("shared_reviewer_id" in e["error"] for e in indep_bad["errors"])
+    assert any("same_model_family_not_independent_protocol" in e["error"] for e in indep_bad["errors"])
+
+    # 5. Adjudicator sharing A's reviewer_id/run_id/session_id rejected
+    vb_ok = [{"unit_id": "u1", "verdict": "INCORRECT", "evidence_refs": ["e1"], "reason_code": "no", "justification": "no", "reviewer_metadata": _syn_v3_meta("rev-b", "fam-b", "run-b", "sess-b")}]
+    adj_shared = [{
+        "unit_id": "u1",
+        "reviewer_a_verdict": "CORRECT",
+        "reviewer_b_verdict": "INCORRECT",
+        "verdict": "CORRECT",
+        "evidence_refs": ["e1"],
+        "justification": "adj shares A run",
+        "adjudicator_metadata": {"adjudicator_id": "rev-a", "role": "distinct", "model_family": "fam-c", "run_id": "run-a", "session_id": "sess-c", "timestamp": "2026-12-10T00:00:00+00:00"},
+    }]
+    adj_res = validate_adjudication_records(pkts_ok, va, vb_ok, adj_shared)
+    assert adj_res["valid"] is False
+    assert any(e["error"] == "adjudicator_shares_reviewer_id" for e in adj_res["errors"])
+    assert any(e["error"] == "adjudicator_shares_run_id" for e in adj_res["errors"])
+
+    # 6. Duplicate blind packets and matching false annotation_text_sha256 rejected
+    txt = "BERT for NER"
+    false_sha = "f" * 64
+    dup_blind = [
+        {"paper_id": "p1", "annotation_text": txt, "annotation_text_sha256": false_sha},
+        {"paper_id": "p1", "annotation_text": txt, "annotation_text_sha256": false_sha},
+    ]
+    ann_false = [{
+        "paper_id": "p1",
+        "annotation_text_sha256": false_sha,
+        "annotation_status": "complete",
+        "entities": [],
+        "topics": [],
+        "topic_support_spans": {},
+        "annotator_provenance": {"annotator_id": "ann-1", "run_id": "r1", "timestamp": "2026-12-10T00:00:00+00:00"},
+    }]
+    pref_res = validate_paper_reference_annotations(dup_blind, ann_false, ["leaf:1"], ["parent:1"])
+    assert pref_res["valid"] is False
+    assert any(e["error"] == "duplicate_blind_packet_paper_id" for e in pref_res["errors"])
+    assert any(e["error"] == "blind_packet_annotation_text_sha256_mismatch" for e in pref_res["errors"])
+    assert any(e["error"] == "annotation_text_sha256_mismatch" for e in pref_res["errors"])
+
+
+def test_phase5_3_strict_validate_rejects_tampered_code_and_extra_files(tmp_path: Path) -> None:
+    from scientific_network.quality.provenance import sha256_file
+
+    # Create isolated synthetic repo fixture
+    src_mod = tmp_path / "src" / "scientific_network" / "mod.py"
+    src_mod.parent.mkdir(parents=True)
+    src_mod.write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "uv.lock").write_text("lock\n", encoding="utf-8")
+
+    dummy = tmp_path / "dummy.json"
+    dummy.write_text("{}", encoding="utf-8")
+    dummy_sha = sha256_file(dummy)
+
+    cand = {
+        k: "dummy.json"
+        for k in (
+            "base_graph_path", "enriched_graph_path", "source_manifest_path",
+            "ledger_sqlite_path", "quarantine_path", "literal_surface_manifest_path",
+            "bundle_manifest_path", "position_ledger_path",
+            "corrective_change_manifest_path", "taxonomy_config_path",
+        )
+    }
+    for k in (
+        "base_graph_sha256", "enriched_graph_sha256", "source_manifest_sha256",
+        "ledger_sqlite_sha256", "quarantine_sha256", "literal_surface_manifest_sha256",
+        "bundle_manifest_sha256", "position_ledger_sha256",
+        "corrective_change_manifest_sha256", "taxonomy_config_sha256",
+    ):
+        cand[k] = dummy_sha
+
+    src_dir = tmp_path / "pkg"
+    src_dir.mkdir()
+    cand["source_package_dir"] = "pkg"
+    cand["source_manifest_path"] = "pkg/manifest.json"
+    pkg_files = {
+        "texts.jsonl", "accepted-works.jsonl", "text-provenance.jsonl",
+        "source-quarantine.jsonl", "extraction-title-variants.jsonl",
+        "supplementary-provenance.jsonl", "ledger.sqlite",
+    }
+    out_sha = {}
+    for fn in sorted(pkg_files):
+        fp = src_dir / fn
+        fp.write_text("{}", encoding="utf-8")
+        out_sha[fn] = sha256_file(fp)
+    pkg_manifest = {
+        "graph_version": "g1", "graph_sha256": dummy_sha,
+        "base_graph_version": "b1", "base_graph_sha256": dummy_sha,
+        "output_sha256": out_sha,
+    }
+    (src_dir / "manifest.json").write_text(json.dumps(pkg_manifest), encoding="utf-8")
+    cand["source_manifest_sha256"] = sha256_file(src_dir / "manifest.json")
+
+    lit_dir = tmp_path / "lit"
+    lit_dir.mkdir()
+    cand["literal_surface_dir"] = "lit"
+    cand["literal_surface_manifest_path"] = "lit/manifest.json"
+    (lit_dir / "literal-surface-ledger.jsonl").write_text("{}", encoding="utf-8")
+    lit_manifest = {
+        "graph_version": "g1", "graph_sha256": dummy_sha,
+        "base_graph_version": "b1", "base_graph_sha256": dummy_sha,
+        "output_sha256": {"literal-surface-ledger.jsonl": sha256_file(lit_dir / "literal-surface-ledger.jsonl")},
+    }
+    (lit_dir / "manifest.json").write_text(json.dumps(lit_manifest), encoding="utf-8")
+    cand["literal_surface_manifest_sha256"] = sha256_file(lit_dir / "manifest.json")
+    cand["enriched_graph_version"] = "g1"
+    cand["base_graph_version"] = "b1"
+
+    cfg_path = tmp_path / "cfg.yaml"
+    cfg_obj = {
+        "protocol_version": "phase5-eval-v1",
+        "evaluation_status": "NOT_STARTED",
+        "execution_authorized": False,
+        "targeted_risk_sampling": False,
+        "targeted_risk_sample": "none",
+        "candidate": cand,
+        "frozen_reference": {
+            "base_graph_path": "dummy.json", "base_graph_sha256": dummy_sha,
+            "enriched_graph_path": "dummy.json", "enriched_graph_sha256": dummy_sha,
+        },
+    }
+    cfg_path.write_text(yaml.safe_dump(cfg_obj), encoding="utf-8")
+
+    local_out = tmp_path / "local_out"
+    local_out.mkdir()
+    os.chmod(local_out, 0o700)
+    f_local = local_out / "frozen-sample-ids.json"
+    f_local.write_text("{}", encoding="utf-8")
+    os.chmod(f_local, 0o600)
+
+    rep_out = tmp_path / "rep_out"
+    rep_out.mkdir()
+    status_payload = {
+        "evaluation_status": "NOT_STARTED",
+        "real_review_labels": 0,
+        "real_semantic_metrics": "not_measured",
+        "targeted_risk_sample": "none",
+        "pilot_status": "NOT_RUN",
+    }
+    (rep_out / "scorecard.json").write_text(json.dumps(status_payload), encoding="utf-8")
+    (rep_out / "sample-manifest.json").write_text(json.dumps(status_payload), encoding="utf-8")
+
+    manifest = {
+        **status_payload,
+        "protocol_version": "phase5-eval-v1",
+        "config_sha256": sha256_file(cfg_path),
+        "report_outputs_sha256": {
+            "scorecard.json": sha256_file(rep_out / "scorecard.json"),
+            "sample-manifest.json": sha256_file(rep_out / "sample-manifest.json"),
+        },
+        "local_restricted_outputs_sha256": {
+            "frozen-sample-ids.json": sha256_file(f_local),
+        },
+        "provenance": {
+            "source_modules_sha256": {"src/scientific_network/mod.py": sha256_file(src_mod)},
+            "configs_sha256": {"cfg.yaml": sha256_file(cfg_path)},
+            "dependency_lock_sha256": sha256_file(tmp_path / "uv.lock"),
+        },
+    }
+    (rep_out / "artifact-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    # Passes when untampered
+    assert phase5_cli_main([
+        "--repo-root", str(tmp_path), "validate",
+        "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+    ]) == 0
+
+    # Tamper source module -> strict validate fails
+    src_mod.write_text("x = 2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Source module hash mismatch"):
+        phase5_cli_main([
+            "--repo-root", str(tmp_path), "validate",
+            "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+        ])
+    # Restore module, add unmanifested real verdict file -> strict validate fails
+    src_mod.write_text("x = 1\n", encoding="utf-8")
+    extra = local_out / "verdicts.jsonl"
+    extra.write_text("{}", encoding="utf-8")
+    os.chmod(extra, 0o600)
+    with pytest.raises(ValueError, match="Unmanifested or missing local artifact files"):
+        phase5_cli_main([
+            "--repo-root", str(tmp_path), "validate",
+            "--config", "cfg.yaml", "--local-output", "local_out", "--report-output", "rep_out",
+        ])

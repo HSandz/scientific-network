@@ -13,6 +13,7 @@ from scientific_network.evaluation.phase5_contracts import (
     validate_adjudication_records,
     validate_paper_reference_annotations,
     validate_reviewer_independence,
+    validate_verdict_provenance,
 )
 from scientific_network.evaluation.phase5_evidence import acquire_independent_evidence
 from scientific_network.evaluation.phase5_metrics import (
@@ -188,11 +189,13 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     _write_json(report_out / "source-availability.json", source_avail)
 
     # 6. Artifact manifest with input/output/code/config/lockfile hashes
-    e4_cfg = (
-        Path("configs/evaluation-phase5-e4-extension-v2.yaml")
-        if protocol.get("protocol_version") == "phase5-eval-v3"
-        else Path("configs/evaluation-phase5-e4-extension-v1.yaml")
-    )
+    if protocol.get("protocol_version") == "phase5-eval-v4":
+        e4_cfg = Path(cand.get("e4_extension_config_path", "configs/evaluation-phase5-e4-extension-v3.yaml"))
+    elif protocol.get("protocol_version") == "phase5-eval-v3":
+        e4_cfg = Path("configs/evaluation-phase5-e4-extension-v2.yaml")
+    else:
+        e4_cfg = Path("configs/evaluation-phase5-e4-extension-v1.yaml")
+
     prov = execution_receipt(
         "scientific_network.evaluation.phase5_cli",
         "scientific_network.evaluation.phase5_protocol",
@@ -223,22 +226,45 @@ def cmd_prepare(args: argparse.Namespace) -> int:
         if p.is_file():
             local_hashes[str(p.relative_to(local_out))] = sha256_file(p)
 
+    candidate_inputs_sha256 = {
+        "base_graph": cand["base_graph_sha256"],
+        "enriched_graph": cand["enriched_graph_sha256"],
+        "source_manifest": cand["source_manifest_sha256"],
+        "literal_surface_manifest": cand["literal_surface_manifest_sha256"],
+        "bundle_manifest": cand["bundle_manifest_sha256"],
+        "position_ledger": cand["position_ledger_sha256"],
+        "quarantine": cand["quarantine_sha256"],
+        "taxonomy_config": cand["taxonomy_config_sha256"],
+    }
+    for key in (
+        "wiki_leads",
+        "works_jsonl",
+        "org_wikidata",
+        "org_wikipedia",
+        "phase2_org_sector_decisions",
+        "mentions_relex",
+        "slm_verified",
+        "slm_only_test",
+        "acquisition_receipt",
+        "acquisition_requests_jsonl",
+    ):
+        sha_key = f"{key}_sha256"
+        if cand.get(sha_key):
+            candidate_inputs_sha256[key] = cand[sha_key]
+
+    is_v4 = protocol.get("protocol_version") == "phase5-eval-v4"
     artifact_manifest = {
-        "manifest_version": "phase5-artifact-manifest-v1",
+        "manifest_version": "phase5-artifact-manifest-v2" if is_v4 else "phase5-artifact-manifest-v1",
+        "protocol_version": protocol.get("protocol_version"),
+        "config_path": args.config,
+        "config_sha256": sha256_file(config_path),
         "evaluation_status": "NOT_STARTED",
         "real_review_labels": 0,
         "real_semantic_metrics": "not_measured",
         "targeted_risk_sample": "none",
         "pilot_status": "NOT_RUN",
-        "candidate_inputs_sha256": {
-            "base_graph": cand["base_graph_sha256"],
-            "enriched_graph": cand["enriched_graph_sha256"],
-            "source_manifest": cand["source_manifest_sha256"],
-            "literal_surface_manifest": cand["literal_surface_manifest_sha256"],
-            "bundle_manifest": cand["bundle_manifest_sha256"],
-            "position_ledger": cand["position_ledger_sha256"],
-            "quarantine": cand["quarantine_sha256"],
-        },
+        "sample_freeze_sha256": local_hashes.get("frozen-sample-ids.json"),
+        "candidate_inputs_sha256": candidate_inputs_sha256,
         "report_outputs_sha256": report_hashes,
         "local_restricted_outputs_sha256": local_hashes,
         "provenance": prov,
@@ -249,23 +275,75 @@ def cmd_prepare(args: argparse.Namespace) -> int:
 
 def cmd_validate(args: argparse.Namespace) -> int:
     repo_root = Path(args.repo_root).resolve()
-    protocol = load_protocol(repo_root / args.config, repo_root=repo_root, verify_hashes=True)
+    config_path = repo_root / args.config
+    protocol = load_protocol(config_path, repo_root=repo_root, verify_hashes=True)
     local_out = repo_root / args.local_output
     report_out = repo_root / args.report_output
+    mode = getattr(args, "mode", "strict")
 
-    manifest = json.loads((report_out / "artifact-manifest.json").read_text(encoding="utf-8"))
+    manifest_path = report_out / "artifact-manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError(f"Missing or symlinked artifact-manifest.json: {manifest_path}")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    if mode == "strict":
+        if manifest.get("protocol_version") and manifest.get("protocol_version") != protocol.get("protocol_version"):
+            raise ValueError(
+                f"Protocol version mismatch: manifest={manifest.get('protocol_version')} != config={protocol.get('protocol_version')}"
+            )
+        if manifest.get("config_sha256") and manifest.get("config_sha256") != sha256_file(config_path):
+            raise ValueError("Config SHA-256 mismatch against artifact-manifest.json")
+
+        prov = manifest.get("provenance") or {}
+        for mod_rel, expected_sha in (prov.get("source_modules_sha256") or {}).items():
+            mod_path = (repo_root / mod_rel).resolve()
+            if repo_root not in mod_path.parents or mod_path.is_symlink() or not mod_path.is_file():
+                raise ValueError(f"Invalid or missing source module in manifest: {mod_rel}")
+            actual_sha = sha256_file(mod_path)
+            if actual_sha != expected_sha:
+                raise ValueError(f"Source module hash mismatch for {mod_rel}: {actual_sha} != {expected_sha}")
+        for cfg_rel, expected_sha in (prov.get("configs_sha256") or {}).items():
+            cfg_p = (repo_root / cfg_rel).resolve()
+            if repo_root not in cfg_p.parents or cfg_p.is_symlink() or not cfg_p.is_file():
+                raise ValueError(f"Invalid or missing config in manifest: {cfg_rel}")
+            actual_sha = sha256_file(cfg_p)
+            if actual_sha != expected_sha:
+                raise ValueError(f"Config hash mismatch for {cfg_rel}: {actual_sha} != {expected_sha}")
+        lock_expected = prov.get("dependency_lock_sha256")
+        if lock_expected:
+            lock_p = repo_root / "uv.lock"
+            if lock_p.is_symlink() or not lock_p.is_file() or sha256_file(lock_p) != lock_expected:
+                raise ValueError("uv.lock SHA-256 mismatch against artifact-manifest.json")
+
+    expected_reports = set(manifest["report_outputs_sha256"])
+    actual_reports = {
+        p.name for p in report_out.iterdir()
+        if p.is_file() and p.suffix == ".json" and p.name != "artifact-manifest.json"
+        and not p.name.startswith("synthetic-")
+    }
+    if mode == "strict" and actual_reports != expected_reports:
+        raise ValueError(f"Report JSON file set mismatch: expected={sorted(expected_reports)}, actual={sorted(actual_reports)}")
+
     for name, expected in manifest["report_outputs_sha256"].items():
-        actual = sha256_file(report_out / name)
+        rp = report_out / name
+        if rp.is_symlink() or not rp.is_file():
+            raise ValueError(f"Missing or symlinked report output: {rp}")
+        actual = sha256_file(rp)
         if actual != expected:
             raise ValueError(f"Report output mismatch for {name}: {actual} != {expected}")
+
+    local_resolved = local_out.resolve()
     for rel, expected in manifest["local_restricted_outputs_sha256"].items():
-        actual = sha256_file(local_out / rel)
+        lp = local_out / rel
+        if lp.is_symlink() or local_resolved not in lp.resolve().parents or not lp.is_file():
+            raise ValueError(f"Invalid, missing, or symlinked local restricted output: {rel}")
+        actual = sha256_file(lp)
         if actual != expected:
             raise ValueError(f"Local restricted output mismatch for {rel}: {actual} != {expected}")
 
     # Verify permissions on local restricted output (0700 on all dirs, 0600 on all files)
-    if (local_out.stat().st_mode & 0o777) != 0o700:
-        raise ValueError(f"Expected mode 0700 on {local_out}")
+    if local_out.is_symlink() or (local_out.stat().st_mode & 0o777) != 0o700:
+        raise ValueError(f"Expected non-symlink mode 0700 on {local_out}")
     for p in local_out.rglob("*"):
         if p.is_symlink():
             raise ValueError(f"Symlink not permitted in local output: {p}")
@@ -275,11 +353,21 @@ def cmd_validate(args: argparse.Namespace) -> int:
             raise ValueError(f"Expected mode 0600 on file {p}")
     if protocol["evaluation_status"] != "NOT_STARTED":
         raise ValueError("Unexpected evaluation_status")
-    for key, expected in {"evaluation_status": "NOT_STARTED", "real_review_labels": 0,
-                          "real_semantic_metrics": "not_measured", "targeted_risk_sample": "none",
-                          "pilot_status": "NOT_RUN"}.items():
+    expected_statuses = {
+        "evaluation_status": "NOT_STARTED",
+        "real_review_labels": 0,
+        "real_semantic_metrics": "not_measured",
+        "targeted_risk_sample": "none",
+        "pilot_status": "NOT_RUN",
+    }
+    for key, expected in expected_statuses.items():
         if manifest.get(key) != expected:
             raise ValueError(f"Unexpected artifact status: {key}")
+    for rname in ("scorecard.json", "sample-manifest.json"):
+        rdata = json.loads((report_out / rname).read_text(encoding="utf-8"))
+        for key, expected in expected_statuses.items():
+            if rdata.get(key) != expected:
+                raise ValueError(f"Unexpected status {key} in {rname}: {rdata.get(key)!r}")
     actual_local = {str(p.relative_to(local_out)) for p in local_out.rglob("*") if p.is_file()}
     if actual_local != set(manifest["local_restricted_outputs_sha256"]):
         raise ValueError("Unmanifested or missing local artifact files")
@@ -296,6 +384,7 @@ def cmd_score_synthetic(args: argparse.Namespace) -> int:
         fixture["verdicts"],
         is_census=bool(fixture.get("is_census", False)),
         population_n=fixture.get("population_n"),
+        strict=not bool(getattr(args, "legacy_compat", False)),
     )
     result["is_synthetic"] = True
     _write_json(Path(args.output), result)
@@ -305,11 +394,25 @@ def cmd_score_synthetic(args: argparse.Namespace) -> int:
 def cmd_import_validated_labels(args: argparse.Namespace) -> int:
     packets = [json.loads(line) for line in Path(args.packets).read_text(encoding="utf-8").splitlines() if line.strip()]
     verdicts = [json.loads(line) for line in Path(args.verdicts).read_text(encoding="utf-8").splitlines() if line.strip()]
-    val = validate_verdict_records(packets, verdicts, require_complete=True)
-    if not val["is_complete"]:
-        _write_json(Path(args.output), {"status": "rejected_incomplete_or_invalid", "validation": val})
+    val = validate_verdict_records(packets, verdicts, require_complete=True, strict=True)
+    prov = validate_verdict_provenance(
+        verdicts,
+        expected_prompt_sha256=getattr(args, "expected_prompt_sha256", None),
+        expected_config_sha256=getattr(args, "expected_config_sha256", None),
+        expected_sample_manifest_sha256=getattr(args, "expected_sample_manifest_sha256", None),
+        expected_evidence_manifest_sha256=getattr(args, "expected_evidence_manifest_sha256", None),
+    )
+    ok = val["is_complete"] and prov["valid"]
+    if not ok:
+        _write_json(
+            Path(args.output),
+            {"status": "rejected_incomplete_or_invalid", "validation": val, "provenance": prov},
+        )
         return 2
-    _write_json(Path(args.output), {"status": "validated", "planned_n": val["planned_n"], "received_n": val["received_n"]})
+    _write_json(
+        Path(args.output),
+        {"status": "validated", "planned_n": val["planned_n"], "received_n": val["received_n"], "provenance": prov},
+    )
     return 0
 
 
@@ -333,18 +436,22 @@ def cmd_score_paper_synthetic(args: argparse.Namespace) -> int:
     fixture = json.loads(Path(args.fixture).read_text(encoding="utf-8"))
     if fixture.get("is_synthetic") is not True:
         raise ValueError("score-paper-synthetic refuses fixtures without is_synthetic=true")
+    strict = not bool(getattr(args, "legacy_compat", False))
     ent_res = score_weighted_paper_entities(
         fixture["design_rows"],
         fixture["gold_entities"],
         fixture["pred_entities"],
         fixture["texts_by_paper"],
         mode=fixture.get("mode", "occurrence_exact"),
+        strict=strict,
     )
     top_res = score_weighted_paper_topics(
         fixture["design_rows"],
         fixture["gold_topics"],
         fixture["pred_topics"],
         fixture["taxonomy_leaf_ids"],
+        strict=strict,
+        texts_by_paper=fixture.get("texts_by_paper"),
     )
     out = {"is_synthetic": True, "entities": ent_res, "topics": top_res}
     _write_json(Path(args.output), out)
@@ -354,13 +461,30 @@ def cmd_score_paper_synthetic(args: argparse.Namespace) -> int:
 def cmd_validate_verdicts(args: argparse.Namespace) -> int:
     packets = [json.loads(l) for l in Path(args.packets).read_text(encoding="utf-8").splitlines() if l.strip()]
     verdicts_a = [json.loads(l) for l in Path(args.verdicts_a).read_text(encoding="utf-8").splitlines() if l.strip()]
-    val_a = validate_verdict_records(packets, verdicts_a, require_complete=True)
-    res: dict[str, Any] = {"reviewer_a": {"is_complete": val_a["is_complete"], "errors": val_a["errors"]}}
-    ok = val_a["is_complete"]
+    val_a = validate_verdict_records(packets, verdicts_a, require_complete=True, strict=True)
+    prov_a = validate_verdict_provenance(
+        verdicts_a,
+        expected_prompt_sha256=getattr(args, "expected_prompt_sha256", None),
+        expected_config_sha256=getattr(args, "expected_config_sha256", None),
+        expected_sample_manifest_sha256=getattr(args, "expected_sample_manifest_sha256", None),
+        expected_evidence_manifest_sha256=getattr(args, "expected_evidence_manifest_sha256", None),
+    )
+    res: dict[str, Any] = {
+        "reviewer_a": {"is_complete": val_a["is_complete"], "errors": val_a["errors"], "provenance": prov_a}
+    }
+    ok = val_a["is_complete"] and prov_a["valid"]
     if args.verdicts_b:
         verdicts_b = [json.loads(l) for l in Path(args.verdicts_b).read_text(encoding="utf-8").splitlines() if l.strip()]
-        val_b = validate_verdict_records(packets, verdicts_b, require_complete=True)
-        indep = validate_reviewer_independence(verdicts_a, verdicts_b)
+        val_b = validate_verdict_records(packets, verdicts_b, require_complete=True, strict=True)
+        indep = validate_reviewer_independence(
+            verdicts_a,
+            verdicts_b,
+            require_distinct_model_families=True,
+            expected_prompt_sha256=getattr(args, "expected_prompt_sha256", None),
+            expected_config_sha256=getattr(args, "expected_config_sha256", None),
+            expected_sample_manifest_sha256=getattr(args, "expected_sample_manifest_sha256", None),
+            expected_evidence_manifest_sha256=getattr(args, "expected_evidence_manifest_sha256", None),
+        )
         res["reviewer_b"] = {"is_complete": val_b["is_complete"], "errors": val_b["errors"]}
         res["independence"] = indep
         ok = ok and val_b["is_complete"] and indep["valid"]
@@ -373,7 +497,17 @@ def cmd_validate_adjudications(args: argparse.Namespace) -> int:
     verdicts_a = [json.loads(l) for l in Path(args.verdicts_a).read_text(encoding="utf-8").splitlines() if l.strip()]
     verdicts_b = [json.loads(l) for l in Path(args.verdicts_b).read_text(encoding="utf-8").splitlines() if l.strip()]
     adjs = [json.loads(l) for l in Path(args.adjudications).read_text(encoding="utf-8").splitlines() if l.strip()]
-    res = validate_adjudication_records(packets, verdicts_a, verdicts_b, adjs)
+    res = validate_adjudication_records(
+        packets,
+        verdicts_a,
+        verdicts_b,
+        adjs,
+        require_distinct_model_families=True,
+        expected_prompt_sha256=getattr(args, "expected_prompt_sha256", None),
+        expected_config_sha256=getattr(args, "expected_config_sha256", None),
+        expected_sample_manifest_sha256=getattr(args, "expected_sample_manifest_sha256", None),
+        expected_evidence_manifest_sha256=getattr(args, "expected_evidence_manifest_sha256", None),
+    )
     _write_json(Path(args.output), res)
     return 0 if res["valid"] else 2
 
@@ -383,9 +517,15 @@ def cmd_validate_paper_references(args: argparse.Namespace) -> int:
     anns = [json.loads(l) for l in Path(args.annotations).read_text(encoding="utf-8").splitlines() if l.strip()]
     leaf_ids = [t["id"] for t in blind[0]["taxonomy_leaves"]] if blind else []
     parent_ids = [t["id"] for t in blind[0]["taxonomy_parents"]] if blind else []
-    res = validate_paper_reference_annotations(blind, anns, leaf_ids, parent_ids)
+    res = validate_paper_reference_annotations(
+        blind,
+        anns,
+        leaf_ids,
+        parent_ids,
+        expected_sample_manifest_sha256=getattr(args, "expected_sample_manifest_sha256", None),
+    )
     _write_json(Path(args.output), res)
-    return 0 if res["valid"] else 2
+    return 0 if (res["valid"] and res["is_complete"]) else 2
 
 
 def cmd_run_review(args: argparse.Namespace) -> int:
@@ -406,21 +546,27 @@ def build_parser() -> argparse.ArgumentParser:
     p_prep.add_argument("--report-output", required=True)
     p_prep.set_defaults(func=cmd_prepare)
 
-    p_val = sub.add_parser("validate", help="Validate generated Phase 5.1 artifacts and hashes")
+    p_val = sub.add_parser("validate", help="Validate generated Phase 5 artifacts and hashes")
     p_val.add_argument("--config", required=True)
     p_val.add_argument("--local-output", required=True)
     p_val.add_argument("--report-output", required=True)
+    p_val.add_argument("--mode", choices=("strict", "historical"), default="strict")
     p_val.set_defaults(func=cmd_validate)
 
     p_syn = sub.add_parser("score-synthetic", help="Score a purely synthetic fixture")
     p_syn.add_argument("--fixture", required=True)
     p_syn.add_argument("--output", required=True)
+    p_syn.add_argument("--legacy-compat", action="store_true", help="Allow legacy v1/v3 synthetic fixtures")
     p_syn.set_defaults(func=cmd_score_synthetic)
 
     p_imp = sub.add_parser("import-validated-labels", help="Validate future reviewer verdict JSONL against packets")
     p_imp.add_argument("--packets", required=True)
     p_imp.add_argument("--verdicts", required=True)
     p_imp.add_argument("--output", required=True)
+    p_imp.add_argument("--expected-prompt-sha256", default=None)
+    p_imp.add_argument("--expected-config-sha256", default=None)
+    p_imp.add_argument("--expected-sample-manifest-sha256", default=None)
+    p_imp.add_argument("--expected-evidence-manifest-sha256", default=None)
     p_imp.set_defaults(func=cmd_import_validated_labels)
 
     p_acq = sub.add_parser("acquire-evidence", help="Bounded read-only HTTP acquisition for frozen sample units")
@@ -433,6 +579,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_psyn = sub.add_parser("score-paper-synthetic", help="Score a purely synthetic paper-level entity/topic fixture")
     p_psyn.add_argument("--fixture", required=True)
     p_psyn.add_argument("--output", required=True)
+    p_psyn.add_argument("--legacy-compat", action="store_true", help="Allow legacy v3 paper synthetic fixtures")
     p_psyn.set_defaults(func=cmd_score_paper_synthetic)
 
     p_vv = sub.add_parser("validate-verdicts", help="Validate A/B reviewer verdict contracts and independence")
@@ -440,6 +587,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_vv.add_argument("--verdicts-a", required=True)
     p_vv.add_argument("--verdicts-b", default=None)
     p_vv.add_argument("--output", required=True)
+    p_vv.add_argument("--expected-prompt-sha256", default=None)
+    p_vv.add_argument("--expected-config-sha256", default=None)
+    p_vv.add_argument("--expected-sample-manifest-sha256", default=None)
+    p_vv.add_argument("--expected-evidence-manifest-sha256", default=None)
     p_vv.set_defaults(func=cmd_validate_verdicts)
 
     p_va = sub.add_parser("validate-adjudications", help="Validate adjudication records against A/B disagreements")
@@ -448,12 +599,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_va.add_argument("--verdicts-b", required=True)
     p_va.add_argument("--adjudications", required=True)
     p_va.add_argument("--output", required=True)
+    p_va.add_argument("--expected-prompt-sha256", default=None)
+    p_va.add_argument("--expected-config-sha256", default=None)
+    p_va.add_argument("--expected-sample-manifest-sha256", default=None)
+    p_va.add_argument("--expected-evidence-manifest-sha256", default=None)
     p_va.set_defaults(func=cmd_validate_adjudications)
 
     p_vp = sub.add_parser("validate-paper-references", help="Validate paper reference annotations against blind packets")
     p_vp.add_argument("--packets", required=True)
     p_vp.add_argument("--annotations", required=True)
     p_vp.add_argument("--output", required=True)
+    p_vp.add_argument("--expected-sample-manifest-sha256", default=None)
     p_vp.set_defaults(func=cmd_validate_paper_references)
 
     p_run = sub.add_parser("run-review", help="Hard-gated live reviewer runner (blocked in Phase 5.1)")

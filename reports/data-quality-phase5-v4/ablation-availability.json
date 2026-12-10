@@ -1,0 +1,43 @@
+{
+  "ablation_status": "not_measured",
+  "execution_authorized": false,
+  "note": "No new model inference run in Phase 5.2. slm_only covers only 2/100 main sampled papers (200 historical enrichment-v1 test papers) and lacks character-offset predictions.",
+  "variants": {
+    "encoder_only": {
+      "availability": "complete_for_eligible",
+      "covered_sample_papers": 100,
+      "missing_sample_papers": 0,
+      "occurrence_offset_support": true,
+      "path": "data/interim/enrichment-v1/mentions-relex.jsonl",
+      "quarantined_papers_in_coverage": 0,
+      "sample_papers_total": 100,
+      "sha256": "079ca49777ce8168e3bcbf48a516c851345f01a4375f00df6f95c708b39ccd2d",
+      "text_snapshot_compatibility": "verified_compatible_with_phase4_texts",
+      "total_records": 13617
+    },
+    "encoder_plus_slm": {
+      "availability": "complete_for_eligible",
+      "covered_sample_papers": 100,
+      "missing_sample_papers": 0,
+      "occurrence_offset_support": true,
+      "path": "data/interim/enrichment-v1/slm-verified.jsonl",
+      "quarantined_papers_in_coverage": 0,
+      "sample_papers_total": 100,
+      "sha256": "bd552376c9958a904e0c67777078b2771365a5ebd795336adf5c6b87a732e855",
+      "text_snapshot_compatibility": "verified_compatible_with_phase4_texts",
+      "total_records": 13617
+    },
+    "slm_only": {
+      "availability": "partial_test_split_only",
+      "covered_sample_papers": 2,
+      "missing_sample_papers": 98,
+      "occurrence_offset_support": false,
+      "path": "data/interim/enrichment-v1/slm-only-test.jsonl",
+      "quarantined_papers_in_coverage": 0,
+      "sample_papers_total": 100,
+      "sha256": "26edc213ec3ac3a3c4ba1348ad98e96a45670503c0ac090a7804effceb5cbef0",
+      "text_snapshot_compatibility": "concept_level_only_no_character_offsets",
+      "total_records": 200
+    }
+  }
+}

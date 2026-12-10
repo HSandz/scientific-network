@@ -31,6 +31,13 @@ _FORBIDDEN_REVIEWER_KEYS = {
     "has_topic",
     "graph_topics",
     "graph_admitted_entities",
+    "proposed_sector",
+    "decision_reason",
+    "original_sector",
+    "priority_rank",
+    "scenarios",
+    "eligible_original_provider_id",
+    "recovered_provider_id",
 }
 
 
@@ -236,18 +243,27 @@ def _build_evidence_items(
     for eid in evidence_ids:
         ev = ev_map[eid]
         lit = reader.literal_surfaces.get(eid)
+        raw_resp_sha = ev.get("source_raw_sha256") or ev.get("raw_sha256")
+        excerpt_val = ev.get("excerpt")
+        supp_refs = [
+            {k: v for k, v in sr.items() if k not in _FORBIDDEN_REVIEWER_KEYS}
+            for sr in reader.supp_prov.get(eid, [])
+        ]
         item: dict[str, Any] = {
             "evidence_id": eid,
             "kind": ev.get("kind"),
             "source": ev.get("source"),
             "source_url": ev.get("source_url"),
             "source_locator": ev.get("source_locator"),
-            "raw_sha256": ev.get("raw_sha256") or ev.get("source_raw_sha256"),
+            "source_file_sha256": raw_resp_sha,
+            "raw_response_sha256": raw_resp_sha,
+            "raw_sha256": raw_resp_sha,
+            "canonical_excerpt_sha256": hashlib.sha256(excerpt_val.encode("utf-8")).hexdigest() if isinstance(excerpt_val, str) else None,
             "retrieved_at": ev.get("retrieved_at"),
-            "excerpt": ev.get("excerpt"),
+            "excerpt": excerpt_val,
             "construction_source_overlap": True,
-            "source_depth": "literal_span" if lit else ("excerpt" if ev.get("excerpt") else "locator_or_structured_metadata"),
-            "supplementary_source_refs": reader.supp_prov.get(eid, []),
+            "source_depth": "literal_span" if lit else ("excerpt" if excerpt_val else "locator_or_structured_metadata"),
+            "supplementary_source_refs": supp_refs,
         }
         if lit:
             item["literal_surface"] = {
@@ -406,12 +422,13 @@ def build_all_packets(
                 base_pkt["support_estimand"] = "relation_supported_by_at_least_one_eligible_paper"
                 base_pkt["total_support_count"] = len(sp_ids)
                 base_pkt["shown_support_count"] = len(sp_ids)
+                base_pkt["multi_support_note"] = "A single failed excerpt does not refute a multi-support claim; evaluate against all supporting papers."
                 base_pkt["supporting_papers"] = [
                     reader.get_paper_text(pid, nodes_by_id[pid]["name"]) for pid in sp_ids if pid in nodes_by_id
                 ]
             base_pkt["independent_source_status"] = (
-                "local_approved_text_available"
-                if task in {"uses_method", "uses_dataset", "addresses_task", "applied_to", "evaluated_on"}
+                "in_source_declared_frame"
+                if task in {"uses_method", "uses_dataset", "addresses_task", "applied_to", "evaluated_on", "part_of", "member_of", "related_to"}
                 else "construction_source_only_external_corroboration_optional"
             )
 
@@ -420,24 +437,34 @@ def build_all_packets(
         if task == "entity_linking" and base_pkt["claim"].get("wikipedia_lead") and reader.wiki_leads_sha256:
             claim = base_pkt["claim"]
             lead_text = claim["wikipedia_lead"]
+            lead_sha = hashlib.sha256(lead_text.encode("utf-8")).hexdigest()
             base_pkt["evidence"].append({
                 "evidence_id": f"lead:{reader.wiki_leads_sha256}:{claim['wikipedia_title']}",
                 "kind": "construction_source_lead",
-                "evidence_level": "construction_source_fidelity",
+                "evidence_level": "in_source_declared_frame",
                 "source_role": "wikipedia_lead_snapshot",
                 "dependency_group": "wikipedia",
                 "canonical_url": claim.get("wikipedia_url"),
                 "source_url": claim.get("wikipedia_url"),
                 "source_locator": f"link-leads.jsonl:id={claim['wikipedia_title']}",
                 "retrieval_status": "ok",
-                "retrieved_at": "2026-11-24T12:58:00+07:00",
-                "raw_sha256": reader.wiki_leads_sha256,
-                "text_sha256": hashlib.sha256(lead_text.encode("utf-8")).hexdigest(),
+                "retrieved_at": None,
+                "source_file_sha256": reader.wiki_leads_sha256,
+                "raw_response_sha256": None,
+                "raw_sha256": None,
+                "canonical_excerpt_sha256": lead_sha,
+                "text_sha256": lead_sha,
                 "document_version_or_date": str(claim.get("wikipedia_revision_id")),
                 "excerpt": lead_text,
+                "transport_success": True,
+                "parsed_record_available": True,
                 "has_accessible_content": True,
+                "task_evidence_usable": True,
+                "eligible_for_in_source_task": True,
+                "eligible_for_factual_correctness": False,
                 "construction_source_overlap": True,
                 "source_depth": "excerpt",
+                "availability_reason": "in_source_declared_frame",
             })
         if evidence_builder is not None:
             evidence_builder.enrich_claim_packet(task, base_pkt, nodes_by_id, edges_by_id, aff_by_id, reader)
@@ -446,39 +473,150 @@ def build_all_packets(
         return base_pkt
 
     def _summarize_task_availability(rows: list[dict[str, Any]], task: str) -> dict[str, Any]:
+        from collections import Counter as _Counter
+        is_factual = task in {"organization_sector", "author_identity_assignment", "affiliation_observation", "cites"}
         with_const = sum(
             1 for r in rows
             if any(
-                ev.get("evidence_level", "construction_source_fidelity") == "construction_source_fidelity"
-                and ev.get("has_accessible_content", True)
+                ev.get("evidence_level") in {"construction_source_fidelity", "in_source_declared_frame"}
+                and ev.get("has_accessible_content") is True
+                and ev.get("task_evidence_usable") is True
                 for ev in r.get("evidence", [])
             )
         )
-        indep_avail = sum(
+        with_same_src = sum(
             1 for r in rows
             if any(
-                ev.get("evidence_level") == "independent_corroboration" and ev.get("has_accessible_content")
+                ev.get("evidence_level") == "same_source_refresh"
+                and ev.get("has_accessible_content") is True
+                for ev in r.get("evidence", [])
+            )
+        )
+        indep_transport = sum(
+            1 for r in rows
+            if any(
+                ev.get("evidence_level") in {"independent_corroboration", "same_source_refresh"}
+                and ev.get("transport_success") is True
+                for ev in r.get("evidence", [])
+            )
+        )
+        indep_parsed = sum(
+            1 for r in rows
+            if any(
+                ev.get("evidence_level") in {"independent_corroboration", "same_source_refresh"}
+                and ev.get("parsed_record_available") is True
+                for ev in r.get("evidence", [])
+            )
+        )
+        indep_usable = sum(
+            1 for r in rows
+            if any(
+                ev.get("evidence_level") == "independent_corroboration"
+                and ev.get("has_accessible_content") is True
+                and ev.get("task_evidence_usable") is True
+                for ev in r.get("evidence", [])
+            )
+        )
+        factual_eligible = sum(
+            1 for r in rows
+            if any(
+                ev.get("has_accessible_content") is True
+                and ev.get("eligible_for_factual_correctness") is True
                 for ev in r.get("evidence", [])
             )
         )
         indep_blocked = sum(
             1 for r in rows
-            if not any(ev.get("evidence_level") == "independent_corroboration" and ev.get("has_accessible_content") for ev in r.get("evidence", []))
-            and any(ev.get("evidence_level") == "independent_corroboration" and ev.get("retrieval_status") == "blocked" for ev in r.get("evidence", []))
+            if not any(
+                ev.get("evidence_level") == "independent_corroboration"
+                and ev.get("has_accessible_content") is True
+                and ev.get("task_evidence_usable") is True
+                for ev in r.get("evidence", [])
+            )
+            and any(
+                ev.get("evidence_level") in {"independent_corroboration", "same_source_refresh"}
+                and ev.get("retrieval_status") == "blocked"
+                for ev in r.get("evidence", [])
+            )
         )
-        indep_unavail = len(rows) - indep_avail - indep_blocked
+        locator_or_empty = sum(
+            1 for r in rows
+            if is_factual
+            and not any(
+                ev.get("evidence_level") == "independent_corroboration"
+                and ev.get("has_accessible_content") is True
+                and ev.get("task_evidence_usable") is True
+                for ev in r.get("evidence", [])
+            )
+            and any(
+                ev.get("evidence_level") in {"independent_corroboration", "same_source_refresh"}
+                and ev.get("parsed_record_available") is True
+                and ev.get("has_accessible_content") is False
+                for ev in r.get("evidence", [])
+            )
+        )
+        reason_counts: _Counter[str] = _Counter()
+        for r in rows:
+            for ev in r.get("evidence", []):
+                if ev.get("availability_reason"):
+                    reason_counts[str(ev["availability_reason"])] += 1
+
+        dimensions: dict[str, Any] = {}
+        if task == "cites":
+            dimensions = {
+                "openalex_ref_present": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("construction_ref_present")),
+                "crossref_transport_ok": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("crossref_transport_ok")),
+                "crossref_reference_list_present": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("crossref_reference_list_present")),
+                "crossref_exact_doi_match": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("crossref_exact_doi_match")),
+                "crossref_title_only_match": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("crossref_title_only_match")),
+                "proceedings_transport_ok": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("proceedings_transport_ok")),
+                "proceedings_references_extracted": sum(1 for r in rows if (r.get("citation_evidence_dimensions") or {}).get("proceedings_references_extracted")),
+            }
+        elif task == "author_identity_assignment":
+            dimensions = {
+                "frozen_author_id_present": sum(1 for r in rows if (r.get("identity_evidence_dimensions") or {}).get("frozen_author_id_present")),
+                "supplementary_recovered_author_resolved": sum(1 for r in rows if (r.get("identity_evidence_dimensions") or {}).get("supplementary_recovered_author_resolved")),
+                "proceedings_structurally_aligned": sum(1 for r in rows if (r.get("identity_evidence_dimensions") or {}).get("proceedings_structurally_aligned")),
+                "byline_corroboration_present": sum(1 for r in rows if (r.get("identity_evidence_dimensions") or {}).get("byline_corroboration_present")),
+                "unique_identity_evidence_available": sum(1 for r in rows if (r.get("identity_evidence_dimensions") or {}).get("unique_identity_evidence_available")),
+            }
+        elif task == "affiliation_observation":
+            dimensions = {
+                "byline_position_aligned": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("byline_position_aligned")),
+                "author_specific_institution_string_present": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("author_specific_institution_string_present")),
+                "org_identity_alias_country_corroborated": sum(1 for r in rows if (r.get("affiliation_evidence_dimensions") or {}).get("org_identity_alias_country_corroborated")),
+            }
+        elif task == "organization_sector":
+            dimensions = {
+                "known_sector_n": sum(1 for r in rows if not (r.get("sector_evidence_dimensions") or {}).get("is_unknown_abstention")),
+                "unknown_sector_abstention_n": sum(1 for r in rows if (r.get("sector_evidence_dimensions") or {}).get("is_unknown_abstention")),
+                "ror_same_source_refresh_available": sum(1 for r in rows if (r.get("sector_evidence_dimensions") or {}).get("ror_same_source_refresh_available")),
+                "wikidata_same_source_refresh_available": sum(1 for r in rows if (r.get("sector_evidence_dimensions") or {}).get("wikidata_same_source_refresh_available")),
+                "independent_legal_about_document_available": sum(1 for r in rows if (r.get("sector_evidence_dimensions") or {}).get("independent_legal_about_document_available")),
+            }
+
         return {
             "sample_n": len(rows),
+            "applicable_to_factual_corroboration": is_factual,
+            "transport_success": indep_transport,
+            "parsed_record_available": indep_parsed,
             "construction_source_fidelity": {
                 "available": with_const,
                 "unavailable": len(rows) - with_const,
             },
-            "independent_corroboration": {
-                "available": indep_avail,
-                "blocked": indep_blocked,
-                "unavailable_or_not_applicable": indep_unavail,
-                "applicable_to_task": task in {"organization_sector", "author_identity_assignment", "affiliation_observation", "cites"},
+            "same_source_refresh": {
+                "available": with_same_src,
+                "unavailable_or_not_applicable": len(rows) - with_same_src,
             },
+            "independent_corroboration": {
+                "task_evidence_usable": indep_usable,
+                "eligible_for_factual_correctness": factual_eligible,
+                "locator_or_empty_only": locator_or_empty,
+                "blocked": indep_blocked,
+                "unavailable_or_not_applicable": len(rows) - indep_usable - indep_blocked,
+            },
+            "dimensions": dimensions,
+            "availability_reason_counts": dict(sorted(reason_counts.items())),
             "packets_with_local_evidence_or_lead": with_const,
             "packets_missing_local_evidence": len(rows) - with_const,
         }
@@ -613,7 +751,10 @@ def build_all_packets(
             ann_text = pkt["annotation_text"]
             ann_sha = pkt["annotation_text_sha256"]
             trec = reader.texts.get(pid, {})
-            text_matches = bool(trec.get("text") == ann_text)
+            tprov = reader.text_prov.get(pid, {})
+            hist_sha = tprov.get("historical_text_sha256")
+            cand_sha = tprov.get("candidate_text_sha256")
+            text_matches = bool(trec.get("text") == ann_text) and (hist_sha is None or hist_sha == ann_sha)
 
             raw_enc_mentions: list[dict[str, Any]] = []
             raw_enc_status = "missing_artifact"
@@ -669,15 +810,29 @@ def build_all_packets(
             c_rows.append({
                 "paper_id": pid,
                 "annotation_text_sha256": ann_sha,
+                "historical_text_sha256": hist_sha,
+                "candidate_text_sha256": cand_sha,
                 "text_scope": pkt["text_scope"],
-                "raw_encoder_mentions": {"status": raw_enc_status, "mentions": raw_enc_mentions},
-                "slm_verified_mentions": {"status": slm_ver_status, "mentions": slm_ver_mentions},
+                "raw_encoder_mentions": {
+                    "status": raw_enc_status,
+                    "annotation_text_sha256": ann_sha,
+                    "mentions": raw_enc_mentions,
+                },
+                "slm_verified_mentions": {
+                    "status": slm_ver_status,
+                    "annotation_text_sha256": ann_sha,
+                    "mentions": slm_ver_mentions,
+                },
                 "graph_admitted_entities": {
                     "representation": "concept_level_graph_admission",
                     "entities": sorted(graph_entities[pid], key=lambda x: (x["type"], x["name"])),
                 },
                 "extracted_relations": extracted_rels,
-                "graph_topics": sorted(graph_topics[pid]),
+                "graph_topics": {
+                    "status": "compatible_exact_snapshot" if text_matches else "incompatible_text_snapshot",
+                    "annotation_text_sha256": ann_sha,
+                    "topics": sorted(graph_topics[pid]),
+                },
                 "slm_only_test": slm_only_info,
             })
         return c_rows
@@ -720,8 +875,10 @@ def build_all_packets(
     }
 
     return {
-        "source_availability_version": "phase5-source-availability-v2",
+        "source_availability_version": "phase5-source-availability-v3",
         "acquisition_receipt": evidence_builder.acquisition_receipt if evidence_builder else None,
+        "base_graph_sector_counts": evidence_builder.base_graph_sector_counts if evidence_builder else None,
+        "source_file_hashes": evidence_builder.source_file_hashes if evidence_builder else None,
         "main_tasks": availability_summary,
         "pilot_tasks": pilot_availability_summary,
         "tasks": availability_summary,

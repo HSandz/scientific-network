@@ -1,0 +1,387 @@
+{
+  "concept_entity_linking": {
+    "Dataset": {
+      "linked": 7,
+      "total": 370,
+      "unlinked": 363
+    },
+    "Method": {
+      "linked": 142,
+      "total": 954,
+      "unlinked": 812
+    },
+    "Task": {
+      "linked": 81,
+      "total": 679,
+      "unlinked": 598
+    }
+  },
+  "edge_relations": {
+    "ADDRESSES_TASK": 4591,
+    "AFFILIATED_WITH": 38665,
+    "APPLIED_TO": 167,
+    "AUTHORED": 50887,
+    "CITES": 7281,
+    "COAUTHORED_WITH": 81302,
+    "COLLABORATED_WITH": 13014,
+    "CONTRIBUTES_TO_TOPIC": 2333,
+    "EVALUATED_ON": 31,
+    "HAS_TOPIC": 14220,
+    "MEMBER_OF": 85,
+    "PART_OF": 783,
+    "PUBLISHED_IN": 13617,
+    "RELATED_TO": 16,
+    "RESEARCHES_TOPIC": 5695,
+    "SUBTOPIC_OF": 16,
+    "USES_DATASET": 2730,
+    "USES_METHOD": 7910
+  },
+  "evaluation_status": "NOT_STARTED",
+  "evidence_kinds": {
+    "curated_taxonomy": 16,
+    "derived": 102344,
+    "extracted": 15467,
+    "inferred_topic": 14220,
+    "observed": 27573,
+    "wikidata": 940,
+    "wikipedia": 16
+  },
+  "graph_binding": {
+    "base_edges": 227030,
+    "base_graph_version": "release-phase3-candidate-558997c42d8162bd9d87c503",
+    "base_nodes": 48088,
+    "enriched_graph_version": "enriched-eb4276f1526b"
+  },
+  "integrity_checks": {
+    "authored_edges_equal_resolved_positions": true,
+    "dangling_edge_endpoints": 0,
+    "dangling_edge_evidence_refs": 0,
+    "strata_paper_sum": 13617,
+    "strata_position_sum": 65507,
+    "unique_edge_ids": true,
+    "unique_evidence_ids": true,
+    "unique_node_ids": true
+  },
+  "node_labels": {
+    "Dataset": 370,
+    "Method": 954,
+    "Organization": 2312,
+    "Paper": 13617,
+    "Researcher": 32402,
+    "Task": 679,
+    "Topic": 20,
+    "Venue": 2
+  },
+  "organization_breakdown": {
+    "base_organizations": 2047,
+    "base_sectors": {
+      "academia": 1261,
+      "government": 56,
+      "industry": 270,
+      "nonprofit": 40,
+      "unknown": 420
+    },
+    "total_organizations": 2312,
+    "wikidata_parent_organizations": 265
+  },
+  "paired_id_alignment": {
+    "alignment_version": "phase5-paired-alignment-v1",
+    "candidate_graph_version": "enriched-eb4276f1526b",
+    "frames": {
+      "affiliation_observations_triple": {
+        "candidate_count": 56280,
+        "candidate_only_count": 44,
+        "common_count": 56236,
+        "frozen_count": 56273,
+        "frozen_only_count": 37
+      },
+      "base_organizations": {
+        "candidate_count": 2047,
+        "candidate_only_count": 0,
+        "common_count": 2047,
+        "frozen_count": 2047,
+        "frozen_only_count": 0
+      },
+      "edge_ADDRESSES_TASK": {
+        "candidate_count": 4591,
+        "candidate_only_count": 0,
+        "common_count": 4591,
+        "frozen_count": 4591,
+        "frozen_only_count": 0
+      },
+      "edge_APPLIED_TO": {
+        "candidate_count": 167,
+        "candidate_only_count": 0,
+        "common_count": 167,
+        "frozen_count": 167,
+        "frozen_only_count": 0
+      },
+      "edge_AUTHORED": {
+        "candidate_count": 50887,
+        "candidate_only_count": 473,
+        "common_count": 50414,
+        "frozen_count": 50437,
+        "frozen_only_count": 23
+      },
+      "edge_CITES": {
+        "candidate_count": 7281,
+        "candidate_only_count": 0,
+        "common_count": 7281,
+        "frozen_count": 7308,
+        "frozen_only_count": 27
+      },
+      "edge_EVALUATED_ON": {
+        "candidate_count": 31,
+        "candidate_only_count": 0,
+        "common_count": 31,
+        "frozen_count": 31,
+        "frozen_only_count": 0
+      },
+      "edge_HAS_TOPIC": {
+        "candidate_count": 14220,
+        "candidate_only_count": 0,
+        "common_count": 14220,
+        "frozen_count": 14222,
+        "frozen_only_count": 2
+      },
+      "edge_MEMBER_OF": {
+        "candidate_count": 85,
+        "candidate_only_count": 0,
+        "common_count": 85,
+        "frozen_count": 85,
+        "frozen_only_count": 0
+      },
+      "edge_PART_OF": {
+        "candidate_count": 783,
+        "candidate_only_count": 0,
+        "common_count": 783,
+        "frozen_count": 783,
+        "frozen_only_count": 0
+      },
+      "edge_RELATED_TO": {
+        "candidate_count": 16,
+        "candidate_only_count": 0,
+        "common_count": 16,
+        "frozen_count": 16,
+        "frozen_only_count": 0
+      },
+      "edge_USES_DATASET": {
+        "candidate_count": 2730,
+        "candidate_only_count": 0,
+        "common_count": 2730,
+        "frozen_count": 2733,
+        "frozen_only_count": 3
+      },
+      "edge_USES_METHOD": {
+        "candidate_count": 7910,
+        "candidate_only_count": 0,
+        "common_count": 7910,
+        "frozen_count": 7911,
+        "frozen_only_count": 1
+      },
+      "linked_concept_entities": {
+        "candidate_count": 230,
+        "candidate_only_count": 0,
+        "common_count": 230,
+        "frozen_count": 231,
+        "frozen_only_count": 1
+      },
+      "official_papers": {
+        "candidate_count": 13617,
+        "candidate_only_count": 0,
+        "common_count": 13617,
+        "frozen_count": 13617,
+        "frozen_only_count": 0
+      }
+    },
+    "frozen_graph_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+    "frozen_graph_version": "enriched-cb371912e308",
+    "paired_semantic_labels": "not_measured"
+  },
+  "pilot_status": "NOT_RUN",
+  "real_review_labels": 0,
+  "real_semantic_metrics": "not_measured",
+  "reconciled_totals": {
+    "affiliated_positions": 48275,
+    "affiliation_observations": 56280,
+    "ambiguous_author_positions": 8726,
+    "application_nodes": 50356,
+    "application_relations": 243343,
+    "base_organizations": 2047,
+    "base_organizations_unknown_sector": 420,
+    "eligible_openalex_works": 13598,
+    "evidence_records": 160576,
+    "extracted_evidence_records": 15467,
+    "has_topic_edges": 14220,
+    "official_author_positions": 65507,
+    "official_papers": 13617,
+    "quarantined_title_only_papers": 19,
+    "resolved_author_positions": 50887,
+    "unresolved_author_positions": 5894
+  },
+  "reconciliation_passed": true,
+  "scorecard_version": "phase5-scorecard-v1",
+  "strata_reconciliation": [
+    {
+      "affiliated_positions": 5687,
+      "affiliation_observations": 6445,
+      "ambiguous_positions": 906,
+      "eligible_openalex_works": 1647,
+      "official_papers": 1654,
+      "official_positions": 7110,
+      "papers_with_extracted_entity": 1014,
+      "papers_with_has_topic": 1409,
+      "papers_without_has_topic": 245,
+      "quarantined_title_only_papers": 7,
+      "resolved_positions": 5936,
+      "unresolved_positions": 268,
+      "venue": "AAAI",
+      "year": 2021
+    },
+    {
+      "affiliated_positions": 4577,
+      "affiliation_observations": 5418,
+      "ambiguous_positions": 734,
+      "eligible_openalex_works": 1316,
+      "official_papers": 1319,
+      "official_positions": 5767,
+      "papers_with_extracted_entity": 806,
+      "papers_with_has_topic": 1154,
+      "papers_without_has_topic": 165,
+      "quarantined_title_only_papers": 3,
+      "resolved_positions": 4743,
+      "unresolved_positions": 290,
+      "venue": "AAAI",
+      "year": 2022
+    },
+    {
+      "affiliated_positions": 5722,
+      "affiliation_observations": 6466,
+      "ambiguous_positions": 1141,
+      "eligible_openalex_works": 1576,
+      "official_papers": 1578,
+      "official_positions": 7571,
+      "papers_with_extracted_entity": 948,
+      "papers_with_has_topic": 1387,
+      "papers_without_has_topic": 191,
+      "quarantined_title_only_papers": 2,
+      "resolved_positions": 5979,
+      "unresolved_positions": 451,
+      "venue": "AAAI",
+      "year": 2023
+    },
+    {
+      "affiliated_positions": 8790,
+      "affiliation_observations": 10284,
+      "ambiguous_positions": 1627,
+      "eligible_openalex_works": 2331,
+      "official_papers": 2331,
+      "official_positions": 11553,
+      "papers_with_extracted_entity": 1415,
+      "papers_with_has_topic": 2009,
+      "papers_without_has_topic": 322,
+      "quarantined_title_only_papers": 0,
+      "resolved_positions": 9199,
+      "unresolved_positions": 727,
+      "venue": "AAAI",
+      "year": 2024
+    },
+    {
+      "affiliated_positions": 11343,
+      "affiliation_observations": 13126,
+      "ambiguous_positions": 2091,
+      "eligible_openalex_works": 3027,
+      "official_papers": 3028,
+      "official_positions": 15976,
+      "papers_with_extracted_entity": 1840,
+      "papers_with_has_topic": 2550,
+      "papers_without_has_topic": 478,
+      "quarantined_title_only_papers": 1,
+      "resolved_positions": 11958,
+      "unresolved_positions": 1927,
+      "venue": "AAAI",
+      "year": 2025
+    },
+    {
+      "affiliated_positions": 1998,
+      "affiliation_observations": 2437,
+      "ambiguous_positions": 345,
+      "eligible_openalex_works": 584,
+      "official_papers": 586,
+      "official_positions": 2532,
+      "papers_with_extracted_entity": 318,
+      "papers_with_has_topic": 479,
+      "papers_without_has_topic": 107,
+      "quarantined_title_only_papers": 2,
+      "resolved_positions": 2041,
+      "unresolved_positions": 146,
+      "venue": "IJCAI",
+      "year": 2021
+    },
+    {
+      "affiliated_positions": 2340,
+      "affiliation_observations": 2889,
+      "ambiguous_positions": 400,
+      "eligible_openalex_works": 676,
+      "official_papers": 678,
+      "official_positions": 3018,
+      "papers_with_extracted_entity": 367,
+      "papers_with_has_topic": 560,
+      "papers_without_has_topic": 118,
+      "quarantined_title_only_papers": 2,
+      "resolved_positions": 2448,
+      "unresolved_positions": 170,
+      "venue": "IJCAI",
+      "year": 2022
+    },
+    {
+      "affiliated_positions": 2245,
+      "affiliation_observations": 2770,
+      "ambiguous_positions": 415,
+      "eligible_openalex_works": 639,
+      "official_papers": 639,
+      "official_positions": 2904,
+      "papers_with_extracted_entity": 359,
+      "papers_with_has_topic": 524,
+      "papers_without_has_topic": 115,
+      "quarantined_title_only_papers": 0,
+      "resolved_positions": 2331,
+      "unresolved_positions": 158,
+      "venue": "IJCAI",
+      "year": 2023
+    },
+    {
+      "affiliated_positions": 1857,
+      "affiliation_observations": 2202,
+      "ambiguous_positions": 295,
+      "eligible_openalex_works": 790,
+      "official_papers": 790,
+      "official_positions": 3880,
+      "papers_with_extracted_entity": 450,
+      "papers_with_has_topic": 656,
+      "papers_without_has_topic": 134,
+      "quarantined_title_only_papers": 0,
+      "resolved_positions": 2390,
+      "unresolved_positions": 1195,
+      "venue": "IJCAI",
+      "year": 2024
+    },
+    {
+      "affiliated_positions": 3716,
+      "affiliation_observations": 4243,
+      "ambiguous_positions": 772,
+      "eligible_openalex_works": 1012,
+      "official_papers": 1014,
+      "official_positions": 5196,
+      "papers_with_extracted_entity": 582,
+      "papers_with_has_topic": 845,
+      "papers_without_has_topic": 169,
+      "quarantined_title_only_papers": 2,
+      "resolved_positions": 3862,
+      "unresolved_positions": 562,
+      "venue": "IJCAI",
+      "year": 2025
+    }
+  ],
+  "targeted_risk_sample": "none"
+}

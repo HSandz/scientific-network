@@ -1,0 +1,156 @@
+{
+  "is_synthetic": true,
+  "task": "part_of",
+  "is_census": false,
+  "population_n": 100,
+  "packets": [
+    {
+      "unit_id": "syn:edge:1",
+      "task": "part_of",
+      "stratum": "all",
+      "stratum_population_n": 100,
+      "stratum_sample_n": 4,
+      "design_weight": 25.0,
+      "evidence": [
+        {
+          "evidence_id": "syn:ev:1",
+          "has_accessible_content": true
+        }
+      ]
+    },
+    {
+      "unit_id": "syn:edge:2",
+      "task": "part_of",
+      "stratum": "all",
+      "stratum_population_n": 100,
+      "stratum_sample_n": 4,
+      "design_weight": 25.0,
+      "evidence": [
+        {
+          "evidence_id": "syn:ev:2",
+          "has_accessible_content": true
+        }
+      ]
+    },
+    {
+      "unit_id": "syn:edge:3",
+      "task": "part_of",
+      "stratum": "all",
+      "stratum_population_n": 100,
+      "stratum_sample_n": 4,
+      "design_weight": 25.0,
+      "evidence": [
+        {
+          "evidence_id": "syn:ev:3",
+          "has_accessible_content": true
+        }
+      ]
+    },
+    {
+      "unit_id": "syn:edge:4",
+      "task": "part_of",
+      "stratum": "all",
+      "stratum_population_n": 100,
+      "stratum_sample_n": 4,
+      "design_weight": 25.0,
+      "evidence": [
+        {
+          "evidence_id": "syn:ev:4",
+          "has_accessible_content": true
+        }
+      ]
+    }
+  ],
+  "verdicts": [
+    {
+      "unit_id": "syn:edge:1",
+      "verdict": "CORRECT",
+      "evidence_refs": [
+        "syn:ev:1"
+      ],
+      "reason_code": "supported_hierarchy",
+      "justification": "Synthetic match.",
+      "reviewer_metadata": {
+        "reviewer_id": "syn-a",
+        "model_family": "synthetic_a",
+        "model_id": "syn-1",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": "run-1",
+        "session_id": "sess-1",
+        "prompt_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sample_manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "evidence_manifest_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "timestamp": "2026-12-10T00:00:00Z"
+      }
+    },
+    {
+      "unit_id": "syn:edge:2",
+      "verdict": "CORRECT",
+      "evidence_refs": [
+        "syn:ev:2"
+      ],
+      "reason_code": "supported_hierarchy",
+      "justification": "Synthetic match.",
+      "reviewer_metadata": {
+        "reviewer_id": "syn-a",
+        "model_family": "synthetic_a",
+        "model_id": "syn-1",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": "run-1",
+        "session_id": "sess-1",
+        "prompt_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sample_manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "evidence_manifest_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "timestamp": "2026-12-10T00:00:00Z"
+      }
+    },
+    {
+      "unit_id": "syn:edge:3",
+      "verdict": "INCORRECT",
+      "evidence_refs": [
+        "syn:ev:3"
+      ],
+      "reason_code": "wrong_parent",
+      "justification": "Synthetic mismatch.",
+      "reviewer_metadata": {
+        "reviewer_id": "syn-a",
+        "model_family": "synthetic_a",
+        "model_id": "syn-1",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": "run-1",
+        "session_id": "sess-1",
+        "prompt_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sample_manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "evidence_manifest_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "timestamp": "2026-12-10T00:00:00Z"
+      }
+    },
+    {
+      "unit_id": "syn:edge:4",
+      "verdict": "UNVERIFIABLE",
+      "evidence_refs": [],
+      "reason_code": "insufficient_evidence",
+      "justification": "Synthetic unclear.",
+      "reviewer_metadata": {
+        "reviewer_id": "syn-a",
+        "model_family": "synthetic_a",
+        "model_id": "syn-1",
+        "model_version": "1.0",
+        "provider": "local",
+        "run_id": "run-1",
+        "session_id": "sess-1",
+        "prompt_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "config_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "sample_manifest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "evidence_manifest_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "timestamp": "2026-12-10T00:00:00Z"
+      }
+    }
+  ]
+}

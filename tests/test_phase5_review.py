@@ -38,7 +38,8 @@ def test_decided_requires_supplied_evidence_even_if_packet_empty():
 
 def test_unknown_sector_excluded_from_known_estimand():
     pkts = [{"unit_id": "a", "task": "organization_sector", "claim": {"stated_sector": "academia"},
-             "stratum": "known_sector", "design_weight": 5, "evidence": [{"evidence_id": "e"}]},
+             "stratum": "known_sector", "design_weight": 5,
+             "evidence": [{"evidence_id": "e", "has_accessible_content": True, "eligible_for_factual_correctness": True}]},
             {"unit_id": "b", "task": "organization_sector", "claim": {"stated_sector": "unknown"},
              "stratum": "unknown_sector", "design_weight": 100, "evidence": []}]
     labels = [verdict("a", "CORRECT", ["e"]), verdict("b", "UNVERIFIABLE", [])]
