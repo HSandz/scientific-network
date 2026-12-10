@@ -656,30 +656,6 @@ def check_hybrid_prose(text: str, steps: list[dict[str, Any]], question: str) ->
     return errors
 
 
-_MISSING_SCHEMA: dict[str, Any] = {
-    "type": "object", "required": ["says_missing", "missing"],
-    "properties": {"says_missing": {"type": "boolean"}, "missing": {"type": "string", "maxLength": 200}},
-}
-_MISSING_SYSTEM = (
-    "You read a question and a draft answer to it. Decide from the draft's own words only whether it says that something "
-    "the question asks for was not found, not measured or not in the results, or leaves it out. A zero, a tie, a short "
-    "list, no match, or a note on how much of the collection is covered is an answer, not something missing. Reply with "
-    "JSON: says_missing, and missing: one short English sentence naming what still has to be retrieved, or an empty string."
-)
-
-
-def missing_part(question: str, draft: str, llm: Any) -> str:
-    """What a draft answer itself says it could not find, or an empty string. The draft is never judged right or wrong."""
-    try:
-        read = llm.complete(
-            prompt_version="ask-missing-v1", system=_MISSING_SYSTEM, user=f"Question: {question}\nDraft answer: {draft}",
-            schema=_MISSING_SCHEMA, schema_name="missing_part", max_tokens=120,
-        ).parsed or {}
-    except LLMError:
-        return ""
-    return " ".join(str(read.get("missing") or "").split())[:300] if read.get("says_missing") else ""
-
-
 def write_answer(
     question: str,
     steps: list[dict[str, Any]],
