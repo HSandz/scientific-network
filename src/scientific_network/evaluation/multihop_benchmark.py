@@ -51,6 +51,8 @@ def run(args: argparse.Namespace) -> None:
                          rag_dir=Path("reports/final-exam/rag-v1"), graph_path=None)
     toolset.find_mentions("warm up")
     refs = sorted(read(BENCHMARK / f"{args.split}.jsonl"), key=lambda r: hashlib.sha256(r["question_id"].encode()).hexdigest())
+    if args.only:
+        refs = [r for r in refs if r["question_id"] in args.only.split(",")]
     part, parts = map(int, args.shard.split("/"))
     refs = refs[part - 1::parts]
     args.out.parent.mkdir(parents=True, exist_ok=True)
@@ -131,6 +133,7 @@ def main() -> None:
     r.add_argument("--model", default="qwen3.5-4b-q4_k_m")
     r.add_argument("--thinking", action="store_true")
     r.add_argument("--shard", default="1/1")
+    r.add_argument("--only", default="", help="comma-separated question IDs, to finish a run that was cut off")
     r.add_argument("--workers", type=int, default=1)
     r.add_argument("--limit-s", type=float, default=36_000)
     c = commands.add_parser("compare")

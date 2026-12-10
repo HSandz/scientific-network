@@ -61,12 +61,14 @@ if modal.is_local():
     )
 
 
-@app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=LIMIT_S, retries=0, max_containers=8)
-def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", thinking: bool = False, only: str = "", bench: str = "") -> dict[str, str]:
+@app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=2 * LIMIT_S, retries=0, max_containers=8)
+def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", thinking: bool = False, only: str = "", bench: str = "", limit: int = LIMIT_S) -> dict[str, str]:
     import os
     import time
     import urllib.request
 
+    for old in Path("/out").glob("*.jsonl"):  # Modal may hand this machine a second shard
+        old.unlink()
     started = time.monotonic()
     server = subprocess.Popen(
         ["/app/llama-server", "--model", f"/m/{model}.gguf", "--alias", model, "--n-gpu-layers", "99", "--ctx-size", str(10240 * SLOTS),
@@ -84,10 +86,10 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", 
     print(f"{model}: ready after {time.monotonic() - started:.0f} s, GPU memory {used} MiB", flush=True)
     if used < 2000:
         raise RuntimeError("the model is not on the GPU")
-    left = LIMIT_S - 25 - (time.monotonic() - started)
+    left = limit - 25 - (time.monotonic() - started)
     runs = [subprocess.Popen(
         ["python3", "-m", "scientific_network.evaluation.multihop_benchmark", "run", "--split", bench, "--graph", "/graph.json", "--model", model,
-         "--out", f"/out/{label}-{model[8:10]}.jsonl", "--workers", str(SLOTS), "--shard", shard, "--limit-s", str(left - 30),
+         "--out", f"/out/{label}-{model[8:10]}.jsonl", "--workers", str(SLOTS), "--shard", shard, "--only", only, "--limit-s", str(left - 30),
          *(["--thinking"] if label == "new" else [])], cwd="/new", env={**os.environ, "PYTHONPATH": "src"})
         for label in labels] if bench else [subprocess.Popen(
         ["python3", SCRIPT, "run", "--graph", "/graph.json", "--model", model, "--label", f"{label}-{model[8:10]}",
@@ -96,7 +98,7 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", 
         cwd=f"/{label}", env={**os.environ, "PYTHONPATH": "src"}) for label in labels]
     for process in runs:
         try:
-            process.wait(timeout=max(1.0, LIMIT_S - 20 - (time.monotonic() - started)))
+            process.wait(timeout=max(1.0, limit - 20 - (time.monotonic() - started)))
         except subprocess.TimeoutExpired:
             process.kill()
     print(f"{model}: finished after {time.monotonic() - started:.0f} s", flush=True)
@@ -106,10 +108,10 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", 
 
 @app.local_entrypoint()
 def main(out: str, models: str = "qwen3.5-4b-q4_k_m", sets: str = "", thinking: bool = False, shards: int = 2, only: str = "",
-         labels: str = "base,new", bench: str = "") -> None:
+         labels: str = "base,new", bench: str = "", limit: int = LIMIT_S) -> None:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    jobs = [evaluate.spawn(model, [label], shard, sets, thinking, only, bench) for model in models.split(",") for label in labels.split(",")
+    jobs = [evaluate.spawn(model, [label], shard, sets, thinking, only, bench, limit) for model in models.split(",") for label in labels.split(",")
             for count in [1 if bench and label == "base" else shards] for shard in (f"{n}/{count}" for n in range(1, count + 1))]
     for old in folder.glob("*-4b.jsonl"):
         raise SystemExit(f"{old} exists; choose a new --out folder")
