@@ -25,6 +25,8 @@ GRAPH = ROOT / "data/processed/enriched-graph-v3-public/graph.json"
 CASES = ROOT / "data/manifests/multihop-check-v1/cases.jsonl"
 CASES_V2 = ROOT / "data/manifests/multihop-check-v2/cases.jsonl"
 CASES_V3 = ROOT / "data/manifests/multihop-check-v3/cases.jsonl"
+CASES_V4 = ROOT / "data/manifests/multihop-check-v4/cases.jsonl"
+ALL_CASES = [CASES, CASES_V2, CASES_V3, CASES_V4]
 
 ORG = {"pku": "I20231570", "zju": "I76130692", "nus": "I165932596", "mit": "I63966007", "cmu": "I74973139",
        "kaist": "I157485424", "oxford": "I40120149", "tsinghua": "I99065089"}
@@ -267,16 +269,21 @@ def build_v2(graph_path: Path) -> None:
         print(c["id"], c["shape"], c["question"], "=>", c["answer_names"], round(c["value"], 4), c["parts"])
 
 
-def build_v3(graph_path: Path) -> None:
-    """Fresh questions after v1 and v2 were used: other starting organizations, "partner organization" instead of the
+def build_v3(graph_path: Path, out: Path = CASES_V3, prefix: str = "m3", earlier=(CASES, CASES_V2), shift: int = 0) -> None:
+    """``out``, ``prefix``, ``earlier`` and ``shift`` (which subject goes with which organization) make v4 the same way.
+
+    Fresh questions after v1 and v2 were used: other starting organizations, "partner organization" instead of the
     ambiguous "collaborator", and shapes v2 did not have. Unique answers that a shortcut would not give."""
     raw = graph_path.read_bytes()
     f = Facts(json.loads(raw))
-    asked = " ".join(c["question"] for file in (CASES, CASES_V2) for c in read(file))
-    orgs = [o for o, _ in Counter({o: len(p) for o, p in f.org_papers.items()}).most_common(200)
+    asked = " ".join(c["question"] for file in earlier for c in read(file))
+    orgs = [o for o, _ in Counter({o: len(p) for o, p in f.org_papers.items()}).most_common(200 if not shift else 400)
             if f.name[o] not in OWN_INSTITUTES | MORE_OWN_INSTITUTES and f.name[o] not in asked and len(f.partners(o)) >= 8]
     methods = [m for m, _ in Counter({m: len(p) for m, p in f.links.items() if f.kind[m] == "Method"}).most_common(22)]
     tasks = [t for t, _ in Counter({t: len(p) for t, p in f.links.items() if f.kind[t] == "Task"}).most_common(14)]
+    if shift:  # v3 came out without two organizations of one name; v4 makes sure of it
+        names = Counter(f.name[o] for o in f.org_papers)
+        orgs = [o for o in orgs if names[f.name[o]] == 1]
     cases: list[dict] = []
 
     def top(scores):
@@ -300,7 +307,7 @@ def build_v3(graph_path: Path) -> None:
                 continue
             answers[key] += 1
             made += 1
-            cases.append({"id": f"m3-{len(cases) + 1:02d}", "split": "test", "shape": shape, "hops": hops,
+            cases.append({"id": f"{prefix}-{len(cases) + 1:02d}", "split": "test", "shape": shape, "hops": hops,
                           "question": questions[len(cases) % 2], "answer_ids": ids,
                           "answer_names": [f.name.get(x, x) for x in ids], "value": value, "parts": parts,
                           "skip": [o] if shape == "second-step" else []})
@@ -308,13 +315,13 @@ def build_v3(graph_path: Path) -> None:
             raise ValueError(f"{shape}: only {made} cases")
 
     def partner_method(i, o, n):
-        m = methods[i % len(methods)]
+        m = methods[(i + shift) % len(methods)]
         return ((f"Which partner organization of {n} has the most papers using {f.name[m]}?",
                  f"Tổ chức đối tác nào của {n} có nhiều bài báo dùng {f.name[m]} nhất?"),
                 top(f.orgs(f.links[m], f.partners(o))), [top(f.orgs(f.links[m])), top(f.orgs(f.links[m], [o]))], [])
 
     def partner_task_count(i, o, n):
-        t = tasks[i % len(tasks)]
+        t = tasks[(i + shift) % len(tasks)]
         return ((f"How many papers have the partner organizations of {n} published on {f.name[t]}?",
                  f"Các tổ chức đối tác của {n} đã công bố bao nhiêu bài báo về {f.name[t]}?"),
                 (["#"], len(f.union(f.partners(o)) & f.links[t])),
@@ -327,7 +334,7 @@ def build_v3(graph_path: Path) -> None:
                 top(ranked), [top({x: len(recent(p, 2025)) for x, p in f.org_papers.items()})], [])
 
     def partner_growth(i, o, n):
-        m = methods[(i + 3) % len(methods)]
+        m = methods[(i + 3 + shift) % len(methods)]
         grown = {k: round(v, 12) for k, v in share_growth(f, f.partners(o), m, 2022).items()}
         everyone = {k: round(v, 12) for k, v in share_growth(f, f.org_papers, m, 2022).items()}
         return ((f"Which partner organization of {n} increased its share of {f.name[m]} papers the most after 2022?",
@@ -365,10 +372,10 @@ def build_v3(graph_path: Path) -> None:
             ("closest-partner-method", 5, 2, closest_partner_method), ("second-step", 3, 2, second_step),
             ("control-two-parts", 5, 1, two_parts), ("control-own-method", 5, 1, own_method)):
         fill(shape, count, hops, make)
-    CASES_V3.parent.mkdir(parents=True, exist_ok=True)
-    CASES_V3.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
-    (CASES_V3.parent / "receipt.json").write_text(json.dumps({
-        "cases_sha256": hashlib.sha256(CASES_V3.read_bytes()).hexdigest(), "graph_sha256": hashlib.sha256(raw).hexdigest(),
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    (out.parent / "receipt.json").write_text(json.dumps({
+        "cases_sha256": hashlib.sha256(out.read_bytes()).hexdigest(), "graph_sha256": hashlib.sha256(raw).hexdigest(),
         "cases": len(cases), "author": "claude-opus-5-5 (AI-written templates, references counted from the graph)",
     }, indent=2) + "\n")
     for c in cases:
@@ -449,7 +456,7 @@ def correct(case: dict, record: dict) -> bool:
 
 
 def score(paths: list[Path]) -> None:
-    cases = {c["id"]: c for file in (CASES, CASES_V2, CASES_V3) if file.exists() for c in read(file)}
+    cases = {c["id"]: c for file in ALL_CASES if file.exists() for c in read(file)}
     for path in paths:
         records = read(path)
         marks = [(cases[r["id"]], correct(cases[r["id"]], r)) for r in records]
@@ -466,7 +473,7 @@ def score(paths: list[Path]) -> None:
 
 def compare(old: Path, new: Path, prefix: str = "") -> None:
     """Paired result on the questions both versions finished."""
-    cases = {c["id"]: c for file in (CASES, CASES_V2, CASES_V3) if file.exists() for c in read(file)}
+    cases = {c["id"]: c for file in ALL_CASES if file.exists() for c in read(file)}
     marks = [{(r["id"], r["run"]): (correct(cases[r["id"]], r), r) for r in read(path) if "error" not in r and r["id"].startswith(prefix)} for path in (old, new)]
     shared = sorted(set(marks[0]) & set(marks[1]))
     print(f"\n{old.stem} -> {new.stem}: {len(shared)} answered by both")
@@ -492,10 +499,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     b = commands.add_parser("build")
     b.add_argument("--graph", type=Path, default=GRAPH)
-    b.add_argument("--set", choices=("v1", "v2", "v3"), default="v1")
+    b.add_argument("--set", choices=("v1", "v2", "v3", "v4"), default="v1")
     r = commands.add_parser("run")
     r.add_argument("--graph", type=Path, default=GRAPH)
-    r.add_argument("--cases", type=Path, nargs="+", default=[CASES, CASES_V2, CASES_V3])
+    r.add_argument("--cases", type=Path, nargs="+", default=ALL_CASES)
     r.add_argument("--url", default="http://127.0.0.1:8080/v1")
     r.add_argument("--model", default="qwen3.5-4b-q4_k_m")
     r.add_argument("--label", required=True)
@@ -513,7 +520,8 @@ def main() -> None:
     c.add_argument("--prefix", default="", help="question ids to compare, such as m3")
     args = parser.parse_args()
     if args.command == "build":
-        {"v1": build, "v2": build_v2, "v3": build_v3}[args.set](args.graph)
+        {"v1": build, "v2": build_v2, "v3": build_v3, "v4": lambda graph: build_v3(
+            graph, CASES_V4, "m4", (CASES, CASES_V2, CASES_V3), shift=5)}[args.set](args.graph)
     elif args.command == "run":
         run(args)
     elif args.command == "compare":
