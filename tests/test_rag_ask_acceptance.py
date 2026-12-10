@@ -319,6 +319,7 @@ def test_the_plan_comes_before_the_calls_and_is_shown_again_in_the_next_round(to
     first, second = result["_llm"].decisions()
     assert "Your plan:" not in first and f"Your plan: 1. {steps[0]} 2. {steps[1]}" in second
     assert result["agent"]["plan"] == steps
+    assert ["plan" in c["schema"]["properties"] for c in result["_llm"].calls if c["schema"]] == [True, False]
 
 
 def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):

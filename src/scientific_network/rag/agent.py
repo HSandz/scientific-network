@@ -102,16 +102,22 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
-    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
+def decision_schema(retrieved: bool, *, reconsidering: bool = False, planned: bool = False) -> dict[str, Any]:
+    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen.
+
+    The plan is written once: rewritten after results, it drifts from the question."""
+    schema = DECISION_SCHEMA
+    if planned:
+        schema = {**schema, "required": [k for k in schema["required"] if k != "plan"],
+                  "properties": {k: v for k, v in schema["properties"].items() if k != "plan"}}
     if retrieved and not reconsidering:
-        return DECISION_SCHEMA
-    properties = DECISION_SCHEMA["properties"]
+        return schema
+    properties = schema["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
+    return {**schema, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -124,10 +130,11 @@ def system_prompt() -> str:
         '"plan": [what to find, in order], "action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
         '"then": "answer"|"continue", "answer_steps": [step numbers], "message": text}\n'
         "- plan: split the question into what must be found, in order, without tool names; a direct question is one "
-        "item. An item about what an earlier item finds says so: 'for all of 1' when it measures or compares every "
-        "entity found, 'for the top one of 1' when it follows a single one. Its call then takes \"$stepN.ids\" or "
+        "item, and looking a name up is not an item. An item about what an earlier item finds says so: 'for all of 1' when it measures or compares every "
+        "entity found (all their papers, not only those shared with the start), 'for the top one of 1' when it follows "
+        "a single one. Its call then takes \"$stepN.ids\" or "
         "\"$stepN.ids[0]\" of the step that found them, never the name the question started from. Separate parts do "
-        "not refer to each other. In later replies repeat the plan and run the items that have no result yet.\n"
+        "not refer to each other. Later replies have no plan field: run the items of your plan that have no result yet.\n"
         "- call_tools: run 'calls' in order. Include the query that answers the question in the same reply as "
         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
         "read them before deciding what to do next.\n"
@@ -892,7 +899,7 @@ def stream_ask(
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, planned=bool(plan)),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except LLMError as error:
@@ -915,7 +922,7 @@ def stream_ask(
             run.said = f"{question}\n{standalone}\n{earlier}"
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
-        plan = list(decided.get("plan") or plan)
+        plan = plan or list(decided.get("plan") or [])
         action, calls = decided["action"], list(decided["calls"])
         if forced and rounds == 1 and action in ("call_tools", "answer"):
             if not any(c["tool"] == forced for c in calls):
