@@ -254,6 +254,38 @@ def test_multi_hop_ranks_the_collaborators_the_first_step_found(toolset):
     assert 3 in result["steps"][3]["depends_on"]
 
 
+DROPPED_PARTNERS = (
+    find("Alpha University", "Organization"), find("graph neural networks", "Method"),
+    ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"], "target_labels": ["Organization"]}),
+    ("aggregate", {"entity_ids": "$step1.ids", "by": "organization", "filters": {"method_id": "$step2.ids[0]"}}),
+)
+
+
+def test_a_chain_that_dropped_the_set_it_found_is_replanned_once(toolset):
+    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
+                 decide(*DROPPED_PARTNERS),
+                 decide(("aggregate", {"entity_ids": "$step3.ids", "by": "organization",
+                                       "filters": {"method_id": "$step2.ids[0]"}})) | {"answer_steps": [5]})
+    assert "step 3 found 2 entities" in result["_llm"].decisions()[1]
+    assert result["answer_steps"] == [5] and 3 in result["steps"][4]["depends_on"]
+    assert {r["id"] for r in result["steps"][4]["rows"]} <= {ORG["beta"], ORG["gamma"]}
+    assert result["agent"]["chain_rechecked"] and result["outcome"] == "answered" and "assumptions" not in result
+
+
+def test_separate_parts_survive_the_chain_check_and_it_never_repeats(toolset):
+    result = ask(toolset, "How many GNN papers has Alpha University, and who are its collaborators?",
+                 decide(*DROPPED_PARTNERS), decide(action="answer") | {"answer_steps": [3, 4]})
+    assert result["answer_steps"] == [3, 4] and result["outcome"] == "answered"
+    assert len(result["_llm"].decisions()) == 2
+
+
+def test_a_complete_chain_costs_no_extra_planning(toolset):
+    result = ask(toolset, "Which of Alpha University's collaborators work on graph neural networks?",
+                 decide(*DROPPED_PARTNERS[:3], ("aggregate", {"entity_ids": "$step3.ids", "by": "organization",
+                                                              "filters": {"method_id": "$step2.ids[0]"}})))
+    assert result["agent"]["rounds"] == 1 and not result["agent"]["chain_rechecked"]
+
+
 def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
     result = ask(toolset, "Rank Alpha's collaborators by their publications",
                  decide(find("Alpha University", "Organization"),
