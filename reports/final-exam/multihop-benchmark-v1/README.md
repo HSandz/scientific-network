@@ -26,6 +26,34 @@ Same model and settings as dev, commit `8fdad4d`, fixed before the run.
   run again. One machine was stopped by Modal and its questions restarted before any of its results were saved.
 - The test set is now used: it cannot serve as an untouched test for a later change.
 
+## Why the side check showed a large gain and this benchmark does not
+
+On the side check (`multihop-check-v1` to `-v5`, [experiments](../multihop-experiments-v1/README.md)) thinking went 62 -> 95 of 131
+multi-hop questions. One mechanism fits both results: **with thinking the model takes more steps.** Found after the runs, from the
+stored answers, so it is an explanation and not a test.
+
+| Multi-hop questions | Off: at most one successful step | On | Mean successful steps |
+|---|---|---|---|
+| Side check, 131 | 47 | 3 | 1.64 -> 2.48 |
+| Benchmark test, 26 | 18 | 11 | 1.27 -> 1.85 |
+
+- The side check was written around one known weakness: find the partners of X, then measure them. The answer always needs the
+  second step, so more steps mostly help (`partner-method` 2 -> 10 of 15, `second-step` 1 -> 8 of 9).
+- The benchmark mixes 22 templates. Where papers must be collected and then counted, thinking helps here too. Where the graph already
+  stores the link, a short route is right and the longer one through papers goes wrong (T3e, T2c, T1f):
+
+| Dev and test together (81 questions) | n | off | on |
+|---|---|---|---|
+| Papers must be collected or counted | 53 | 0.683 | 0.876 |
+| Answer lies on stored links (T1a, T1b, T1e, T1f, T1h, T2c, T2d, T3e) | 28 | 0.856 | 0.686 |
+
+- 15 of the 41 test questions are one-hop and already scored 1.000 without thinking, so they could only fall.
+- The scoring differs (the check also rejects an answer that denies the data) but is not the cause: fully right answers on the
+  benchmark's multi-hop test questions are flat as well, 15 -> 16 of 26.
+
+The side check's 4 -> 12 of 30 is another comparison: `main` against the fixes of this branch, thinking off. Those fixes have not
+been measured against `main` on this benchmark.
+
 ## Dev, thinking off against on (10 December 2026)
 
 Qwen3.5-4B Q4_K_M, temperature 0, commit `965b071`, 16 questions at once on Modal L4, at most 1,024 reasoning tokens a reply.
