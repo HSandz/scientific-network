@@ -20,7 +20,8 @@ MODELS = {
                           "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"),
 }
 DATA = "https://github.com/HSandz/scientific-network/releases/download/data-v1/research-trend-navigator-data-v1.tar.gz"
-GRAPH_SHA = "9a0d55ade3cc5954267ee3cfc73d46e11476b5fafe359852cf64354c5f4f0f11"
+# The released file; nodes, edges and affiliations equal those the references were counted from.
+GRAPH_SHA = "445bd8178d3bd5c943c7fe3b3bc582fee174c49988c1bbfe74e3196c1d5f2715"
 PATHS = ["src", "configs", "reports/final-exam/rag-v1", "reports/final-exam/analysis-v2",
          "data/manifests/multihop-check-v1", "data/manifests/multihop-check-v2", "apps/research-explorer/scripts/ask_multihop_eval.py"]
 SCRIPT = "apps/research-explorer/scripts/ask_multihop_eval.py"
