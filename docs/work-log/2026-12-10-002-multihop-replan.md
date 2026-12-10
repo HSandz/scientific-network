@@ -93,3 +93,6 @@ Next: the user decides whether to confirm on a new question set. Ask the user be
   1.000 -> 0.876, three hops 0.700 -> 0.400. No overall gain, so thinking stays off by default.
 - Modal cost of this whole entry: 2.67 USD billed so far on 10 December. No container left.
 - Next: type check and browser test of the new setting; the user decides on merging.
+- The user then asked for one combined set: `multihop-combined-v1`, 275 questions, one right/wrong rule, stored answers only:
+  165 -> 206 right (multi-hop 93 -> 130 of 196). Reported with its two parts, because the gain comes mostly from the chain part.
+- Push was refused by GitHub (commit email is private); waiting for the user.
