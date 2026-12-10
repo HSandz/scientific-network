@@ -309,6 +309,18 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
     assert result["answer_steps"] == [2, 3]
 
 
+def test_the_plan_comes_before_the_calls_and_is_shown_again_in_the_next_round(toolset):
+    fields = list(agent.DECISION_SCHEMA["properties"])
+    assert fields.index("plan") < fields.index("calls") and "plan" in agent.DECISION_SCHEMA["required"]
+    steps = ["the collaborators of Alpha University", "for all of 1, the one with most papers"]
+    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
+                 decide(*PARTNERS_OF_ALPHA, then="continue") | {"plan": steps},
+                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
+    first, second = result["_llm"].decisions()
+    assert "Your plan:" not in first and f"Your plan: 1. {steps[0]} 2. {steps[1]}" in second
+    assert result["agent"]["plan"] == steps
+
+
 def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
     result = ask(toolset, "How many papers did Alpha's collaborators publish?",
                  decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
@@ -799,7 +811,7 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
     from scientific_network.rag.agent import decision_schema
 
     schema = decision_schema(False)
-    assert set(schema["required"]) == {"language", "question", "action", "calls", "then", "message", "answer_steps"}
+    assert set(schema["required"]) == {"language", "question", "plan", "action", "calls", "then", "message", "answer_steps"}
     branches = {branch["properties"]["tool"]["const"]: branch["properties"]["args"]
                 for branch in schema["properties"]["calls"]["items"]["anyOf"]}
     assert branches["series"]["additionalProperties"] is False
