@@ -309,6 +309,15 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
     assert result["answer_steps"] == [2, 3]
 
 
+def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
+    result = ask(toolset, "How many papers did Alpha's collaborators publish?",
+                 decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
+    expected = reference_papers("beta") | reference_papers("gamma")
+    assert len(expected) < len(PAPERS)
+    assert result["steps"][-1]["population_papers"] == len(expected)
+    assert f"over {len(expected)} distinct papers" in result["steps"][-1]["note"]
+
+
 def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
     result = ask(toolset, "Rank Alpha's collaborators by their publications",
                  decide(find("Alpha University", "Organization"),

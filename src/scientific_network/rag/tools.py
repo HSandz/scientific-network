@@ -2557,6 +2557,8 @@ class RAGToolset:
                     rank_here, previous = position, row[value_key]
                 row["rank"] = rank_here
         total_groups = len(rows)
+        # With named groups, what was counted is their papers, not everything the filters match.
+        counted = set().union(*groups.values()) if wanted_groups else base
         shown = rows if grouping == "year" else rows[:lim]
         context_rows = [] if grouping == "year" or wanted_groups else [
             r for r in rows[len(shown):CONTEXT_SIZE] if r["paper_count"]
@@ -2604,7 +2606,7 @@ class RAGToolset:
                 note += " This measures the named organization's own output. Use neighbors for its collaboration partners."
         else:
             noun = plural if total_groups != 1 else grouping
-            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(base)} distinct papers ({scope})."
+            note = f"Ranked {total_groups} {noun} by {METRIC_LABELS[value_key].lower()} over {len(counted)} distinct papers ({scope})."
             if total_groups > len(shown):
                 note += f" The rows show the top {len(shown)}."
             if len(shown) < total_groups and rows[len(shown)][value_key] == shown[-1][value_key]:
@@ -2659,7 +2661,7 @@ class RAGToolset:
             metric=value_key,
             metric_label=METRIC_LABELS[value_key],
             total_count=total_groups,
-            population_papers=len(base),
+            population_papers=len(counted),
             basis=basis,
             caveats=caveats,
             context_rows=context_rows if nonzero else [],
