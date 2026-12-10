@@ -80,3 +80,13 @@ multi-hop 62/131 -> 95/131 (46 better, 13 worse), controls 45/49 -> 49/49, 12 mu
 31 s -> 90 to 154 s under 16 parallel. Details and limits: attempt 11 in the experiments README.
 Two Modal runs; no container left. The GPU cost of all runs in this entry is about 2 to 3 USD (estimate from machine seconds).
 Next: the user decides whether to confirm on a new question set. Ask the user before any further GPU run.
+
+## Addendum, later on 10 December: one benchmark, thinking option
+
+- The user chose the existing Plan-on-Graph sets over the `multihop-check` sets: `multihop-benchmark-v1`, 42 dev (`qa-benchmark-v2`)
+  and 41 test (`qa-benchmark-v3`), both regenerated identically from the graph. Main metric: mean score (set F1 or exact).
+- Ask has an optional "Think before answering", off by default (`ed9f08f`, `8eced8e`, `d9d3238`). Python tests pass apart from the 5
+  known failures. The front-end type check and browser tests were **not run** (packages not installed). Hosted 9B not tried.
+- Dev, 4B, off -> on: all 0.736 -> 0.869 (40 questions), multi-hop 0.635 -> 0.830 (25); both intervals include zero; two
+  questions unfinished. Details: `reports/final-exam/multihop-benchmark-v1/README.md`. Test set not run.
+- Next: the user decides whether to run the test set once.

@@ -99,6 +99,7 @@ def compare(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> str:
     """Method ``a`` against ``b``, on the questions both finished."""
     first, second = ({r["question_id"]: r for r in rows if "score" in r} for rows in (a, b))
     both = sorted(first.keys() & second.keys())
+    asked = len({r["question_id"] for r in (*a, *b)})  # a question killed at the time limit leaves no row
     lines = ["| Questions | n | before | after | difference [95% interval] | better / worse | fully right |", "|---|---|---|---|---|---|---|"]
     groups = [("All", both), ("Multi-hop", [q for q in both if first[q]["hops"] != "1"])]
     groups += [(f"{h} hop", [q for q in both if first[q]["hops"] == h]) for h in "123"]
@@ -113,7 +114,7 @@ def compare(a: list[dict[str, Any]], b: list[dict[str, Any]]) -> str:
     for name, rows in (("before", a), ("after", b)):
         done = [r for r in rows if "score" in r]
         numbers = [r["number_in_text"] for r in done if r.get("number_in_text") is not None]
-        lines.append(f"\n{name}: {len(done)} finished, {len(rows) - len(done)} unfinished, {sum('error' in r for r in done)} errors; "
+        lines.append(f"\n{name}: {len(done)} finished, {asked - len(done)} unfinished, {sum('error' in r for r in done)} errors; "
                      f"number or year in the text {sum(numbers)}/{len(numbers)}; median {median(r['seconds'] for r in done):.0f} s, "
                      f"{median(r['tokens'] for r in done):.0f} tokens")
     return "\n".join(lines)
