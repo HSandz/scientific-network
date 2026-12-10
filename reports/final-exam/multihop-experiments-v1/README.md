@@ -27,11 +27,25 @@ Scores are right answers on multi-hop questions, `before -> after` in the same r
 | 8 | Structured plan (`find`, `from`, `kind`) and no answer while the plan is longer than the executed chain | [patch](code/08-structured-plan-with-finish-check.patch) | 28 -> 20 of 83 | Dropped: the 4B model wrote empty plans (one item four times, `from` always empty), so the check never fired |
 | 9 | Read the `INCOMPLETE:` mark anywhere in the text | [patch](code/09-missing-data-mark-anywhere.patch) | with 2, on top of 3 and 4: 30 -> 33 of 83 (two runs; within noise) | **Kept**, on the user's advice. Fires on 20 of 153, 9 then right |
 | 10 | Tell the writer which earlier result a step measures (`starts_from`) | [patch](code/10-step-origin-for-the-writer.patch) | 43 -> 52 of 113 | **Kept**: the writer saw only the last step and denied right answers |
+| 11 | Let the model reason before each reply (Qwen thinking, at most 1,024 tokens a reply); no change to Ask itself | option `--thinking` of the check, `258c35a` | 62 -> 95 of 131 (46 better, 13 worse) | **Best result so far, not adopted**: about 3 to 5 times slower, seen questions only (below) |
 
 Whole version against `main`: [final-against-main.patch](code/final-against-main.patch). Full plan version (5 to 8):
 [plan-full-against-main.patch](code/plan-full-against-main.patch).
 
 Not finished: Colab T4 (llama.cpp did not find the GPU libraries; moved to Modal) and Qwen3.5-9B (stopped by the user).
+
+## Attempt 11: reasoning on
+
+Same code (`39f4ac9`), all 193 questions of v1 to v5, reasoning off against on. Every one of the 568 replies did contain reasoning.
+
+- Multi-hop 62/131 -> 95/131 (46 better, 13 worse, sign test p < 0.001). Controls 45/49 -> 49/49.
+- 12 multi-hop questions did not finish with reasoning, even after one more run. Reasoning off got all 12 wrong too, so
+  counting them as wrong gives 62/143 -> 95/143.
+- By set: v3 12 -> 22 of 28, v4 13 -> 20 of 28, v5 9 -> 23 of 27, but v2 only 23 -> 24 of 39 (9 better, 8 worse).
+- Time per question, 16 in parallel on one L4: median 31 s off; 90 s on in the first run and 154 s in the second, which held
+  the slow questions. This is load, not what one user waits; that was not measured.
+- All these questions had been used or seen before. Reasoning was not tuned on them, but a number for the report needs a new set.
+- 4B only. The hosted 9B was not tried.
 
 ## Earlier Plan-on-Graph branch
 
@@ -90,9 +104,11 @@ They do not show that the idea fails on 9B.
 | run7 | new | `39f4ac9` | 52/113 | 37/39 | 0 |
 | final-v5 | base | `f69bc3f` | 4/30 | 9/10 | 0 |
 | final-v5 | new | `39f4ac9` | 12/30 | 8/10 | 0 |
+| thinking | base | `258c35a` | 62/143 | 45/49 | 0 |
+| thinking | new | `258c35a` | 95/131 | 49/49 | 12 |
 
-Multi-hop questions: run 1 uses v1 and v2; runs 2 to 5 v1 to v3; run 7 v1 to v4; `final-v4` and `final-v5` one set each. The
-Tsinghua demo question is not counted. There is no run 6.
+Multi-hop questions: run 1 uses v1 and v2; runs 2 to 5 v1 to v3; run 7 v1 to v4; `final-v4` and `final-v5` one set each. `thinking`
+uses v1 to v5, base = reasoning off and new = reasoning on at one commit. The Tsinghua demo question is not counted. There is no run 6.
 
 ## Papers behind the attempts
 

@@ -72,3 +72,11 @@ All attempts, code and per-question results: [multi-hop experiments](../../repor
 - The scores above this section use the first scoring rule, which accepted answers that said the data was missing. Strictly
   the first run is 17/53 -> 15/53.
 - The message of `8070836` ("never used, 0 of 113") is wrong: the mark was written mid-text and the code missed it.
+
+## Addendum, 19:05 +07:00: model reasoning on
+
+Evaluation option only (`258c35a`, `73245dc`); Ask is unchanged. Qwen3.5-4B, 193 seen questions, reasoning off -> on:
+multi-hop 62/131 -> 95/131 (46 better, 13 worse), controls 45/49 -> 49/49, 12 multi-hop questions unfinished. Median time
+31 s -> 90 to 154 s under 16 parallel. Details and limits: attempt 11 in the experiments README.
+Two Modal runs; no container left. The GPU cost of all runs in this entry is about 2 to 3 USD (estimate from machine seconds).
+Next: the user decides whether to confirm on a new question set. Ask the user before any further GPU run.

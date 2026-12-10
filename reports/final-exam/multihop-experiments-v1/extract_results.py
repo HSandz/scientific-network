@@ -18,8 +18,20 @@ RUNS = ROOT / "reports/runs/WORK-2026-12-10-002"
 FOLDERS = {"run1": ("", "f69bc3f", "a7f9a81"), "run2": ("run2", "f69bc3f", "dd35dfe"), "run3": ("run3", "19cb3ed", "c51e50a"),
            "run4": ("run4", "00cb16b", "e3aea1a"), "run5": ("run5", "19cb3ed", "ab31817"),
            "final-v4": ("final-v4", "f69bc3f", "75d34ed"), "run7": ("run7", "10c1ea0", "39f4ac9"),
-           "final-v5": ("final-v5", "f69bc3f", "39f4ac9")}
+           "final-v5": ("final-v5", "f69bc3f", "39f4ac9"),
+           "thinking": ("thinking", "258c35a", "258c35a")}  # base: reasoning off, new: reasoning on
 CASES = {c["id"]: c for path in check.ALL_CASES for c in check.read(path)}
+
+
+def answers(source: Path) -> list[dict]:
+    """The rows of one run; ``<folder>-rest`` holds the questions that were cut off and run again."""
+    rows = check.read(source)
+    rest = source.parent.with_name(source.parent.name + "-rest") / source.name
+    if rest.exists():
+        rows = [r for r in rows if not r.get("error")] + check.read(rest)
+        asked = {r["id"] for r in check.read(source.with_name("base-4b.jsonl"))}
+        rows += [{"id": i, "run": 0, "error": "not finished"} for i in sorted(asked - {r["id"] for r in rows})]
+    return rows
 
 
 def main() -> None:
@@ -31,7 +43,7 @@ def main() -> None:
             if not source.exists():
                 continue
             lines, marks = [], {"multi": [], "control": []}
-            for r in sorted(check.read(source), key=lambda r: (r["id"], r["run"])):
+            for r in sorted(answers(source), key=lambda r: (r["id"], r["run"])):
                 case, done = CASES[r["id"]], not r.get("error")
                 right = done and check.correct(case, r)
                 if done and case["split"] == "test":
