@@ -364,7 +364,7 @@ export const App: React.FC = () => {
   return (
     <>
       <div ref={shellRef} data-testid="workspace-shell" className="contents">
-        <AppShell route={route} fullBleed={fullBleed}>
+        <AppShell route={route} fullBleed={fullBleed} candidate={health.data?.release_status === "candidate-staging"}>
           <React.Suspense fallback={fallback}>{page}</React.Suspense>
         </AppShell>
       </div>

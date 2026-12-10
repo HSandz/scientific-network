@@ -53,7 +53,7 @@ const MapMethodNote: React.FC<{ n2Note?: string }> = ({ n2Note }) => (
     </p>
     <p>Cluster names and reports written by a language model are marked AI-generated. Where a cluster has no readable name, its most characteristic terms are shown.</p>
     {n2Note && <p>{n2Note}</p>}
-    <p className="muted">Subject labels were extracted from paper text and checked by an AI reviewer (AI-assessed), not by human annotators.</p>
+    <p className="muted">Subject labels use paper text. About lists the evaluations available for the selected graph.</p>
   </>
 );
 

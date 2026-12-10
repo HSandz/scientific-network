@@ -31,6 +31,7 @@ class ArtifactStore:
         topic_eval_path: Path | None = None,
         historical_topic_reuse_path: Path | None = None,
         ledger_sqlite_path: Path | None = None,
+        candidate: bool = False,
     ) -> None:
         self.summary_path = summary_path
         self.analysis_path = analysis_path
@@ -38,6 +39,7 @@ class ArtifactStore:
         self.audit_results_path = audit_results_path
         self.graph_artifact_path = graph_artifact_path
         self.ledger_sqlite_path = ledger_sqlite_path
+        self.candidate = candidate
         self.quality_config_path = quality_config_path or (
             REPO_ROOT / "configs" / "quality-agent-release-v2.yaml"
         )
@@ -95,13 +97,13 @@ class ArtifactStore:
             self.summary_data = json.loads(self.summary_path.read_bytes())
         if self.network_views_path.exists():
             self.network_views_data = json.loads(self.network_views_path.read_bytes())
-        if self.audit_results_path.exists():
+        if not self.candidate and self.audit_results_path.exists():
             self.audit_results_data = json.loads(self.audit_results_path.read_bytes())
-        if self.quality_config_path.exists():
+        if not self.candidate and self.quality_config_path.exists():
             self.quality_config_data = yaml.safe_load(self.quality_config_path.read_text(encoding="utf-8")) or {}
-        if self.topic_eval_path.exists():
+        if not self.candidate and self.topic_eval_path.exists():
             self.topic_eval_data = json.loads(self.topic_eval_path.read_bytes())
-        if self.historical_topic_reuse_path.exists():
+        if not self.candidate and self.historical_topic_reuse_path.exists():
             self.historical_topic_reuse_data = json.loads(self.historical_topic_reuse_path.read_bytes())
         if self.analysis_path.exists():
             self.analysis_data = json.loads(self.analysis_path.read_bytes())

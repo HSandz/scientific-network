@@ -31,7 +31,7 @@ const MEASURES: Record<string, string> = {
 const num = (v: unknown, d = 0) => (typeof v === "number" ? v.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 const small = (v: unknown) => (typeof v === "number" ? (v < 0.001 ? v.toFixed(4) : v < 0.1 ? v.toFixed(3) : v.toFixed(2)) : "–");
 
-const NetworkMethodNote: React.FC<{ clustering?: string; config?: string; graph?: string }> = ({ clustering, config, graph }) => (
+const NetworkMethodNote: React.FC<{ clustering?: string; config?: string; graph?: string; candidate?: boolean }> = ({ clustering, config, graph, candidate }) => (
   <>
     <p>
       A network is a <b>small world</b> when its nodes form much tighter groups than chance would give, while the average number of steps between two nodes stays close to a random
@@ -49,7 +49,8 @@ const NetworkMethodNote: React.FC<{ clustering?: string; config?: string; graph?
       collection and are fragile because few such links exist.
     </p>
     <p className="muted">
-      Analysis {config} on graph {graph}. Entity extraction was checked by an AI reviewer (AI-assessed), not by human annotators.
+      Analysis {config} on graph {graph}.{" "}
+      {candidate ? "Candidate extraction quality is unmeasured." : "Entity extraction was checked by an AI reviewer (AI-assessed), not by human annotators."}
     </p>
   </>
 );
@@ -106,7 +107,7 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
               ))}
             </div>
             <MethodDrawer testId="network-how">
-              <NetworkMethodNote clustering={data.clustering_definition as string} config={data.config_version as string} graph={data.graph_version as string} />
+              <NetworkMethodNote clustering={data.clustering_definition as string} config={data.config_version as string} graph={data.graph_version as string} candidate={data.release_status === "candidate-staging"} />
             </MethodDrawer>
           </div>
 
@@ -285,12 +286,12 @@ export const NetworkSciencePage: React.FC<NetworkSciencePageProps> = ({ onOpenNo
       {releaseSections && (
         <Section
           id="release-checks"
-          title="Checks on the frozen release graph (v4)"
+          title={data?.release_status === "candidate-staging" ? "Checks on the candidate base graph" : "Checks on the frozen release graph (v4)"}
           hint="Analyses that exist only for the earlier release graph, which has no extracted methods, tasks or datasets: how far collaboration results survive stricter evidence, how academia and industry work together, and citation patterns."
           testId="network-release-checks"
         >
           <AppLink to={pathFor("network", "release")} className="textlink" data-testid="network-view-release">
-            Open the full v4 release report
+            {data?.release_status === "candidate-staging" ? "Open the candidate base analysis" : "Open the full v4 release report"}
           </AppLink>
           <div className="release-embed">{releaseSections}</div>
         </Section>

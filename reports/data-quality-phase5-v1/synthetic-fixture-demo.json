@@ -1,0 +1,46 @@
+{
+  "is_synthetic": true,
+  "task": "part_of",
+  "is_census": false,
+  "population_n": 100,
+  "packets": [
+    {"unit_id": "syn:edge:1", "stratum": "all", "design_weight": 25.0, "evidence": [{"evidence_id": "syn:ev:1"}]},
+    {"unit_id": "syn:edge:2", "stratum": "all", "design_weight": 25.0, "evidence": [{"evidence_id": "syn:ev:2"}]},
+    {"unit_id": "syn:edge:3", "stratum": "all", "design_weight": 25.0, "evidence": [{"evidence_id": "syn:ev:3"}]},
+    {"unit_id": "syn:edge:4", "stratum": "all", "design_weight": 25.0, "evidence": [{"evidence_id": "syn:ev:4"}]}
+  ],
+  "verdicts": [
+    {
+      "unit_id": "syn:edge:1",
+      "verdict": "CORRECT",
+      "evidence_refs": ["syn:ev:1"],
+      "reason_code": "supported_hierarchy",
+      "justification": "Synthetic match.",
+      "reviewer_metadata": {"reviewer_id": "syn-a", "model_family": "synthetic", "model_id": "syn-1", "provider": "local", "run_id": "run-1", "timestamp": "2026-12-10T00:00:00Z"}
+    },
+    {
+      "unit_id": "syn:edge:2",
+      "verdict": "CORRECT",
+      "evidence_refs": ["syn:ev:2"],
+      "reason_code": "supported_hierarchy",
+      "justification": "Synthetic match.",
+      "reviewer_metadata": {"reviewer_id": "syn-a", "model_family": "synthetic", "model_id": "syn-1", "provider": "local", "run_id": "run-1", "timestamp": "2026-12-10T00:00:00Z"}
+    },
+    {
+      "unit_id": "syn:edge:3",
+      "verdict": "INCORRECT",
+      "evidence_refs": ["syn:ev:3"],
+      "reason_code": "wrong_parent",
+      "justification": "Synthetic mismatch.",
+      "reviewer_metadata": {"reviewer_id": "syn-a", "model_family": "synthetic", "model_id": "syn-1", "provider": "local", "run_id": "run-1", "timestamp": "2026-12-10T00:00:00Z"}
+    },
+    {
+      "unit_id": "syn:edge:4",
+      "verdict": "UNVERIFIABLE",
+      "evidence_refs": [],
+      "reason_code": "insufficient_evidence",
+      "justification": "Synthetic unclear.",
+      "reviewer_metadata": {"reviewer_id": "syn-a", "model_family": "synthetic", "model_id": "syn-1", "provider": "local", "run_id": "run-1", "timestamp": "2026-12-10T00:00:00Z"}
+    }
+  ]
+}

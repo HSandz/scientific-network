@@ -166,6 +166,7 @@ class ExplorerService:
     def __init__(self, repo: Neo4jRepository, store: ArtifactStore) -> None:
         self.repo = repo
         self.store = store
+        self.candidate = getattr(getattr(repo, "settings", None), "candidate_bundle", None)
         self._overview_cache: dict[tuple[int, int], OverviewResponse] = {}
 
     def get_health(self) -> HealthResponse:
@@ -187,6 +188,9 @@ class ExplorerService:
             rag_index_nodes=inv.get("rag_index_nodes", {}),
             rag_index_total_nodes=inv.get("rag_index_total_nodes", 0),
             warnings=inv["warnings"],
+            release_status=self.candidate["status"] if self.candidate else None,
+            expected_graph_sha256=self.candidate["graph_sha256"] if self.candidate else None,
+            index_version=self.candidate["index_version"] if self.candidate else None,
             artifacts={
                 "summary_json": bool(self.store.summary_data),
                 "analysis_json": bool(self.store.analysis_data),
@@ -486,11 +490,13 @@ class ExplorerService:
             for node in nodes:
                 node["papers"] = counts.get(node["id"], node["papers"])
             cached = OverviewResponse(
-                graph_version=EXPECTED_ENRICHED_GRAPH_VERSION,
-                full_node_count=EXPECTED_ENRICHED_TOTAL_NODES,
-                full_edge_count=EXPECTED_ENRICHED_TOTAL_EDGES,
+                graph_version=self.candidate["graph_version"] if self.candidate else EXPECTED_ENRICHED_GRAPH_VERSION,
+                full_node_count=sum(self.candidate["nodes_by_label"].values()) if self.candidate else EXPECTED_ENRICHED_TOTAL_NODES,
+                full_edge_count=sum(self.candidate["edges_by_relation"].values()) if self.candidate else EXPECTED_ENRICHED_TOTAL_EDGES,
                 link_meaning="Papers that mention both. Not a link stored in the graph.",
-                evidence_note="Method, task and dataset mentions are extracted by a language model and AI-assessed.",
+                evidence_note=("Method, task and dataset mentions use the candidate extraction layer. "
+                               "Candidate semantic quality is unmeasured." if self.candidate else
+                               "Method, task and dataset mentions are extracted by a language model and AI-assessed."),
                 thresholds={
                     "methods": methods,
                     "tasks_per_method": tasks_per_method,
@@ -544,7 +550,8 @@ class ExplorerService:
                 edges_by_kind["wikidata"] = wikidata_cnt
             if aggregated_cnt:
                 edges_by_kind["aggregated"] = aggregated_cnt
-            gv = EXPECTED_ENRICHED_GRAPH_VERSION if supports_enriched else summary["graph_version"]
+            gv = inv["expected_graph_version"] if self.candidate else (
+                EXPECTED_ENRICHED_GRAPH_VERSION if supports_enriched else summary["graph_version"])
 
         quality_summary = self._build_quality_contract()
 
@@ -552,7 +559,7 @@ class ExplorerService:
             graph_version=gv,
             graph_mode=effective,
             supports_enriched=supports_enriched,
-            graph_sha256=summary["graph_sha256"],
+            graph_sha256=self.candidate["graph_sha256"] if self.candidate and effective == "enriched" else summary["graph_sha256"],
             database_verified=inv["database_verified"],
             warnings=inv["warnings"],
             nodes_by_label=nodes_by_label,
@@ -565,7 +572,14 @@ class ExplorerService:
             resolved_core_researchers=counts["resolved_core_researchers"],
             quality=quality_summary,
             size_gates=summary.get("size_gates", {}),
-            scientific_caveats=SCIENTIFIC_CAVEATS + ([f"Frozen topic model: {summary['model']['name']}; revision {summary['model'].get('revision', 'unavailable')}; tau {summary.get('thresholds', {}).get('tau', 'unavailable')}. See frozen summary for calibration provenance."] if summary.get("model", {}).get("name") else []),
+            scientific_caveats=(
+                ["Phase 4 local staging candidate. Candidate semantic quality and evaluation are unavailable.",
+                 SCIENTIFIC_CAVEATS[0], *SCIENTIFIC_CAVEATS[4:],
+                 "Affiliation and topic coverage describe available support. Topic tags are text-inferred."]
+                if self.candidate else SCIENTIFIC_CAVEATS + (
+                    [f"Frozen topic model: {summary['model']['name']}; revision {summary['model'].get('revision', 'unavailable')}; tau {summary.get('thresholds', {}).get('tau', 'unavailable')}. See frozen summary for calibration provenance."]
+                    if summary.get("model", {}).get("name") else [])
+            ),
         )
 
     def get_schema(self, *, graph: str | None = None) -> GraphSchemaResponse:
@@ -885,7 +899,8 @@ class ExplorerService:
             })
 
         return GraphSchemaResponse(
-            graph_version=EXPECTED_ENRICHED_GRAPH_VERSION if effective == "enriched" else EXPECTED_GRAPH_VERSION,
+            graph_version=(self.candidate["graph_version" if effective == "enriched" else "base_graph_version"]
+                           if self.candidate else EXPECTED_ENRICHED_GRAPH_VERSION if effective == "enriched" else EXPECTED_GRAPH_VERSION),
             labels=labels,
             predicates=predicates,
             heterogeneous_presets=presets,
@@ -912,6 +927,8 @@ class ExplorerService:
             for k, v in raw.items()
             if k not in {"id", "name", "_label", "label", "_match_rank", "project", "graph_version"}
         }
+        if self.candidate and clean_props.get("unresolved_author_reason") == "phase3_work_quarantine":
+            clean_props.pop("unresolved_author_reason")
         year = clean_props.get("year")
         sector = clean_props.get("sector")
         country_code = clean_props.get("country_code")
@@ -1486,8 +1503,8 @@ class ExplorerService:
                 description="Derived COAUTHORED_WITH projection over resolved researchers sharing accepted core papers.",
                 relation="COAUTHORED_WITH",
                 directed=False,
-                full_node_count=EXPECTED_NODES_BY_LABEL["Researcher"],
-                full_edge_count=EXPECTED_EDGES_BY_RELATION["COAUTHORED_WITH"],
+                full_node_count=self.store.summary_data["counts"]["nodes_by_label"]["Researcher"] if self.candidate else EXPECTED_NODES_BY_LABEL["Researcher"],
+                full_edge_count=self.store.summary_data["counts"]["edges_by_relation"]["COAUTHORED_WITH"] if self.candidate else EXPECTED_EDGES_BY_RELATION["COAUTHORED_WITH"],
                 displayed_node_count=len(nodes),
                 displayed_edge_count=len(edges),
                 score_name="Full-projection fractional collaboration strength",
@@ -1570,8 +1587,8 @@ class ExplorerService:
                 description="Derived COLLABORATED_WITH co-publications supported by distinct coauthors affiliated with distinct institutions.",
                 relation="COLLABORATED_WITH",
                 directed=False,
-                full_node_count=EXPECTED_NODES_BY_LABEL["Organization"],
-                full_edge_count=EXPECTED_EDGES_BY_RELATION["COLLABORATED_WITH"],
+                full_node_count=self.store.summary_data["counts"]["nodes_by_label"]["Organization"] if self.candidate else EXPECTED_NODES_BY_LABEL["Organization"],
+                full_edge_count=self.store.summary_data["counts"]["edges_by_relation"]["COLLABORATED_WITH"] if self.candidate else EXPECTED_EDGES_BY_RELATION["COLLABORATED_WITH"],
                 displayed_node_count=len(nodes),
                 displayed_edge_count=len(edges),
                 score_name="Full-projection fractional collaboration strength",
@@ -1627,8 +1644,8 @@ class ExplorerService:
                 description="Directed CITES relationships (citing paper → cited paper) inside the AAAI/IJCAI 2021–2025 release corpus.",
                 relation="CITES",
                 directed=True,
-                full_node_count=EXPECTED_NODES_BY_LABEL["Paper"],
-                full_edge_count=EXPECTED_EDGES_BY_RELATION["CITES"],
+                full_node_count=self.store.summary_data["counts"]["nodes_by_label"]["Paper"] if self.candidate else EXPECTED_NODES_BY_LABEL["Paper"],
+                full_edge_count=self.store.summary_data["counts"]["edges_by_relation"]["CITES"] if self.candidate else EXPECTED_EDGES_BY_RELATION["CITES"],
                 displayed_node_count=len(nodes),
                 displayed_edge_count=len(edges),
                 score_name="Within-corpus citation PageRank / degree",
@@ -1696,8 +1713,8 @@ class ExplorerService:
             ),
             relation="MULTI_RELATION",
             directed=True,
-            full_node_count=EXPECTED_ENRICHED_TOTAL_NODES if is_enriched else EXPECTED_TOTAL_NODES,
-            full_edge_count=EXPECTED_ENRICHED_TOTAL_EDGES if is_enriched else EXPECTED_TOTAL_EDGES,
+            full_node_count=(sum((self.candidate if is_enriched else self.store.summary_data["counts"])["nodes_by_label"].values()) if self.candidate else EXPECTED_ENRICHED_TOTAL_NODES if is_enriched else EXPECTED_TOTAL_NODES),
+            full_edge_count=(sum((self.candidate if is_enriched else self.store.summary_data["counts"])["edges_by_relation"].values()) if self.candidate else EXPECTED_ENRICHED_TOTAL_EDGES if is_enriched else EXPECTED_TOTAL_EDGES),
             displayed_node_count=len(nodes),
             displayed_edge_count=len(edges),
             score_name="Entity projection strength / paper count",
@@ -2000,15 +2017,35 @@ class ExplorerService:
             for evid in edge_model.evidence_ids:
                 ev = self.store.evidence_by_id.get(evid)
                 if ev:
+                    locator = ev.get("source_locator")
+                    excerpt = ev.get("excerpt")
+                    source_url = ev.get("source_url")
+                    spans = []
+                    if self.candidate and ev["kind"] == "extracted":
+                        paper = self.repo.get_node_by_id(ev["paper_id"])
+                        if not paper:
+                            raise RuntimeError("Candidate extraction paper is missing")
+                        support_paper_ids.append(ev["paper_id"])
+                        source_url = source_url or (f"https://openalex.org/{paper['openalex_id']}"
+                                                    if paper.get("openalex_id") else paper["official_url"])
+                        spans = ([ev["head_span"], ev["tail_span"]] if "head_span" in ev
+                                 else [[ev["start"], ev["end"]]])
+                    if self.candidate:
+                        if locator and locator.startswith("data/raw/"):
+                            locator = locator.partition("#")[2]
+                        if ev["kind"] == "inferred_topic" and ";title[" not in (locator or ""):
+                            excerpt = None
                     evidence_records.append(
                         EvidenceRecordItem(
                             id=ev["id"],
                             kind=ev["kind"],
-                            source_url=str(ev["source_url"]) if ev.get("source_url") else None,
+                            source_url=str(source_url) if source_url else None,
                             retrieved_at=str(ev["retrieved_at"]) if ev.get("retrieved_at") else None,
-                            raw_sha256=ev.get("raw_sha256"),
-                            source_locator=ev.get("source_locator"),
-                            excerpt=ev.get("excerpt"),
+                            raw_sha256=ev.get("raw_sha256") or ev.get("source_raw_sha256"),
+                            source_locator=locator,
+                            excerpt=excerpt,
+                            text_sha256=ev.get("text_sha256") if self.candidate else None,
+                            spans=spans,
                             support_edge_ids=list(ev.get("support_edge_ids", [])),
                             support_paper_ids=list(ev.get("support_paper_ids", [])),
                         )
@@ -2069,6 +2106,8 @@ class ExplorerService:
             )
 
         # Fallback evidence records if graph.json was absent
+        if self.candidate and len(evidence_records) != len(edge_model.evidence_ids):
+            raise RuntimeError("Candidate edge evidence is incomplete")
         if not evidence_records:
             for evid in edge_model.evidence_ids:
                 fallback_url = source_node.url or target_node.url

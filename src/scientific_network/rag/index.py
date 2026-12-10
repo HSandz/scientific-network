@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import csv
 import gzip
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -290,7 +291,8 @@ def build_research_communities(
 
         top_orgs = [
             {"id": oid, "name": nodes[oid]["name"], "papers": cnt}
-            for oid, cnt in org_counts.most_common(8)
+            for oid, cnt in (sorted(org_counts.items(), key=lambda item: (-item[1], item[0]))[:8]
+                             if cfg.get("candidate") else org_counts.most_common(8))
         ]
         kind_counts = Counter(m["label"] for m in member_objs)
         return {
@@ -547,14 +549,14 @@ def build_entity_descriptions(
     cfg: dict[str, Any],
     llm: LLMClient | None = None,
     *,
-    link_leads_path: Path = Path("data/interim/enrichment-v1/link/link-leads.jsonl"),
+    link_leads_path: Path | None = Path("data/interim/enrichment-v1/link/link-leads.jsonl"),
     org_wiki_path: Path = Path("data/interim/enrichment-v1/org-wikipedia.json"),
     texts_path: Path = Path("data/interim/enrichment-v1/texts.jsonl"),
     max_llm_entities: int | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Build entity descriptions for Method, Task, Dataset, and Organization nodes."""
     leads: dict[str, str] = {}
-    if link_leads_path.exists():
+    if link_leads_path is not None and link_leads_path.exists():
         with link_leads_path.open(encoding="utf-8") as handle:
             for line in handle:
                 if line.strip():
@@ -609,6 +611,12 @@ def build_entity_descriptions(
             w_url = ne.get("wikipedia_url") or props.get("wikipedia_url")
             w_rev = ne.get("wikipedia_revision_id") or props.get("wikipedia_revision_id")
             wiki_rec = org_wiki.get(w_title) if w_title else None
+            if wiki_rec and cfg.get("candidate") and (
+                wiki_rec.get("url") != w_url or wiki_rec.get("revision_id") != w_rev
+                or sha256((wiki_rec.get("lead") or "").encode()).hexdigest() != wiki_rec.get("lead_sha256")
+                or wiki_rec.get("licence") != "CC BY-SA 4.0"
+            ):
+                wiki_rec = None
             if wiki_rec and wiki_rec.get("lead"):
                 stats["wikipedia_linked"] += 1
                 descriptions.append({
@@ -777,37 +785,46 @@ def load_neo4j_vector_indexes(
     if not password:
         raise RuntimeError("NEO4J_PASSWORD is required to load Neo4j vector indexes")
 
-    label_for_kind = {
-        "community_report": ("RagReport", "rag_report_vec"),
-        "entity_description": ("RagEntityDesc", "rag_entity_vec"),
-        "abstract_chunk": ("RagChunk", "rag_chunk_vec"),
-    }
-    by_kind: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    with neo4j.GraphDatabase.driver(uri, auth=(user, password), connection_timeout=15) as driver:
+        with driver.session(database=os.environ.get("NEO4J_DATABASE", "neo4j")) as session:
+            return import_vector_indexes(session, records, dim=dim, batch_size=batch_size)
+
+
+VECTOR_LABELS = {
+    "community_report": ("RagReport", "rag_report_vec"),
+    "entity_description": ("RagEntityDesc", "rag_entity_vec"),
+    "abstract_chunk": ("RagChunk", "rag_chunk_vec"),
+}
+
+
+def import_vector_indexes(session, records, *, dim, batch_size=1000, binding=None):
+    """Load vectors through an explicitly selected session."""
+    by_kind = defaultdict(list)
     for rec in records:
         by_kind[rec["kind"]].append({
             "id": rec["id"],
-            "text": rec["text"][:1500],
-            "metadata_json": json.dumps(rec.get("metadata") or {}, ensure_ascii=False),
-            "embedding": [float(x) for x in rec["embedding"]],
+            "props": {
+                "text": rec["text"][:1500],
+                "metadata_json": json.dumps(rec.get("metadata") or {}, ensure_ascii=False),
+                "embedding": [float(x) for x in rec["embedding"]],
+                "layer": "rag_index",
+                **(binding or {}),
+            },
         })
-
-    counts: dict[str, int] = {}
-    with neo4j.GraphDatabase.driver(uri, auth=(user, password), connection_timeout=15) as driver:
-        with driver.session(database=os.environ.get("NEO4J_DATABASE", "neo4j")) as session:
-            for kind, (label, index_name) in label_for_kind.items():
-                session.run(f"CREATE CONSTRAINT {label.lower()}_id IF NOT EXISTS FOR (n:{label}) REQUIRE n.id IS UNIQUE").consume()
-                session.run(
-                    f"CREATE VECTOR INDEX {index_name} IF NOT EXISTS FOR (n:{label}) ON (n.embedding) "
-                    f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dim}, `vector.similarity_function`: 'cosine'}}}}"
-                ).consume()
-                rows = by_kind.get(kind, [])
-                for start in range(0, len(rows), batch_size):
-                    session.run(
-                        f"UNWIND $rows AS row MERGE (n:{label} {{id: row.id}}) "
-                        "SET n.text = row.text, n.metadata_json = row.metadata_json, n.embedding = row.embedding, n.layer = 'rag_index'",
-                        rows=rows[start:start + batch_size],
-                    ).consume()
-                counts[label] = len(rows)
+    counts = {}
+    for kind, (label, index_name) in VECTOR_LABELS.items():
+        session.run(f"CREATE CONSTRAINT {label.lower()}_id IF NOT EXISTS FOR (n:{label}) REQUIRE n.id IS UNIQUE").consume()
+        session.run(
+            f"CREATE VECTOR INDEX {index_name} IF NOT EXISTS FOR (n:{label}) ON (n.embedding) "
+            f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dim}, `vector.similarity_function`: 'cosine'}}}}"
+        ).consume()
+        rows = by_kind.get(kind, [])
+        for start in range(0, len(rows), batch_size):
+            session.run(
+                f"UNWIND $rows AS row MERGE (n:{label} {{id: row.id}}) SET n += row.props",
+                rows=rows[start : start + batch_size],
+            ).consume()
+        counts[label] = len(rows)
     return counts
 
 

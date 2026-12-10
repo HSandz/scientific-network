@@ -1,0 +1,14 @@
+{
+  "output_hashes_checked": 14,
+  "paper_count": 13617,
+  "position_count": 65507,
+  "scenarios": 4,
+  "strata": 10,
+  "corrected_affiliation_triples": 56280,
+  "frozen_removals_checked": 7,
+  "positions_losing_all_affiliations_from_frozen_removals": 0,
+  "authorships_unchanged": 473,
+  "new_affiliation_proposals": 44,
+  "sector_decisions": 17,
+  "affiliation_proposal_decisions": 29
+}

@@ -1,0 +1,72 @@
+[
+  {
+    "paper_id": "I136199984",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/03vek6s52"
+  },
+  {
+    "paper_id": "I146655781",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/04xs57h96"
+  },
+  {
+    "paper_id": "I20231570",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/02v51f717"
+  },
+  {
+    "paper_id": "I4210126839",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/043cxr310"
+  },
+  {
+    "paper_id": "I4405272767",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/04phsnc71"
+  },
+  {
+    "paper_id": "I4654613",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/039bjqg32"
+  },
+  {
+    "paper_id": "I67415387",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/04f2nsd36"
+  },
+  {
+    "paper_id": "I686019",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/00bas1c41"
+  },
+  {
+    "paper_id": "I74413500",
+    "route": "ror_organization",
+    "url": "https://api.ror.org/v2/organizations/01gw3d370"
+  },
+  {
+    "paper_id": "paper:ijcai:2024:1",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2024/1"
+  },
+  {
+    "paper_id": "paper:ijcai:2024:279",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2024/279"
+  },
+  {
+    "paper_id": "paper:ijcai:2024:296",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2024/296"
+  },
+  {
+    "paper_id": "paper:ijcai:2024:388",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2024/388"
+  },
+  {
+    "paper_id": "paper:ijcai:2024:429",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2024/429"
+  }
+]

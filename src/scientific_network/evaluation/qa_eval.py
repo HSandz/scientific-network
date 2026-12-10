@@ -890,12 +890,13 @@ def load_works_metadata(works_path: Path, target_paper_ids: set[str]) -> dict[st
             pid = obj.get("paper_id")
             if pid in target_paper_ids:
                 oa = obj.get("openalex") or {}
+                candidate = "official_title" in obj
                 out[pid] = {
                     "paper_id": pid,
-                    "title": oa.get("title") or "",
+                    "title": obj["official_title"] if candidate else oa.get("title") or "",
                     "year": oa.get("publication_year") or obj.get("year"),
                     "doi": obj.get("doi") or oa.get("doi") or "",
-                    "abstract": oa.get("abstract") or "",
+                    "abstract": oa.get("abstract") if candidate else oa.get("abstract") or "",
                 }
                 if len(out) == len(target_paper_ids):
                     break

@@ -734,8 +734,10 @@ class Neo4jToolBackend(_AttributionMixin):
         database: str = "neo4j",
         timeout: float = 15.0,
         affiliations: AffiliationIndex | None = None,
+        load_environment: bool = True,
     ) -> None:
-        load_dotenv(override=False)
+        if load_environment:
+            load_dotenv(override=False)
         self.uri = uri or os.environ.get("EXPLORER_ENRICHED_NEO4J_URI") or f"bolt://127.0.0.1:{ENRICHED_BOLT_PORT}"
         self.username = username or os.environ.get("NEO4J_USERNAME", "neo4j")
         self.password = password if password is not None else os.environ.get("NEO4J_PASSWORD", "")
@@ -1652,9 +1654,11 @@ class RAGToolset:
         vector_search_fn: Callable[[str, str | None, int], list[dict[str, Any]]] | None = None,
         min_post_total_papers: int = 10,
         min_post_subject_papers: int = 2,
+        analysis_version: str = "analysis-final-exam-v2",
     ) -> None:
         self.backend = backend
         self.analysis_dir = analysis_dir
+        self.analysis_version = analysis_version
         self.rag_dir = rag_dir
         self.graph_path = graph_path
         self._ppr_compute = ppr_compute
@@ -1676,6 +1680,7 @@ class RAGToolset:
                 graph_path=self.graph_path,
                 analysis_dir=self.analysis_dir,
                 backend=self.backend,
+                analysis_version=self.analysis_version,
             )
         return self._ppr_compute
 
@@ -3168,9 +3173,11 @@ class RAGToolset:
                 kind, sid, data = matched
                 rows = list(data.get("top", {}).get(target, []))[:limit]
                 return self._ranked_result(
-                    args, rows, metric="lift", label=target, source_kind="precomputed_analysis_v2", anchor_ids=[sid],
+                    args, rows, metric="lift", label=target,
+                    source_kind=("precomputed_analysis_v2" if self.analysis_version == "analysis-final-exam-v2" else
+                                 self.analysis_version), anchor_ids=[sid],
                     note=(
-                        f"Precomputed personalized PageRank lift (analysis-final-exam-v2) for "
+                        f"Precomputed personalized PageRank lift ({self.analysis_version}) for "
                         f"{kind} {data['name']!r} ({data['papers']} papers)."
                     ),
                 )
@@ -3187,7 +3194,7 @@ class RAGToolset:
                         args, rows, metric=measure, label=target, source_kind="on_demand_ppr", anchor_ids=anchor,
                         note=(
                             f"On-demand {METRIC_LABELS[measure].lower()} on N4 (damping=0.85, same definition as "
-                            f"analysis-final-exam-v2{', cached' if was_cached else ''}) for "
+                            f"{self.analysis_version}{', cached' if was_cached else ''}) for "
                             f"{computed['kind']} {computed['name']!r} ({computed['papers']} papers)."
                         ),
                     )

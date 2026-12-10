@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase5ClaimPacket",
+  "type": "object",
+  "required": [
+    "packet_version",
+    "task",
+    "is_pilot",
+    "unit_id",
+    "stratum",
+    "inclusion_probability",
+    "design_weight",
+    "claim",
+    "evidence",
+    "independent_source_status",
+    "evaluation_status"
+  ],
+  "properties": {
+    "packet_version": {"const": "phase5-claim-packet-v1"},
+    "task": {"type": "string"},
+    "is_pilot": {"type": "boolean"},
+    "unit_id": {"type": "string"},
+    "stratum": {"type": "string"},
+    "inclusion_probability": {"type": "number", "exclusiveMinimum": 0},
+    "design_weight": {"type": "number", "minimum": 1},
+    "verdict": {"type": "null"},
+    "evaluation_status": {"const": "NOT_STARTED"},
+    "claim": {"type": "object"},
+    "evidence": {"type": "array"},
+    "independent_source_status": {"type": "string"}
+  },
+  "additionalProperties": true
+}

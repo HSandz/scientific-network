@@ -7,6 +7,16 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-10-004 — Phase 5.1 data quality evaluation framework (preparation only)](2026-12-10-004-phase5-evaluation-framework.md): protocol, reconciled scorecard, probability sample freeze (527 claims, 100 papers, 30 pilot), unlabeled packets, metric engine, byte-identical replay, 1,151 offline tests passing; `evaluation_status=NOT_STARTED`.
+
+- [WORK-2026-12-10-003 — Phase 4.1 staging and evidence provenance](2026-12-10-003-phase4-review.md): graceful stop, verified final state, and literal span audit tied to the existing candidate.
+
+- [WORK-2026-12-10-002 — Phase 4 candidate staging](2026-12-10-002-phase4-candidate-staging.md): full S1, candidate sources and retrieval, and verified isolated staging.
+- [WORK-2026-12-10-001 — Phase 3 offline candidate](2026-12-10-001-phase3-offline-candidate.md): completed offline; both graphs validated, all replay checks passed, ready for independent review.
+- [WORK-2026-12-09-003 — Corrective data-quality audit](2026-12-09-003-corrective-data-quality.md): Phase 2.1 candidate decisions for affiliation and sector, frozen-observation manifest, and replay receipts.
+
+- [WORK-2026-12-09-002 — Deterministic data recovery Phase 2](2026-12-09-002-deterministic-recovery.md): offline candidate, preservation checks and independent replay.
+- [WORK-2026-12-09-001 — Deterministic data quality Phase 1](2026-12-09-001-deterministic-data-quality.md): offline matching candidate, full official-position ledger and venue/year coverage audit.
 - [WORK-2026-12-07-001 — Ask W0/W1 review](2026-12-07-001-ask-w1-review.md): completed; held-out suite has 18 unpassable cases (`is_core`) and full-range year expectations; W1's 0-edge result partly reflects a 1 px metric and a 1.25 px nudge; declared answer steps overridden by recency.
 - [WORK-2026-12-06-003 — Ask improvement implementation](2026-12-06-003-ask-improvement.md) tracks W0–W8. R15's guided retriever led offline. Its retry prose pool awaits Codex workspace credits, and Ask uses `rag-v1`.
 - [WORK-2026-12-06-002 — Ask improvement plan](2026-12-06-002-ask-improvement-plan.md): completed; [detailed plan](../final-exam/ask-improvement-plan.md) with workstreams W0–W8, targets and order of work; proposal for D049, no code changed.

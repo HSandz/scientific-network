@@ -7,6 +7,7 @@ from collections import defaultdict
 import gzip
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 from typing import Any, Iterator
@@ -166,6 +167,7 @@ class NavigatorService:
         llm: LLMClient | None = None,
     ) -> None:
         self.settings = settings
+        self.candidate = settings.candidate_bundle
         self.repo = repo
         self.store = store
         self._injected_toolset = toolset
@@ -372,6 +374,8 @@ class NavigatorService:
         return self._entity_desc_cache
 
     def _load_demo_cache(self) -> dict[str, Any]:
+        if self.candidate:
+            return {}
         if self._demo_cache_data is None:
             # The newest recording; earlier ones stay for the record (D046, D047).
             self._demo_cache_data = next(
@@ -401,7 +405,7 @@ class NavigatorService:
         vstore = self._get_vector_store()
         status["vector_store"] = vstore is not None
 
-        embed_fn = self._get_embed_fn()
+        embed_fn = None if self.candidate else self._get_embed_fn()
         if embed_fn is not None:
             embed_fn("warmup")
         status["embeddings"] = embed_fn is not None
@@ -454,13 +458,17 @@ class NavigatorService:
             return self._injected_toolset
         if self._rag_toolset is None:
             if self._has_live_neo4j():
+                affiliations = AffiliationIndex.load(self.settings.affiliation_index_path)
+                if self.candidate and affiliations is None:
+                    raise RuntimeError("Verified candidate affiliation index is unavailable")
                 backend = Neo4jToolBackend(
                     uri=self.settings.neo4j_uri,
                     username=self.settings.neo4j_username,
                     password=self.settings.neo4j_password,
                     database=self.settings.neo4j_database,
                     timeout=max(float(self.settings.query_timeout_seconds), 15.0),
-                    affiliations=AffiliationIndex.load(self.settings.affiliation_index_path),
+                    affiliations=affiliations,
+                    load_environment=not self.candidate,
                 )
             else:
                 backend = InMemoryGraphBackend({"nodes": [], "edges": []})
@@ -469,12 +477,17 @@ class NavigatorService:
                 backend,
                 analysis_dir=self.analysis_dir,
                 rag_dir=self.rag_dir,
+                **({"graph_path": self.settings.graph_artifact_path,
+                    "analysis_version": self.smallworld["config_version"]} if self.candidate else {}),
                 min_post_total_papers=int(sg_cfg.get("min_post_total_papers", 10)),
                 min_post_subject_papers=int(sg_cfg.get("min_post_subject_papers", 2)),
             )
         return self._rag_toolset
 
     def _llm_runtime_spec(self) -> dict[str, Any]:
+        if self.candidate:
+            return {"base_url": None, "model": "disabled", "provider": "disabled",
+                    "temperature": 0.0, "enable_thinking": False}
         llm_cfg = self._rag_cfg.get("llm", {})
         base_url = self.settings.llm_base_url or str(llm_cfg.get("base_url", "http://127.0.0.1:8080/v1"))
         model = self.settings.llm_model or str(llm_cfg.get("model", "qwen3.5-4b-q4_k_m"))
@@ -506,6 +519,8 @@ class NavigatorService:
         }
 
     def _get_llm(self) -> LLMClient:
+        if self.candidate:
+            raise LLMError("Language model disabled for candidate staging")
         if self._injected_llm is not None:
             return self._injected_llm
         if self._llm_client is None:
@@ -859,7 +874,7 @@ class NavigatorService:
                 ppr_entry = kmap[subject_id]
                 subject_kind = subject_kind or k
                 ppr_source = "precomputed"
-                ppr_method_note = "Precomputed in analysis-final-exam-v2 (N4, damping=0.85)."
+                ppr_method_note = f"Precomputed in {self.smallworld.get('config_version', 'analysis-final-exam-v2')} (N4, damping=0.85)."
                 break
         if ppr_entry is None:
             if trend is None and (
@@ -874,7 +889,7 @@ class NavigatorService:
                 ppr_source = "on_demand"
                 ppr_method_note = on_demand.get(
                     "method_note",
-                    "Computed on demand on N4 (damping=0.85, uniform restart over subject papers, same definition as analysis-final-exam-v2).",
+                    "Computed on demand on N4 (damping=0.85, uniform restart over subject papers).",
                 )
         if trend is None and ppr_entry is None:
             return None
@@ -1318,7 +1333,7 @@ class NavigatorService:
                 "broker_ids": (n1_keys.get(raw_cid, {}) or {}).get("brokers_participation", []),
                 "topic_details": (n1_labels.get(raw_cid, {}) or {}).get("Topic", []),
                 "rising_researchers": rising_by_cid.get(cid, []),
-                "ai_generated_label": "AI-generated from graph data" if rep else None,
+                "ai_generated_label": rep.get("ai_generated_label", "AI-generated from graph data") if rep else None,
             }
             nodes.append(item)
             by_id[cid] = item
@@ -1345,7 +1360,7 @@ class NavigatorService:
                 "brokers": [x.strip() for x in r.get("brokers_participation", "").split(";") if x.strip()],
                 "brokers_betweenness": [x.strip() for x in r.get("brokers_betweenness", "").split(";") if x.strip()],
                 "rising_researchers": [],
-                "ai_generated_label": "AI-generated from graph data" if rep else None,
+                "ai_generated_label": rep.get("ai_generated_label", "AI-generated from graph data") if rep else None,
             }
             nodes.append(item)
             by_id[cid] = item
@@ -1507,6 +1522,10 @@ class NavigatorService:
 
     def get_network_science(self) -> dict[str, Any]:
         return {
+            **({"release_status": self.candidate["status"],
+                "evaluation_status": self.candidate["evaluation"],
+                "cores": _read_json(self.analysis_dir / "cores" / "cores-summary.json")}
+               if self.candidate else {}),
             "config_version": self.smallworld.get("config_version", "analysis-final-exam-v2"),
             "graph_version": self.smallworld.get("graph_version", "enriched-cb371912e308"),
             "clustering_definition": "igraph average local clustering, mode='zero', evaluated on the largest connected component (LCC).",
@@ -1701,7 +1720,21 @@ class NavigatorService:
     def get_about_data(self) -> dict[str, Any]:
         rag_summary = _read_json(self.rag_dir / "index-summary.json") or {}
         rag_stats = _read_json(self.rag_dir / "report-stats.json") or {}
-        qa_eval = _read_json(self.settings.qa_eval_results_path) or None
+        if self.candidate:
+            return {
+                "release_status": self.candidate["status"], "evaluation_status": self.candidate["evaluation"],
+                "versions": {
+                    "v4_base": self.candidate["base_graph_version"], "v5_enriched": self.candidate["graph_version"],
+                    "v5_sha256": self.candidate["graph_sha256"], "analysis": self.smallworld["config_version"],
+                    "rag": self.candidate["index_version"],
+                },
+                "counts": self.enrichment_summary["counts"],
+                "rag_index": rag_summary, "rag_reports": rag_stats,
+                "runtime_model": {"model_id": "disabled", "provider": "disabled",
+                                  "embeddings": self.candidate["embedding_model"]["model_name"],
+                                  "vector_status": self.candidate["vector_status"]},
+                "ai_assessment_disclosure": "Phase 4 local staging candidate. Candidate semantic quality and Ask evaluation are unavailable.",
+            }
         return {
             "versions": {
                 "v4_base": self.enrichment_summary.get("base_graph_version", "release-d3c788c3114a"),
@@ -1715,7 +1748,7 @@ class NavigatorService:
             "counts_v1_v2_v3": self.enrichment_quality.get("counts_v1_v2_v3", {}),
             "rag_index": rag_summary,
             "rag_reports": rag_stats,
-            "qa_eval_v1": qa_eval,
+            "qa_eval_v1": _read_json(self.settings.qa_eval_results_path) or None,
             "runtime_model": {
                 "model_id": self._llm_runtime_spec()["model"],
                 "provider": self._llm_runtime_spec()["provider"],
@@ -1741,7 +1774,7 @@ class NavigatorService:
 
     def get_explorer_enriched_schema(self) -> dict[str, Any]:
         return {
-            "graph_version": "enriched-cb371912e308",
+            "graph_version": self.candidate["graph_version"] if self.candidate else "enriched-cb371912e308",
             "labels": list(ENRICHED_LABELS),
             "predicates": list(ENRICHED_PREDICATES),
         }
@@ -1803,7 +1836,16 @@ class NavigatorService:
         if getattr(self, "_embed_fn", None) is None and self.settings.rag_vectors_sqlite.is_file():
             from sentence_transformers import SentenceTransformer
             model_name = (self._rag_cfg.get("embeddings") or {}).get("model_name", "sentence-transformers/all-MiniLM-L6-v2")
-            model = SentenceTransformer(model_name, device="cpu")
+            if self.candidate:
+                from scientific_network.quality.phase4_rag import model_hashes
+
+                snapshot = Path(os.environ["EXPLORER_CANDIDATE_MODEL_SNAPSHOT"])
+                if model_hashes(snapshot, self.candidate["embedding_model"]) != self.candidate["model_files_sha256"]:
+                    raise ValueError("Candidate embedding model differs from the staged index")
+                model = SentenceTransformer(str(snapshot), local_files_only=True, device="cpu",
+                                            model_kwargs={"use_safetensors": True})
+            else:
+                model = SentenceTransformer(model_name, device="cpu")
             self._embed_fn = lambda text: model.encode([text], normalize_embeddings=True, show_progress_bar=False)[0]
         return getattr(self, "_embed_fn", None)
 
@@ -1855,6 +1897,9 @@ class NavigatorService:
         }
 
     def list_ask_demos(self) -> dict[str, Any]:
+        if self.candidate:
+            return {"demos": [], "generated_at": None, "release_status": self.candidate["status"],
+                    "graph_version": self.candidate["graph_version"], "limits": {}}
         cache_payload = self._load_demo_cache()
         cached_by_id = {d["demo_id"]: d for d in cache_payload.get("demos", []) if isinstance(d, dict)}
         demos = []
@@ -1887,6 +1932,14 @@ class NavigatorService:
         return None
 
     def _llm_fallback_response(self, question: str) -> dict[str, Any]:
+        if self.candidate:
+            return self._normalize_ask_result({
+                "status": "llm_unavailable", "question": question, "mode": "fallback",
+                "answer": "Language model generation is disabled in local candidate staging.",
+                "steps": [], "paper_ids": [], "from_cache": False, "outcome": "model_unavailable",
+                "release_status": self.candidate["status"], "graph_version": self.candidate["graph_version"],
+                "ai_generated_label": "Staging availability message",
+            })
         cached = self._lookup_cached_demo(question)
         if cached is not None:
             cached["fallback_reason"] = "llm_unavailable_served_cached_demo"
@@ -1968,6 +2021,11 @@ class NavigatorService:
         history: list[dict[str, Any]] | None = None,
         tokens_used: int = 0,
     ) -> Iterator[dict[str, Any]]:
+        if self.candidate:
+            result = self._llm_fallback_response(question)
+            result["usage"] = self._usage_payload(0)
+            yield {"event": "final", "data": result}
+            return
         if use_cache and not resolved_overrides:
             cached = self._lookup_cached_demo(question)
             if cached is not None:

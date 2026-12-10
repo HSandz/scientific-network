@@ -40,9 +40,11 @@ class OnDemandPPRCompute:
         graph_path: Path | None = Path("data/processed/enriched-graph-v3/graph.json"),
         analysis_dir: Path = Path("reports/final-exam/analysis-v2"),
         backend: Any | None = None,
+        analysis_version: str = "analysis-final-exam-v2",
     ) -> None:
         self.graph_path = graph_path
         self.analysis_dir = analysis_dir
+        self.analysis_version = analysis_version
         self.backend = backend
         self._ready = False
         self._unavailable = False
@@ -64,7 +66,10 @@ class OnDemandPPRCompute:
         scores_csv = self.analysis_dir / "ranking" / "scores-N4.csv.gz"
         if scores_csv.is_file() and g4.vcount() >= 40000:
             with gzip.open(scores_csv, "rt", encoding="utf-8") as fh:
-                return {r["id"]: float(r["pagerank"]) for r in csv.DictReader(fh)}
+                scores = {r["id"]: float(r["pagerank"]) for r in csv.DictReader(fh)}
+            if self.analysis_version != "analysis-final-exam-v2" and scores.keys() != set(ids4):
+                raise ValueError("Candidate PageRank score IDs differ from graph IDs")
+            return scores
         vals = g4.pagerank(damping=DAMPING, directed=False)
         return dict(zip(ids4, (float(v) for v in vals)))
 
@@ -332,7 +337,7 @@ class OnDemandPPRCompute:
             "computed_on_demand": True,
             "method_note": (
                 "Computed on demand on N4 (damping=0.85, uniform restart over subject papers, "
-                "same definition as analysis-final-exam-v2)."
+                f"same definition as {self.analysis_version})."
             ),
         }
         self._cache[subject_id] = result

@@ -1,6 +1,6 @@
 # Current status
 
-**Updated** 2026-12-09 ([WORK-2026-12-06-003](work-log/2026-12-06-003-ask-improvement.md))
+**Updated** 2026-12-10 ([WORK-2026-12-10-004](work-log/2026-12-10-004-phase5-evaluation-framework.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -22,6 +22,20 @@
 - [ ] **Zenodo data deposit:** [draft](https://zenodo.org/uploads/24746940) has manifest and reserved DOI; archive transfer pending.
 - [ ] **Final deliverables (M5–M6):** arXiv report, slides, demo fallback video, Q&A sheet.
 
+- [x] **Deterministic data quality Phase 1 (D051):** offline matching candidate, position ledger and coverage for all ten strata. [Aggregate report](../reports/data-quality-phase1-v2/data-quality-report.md)
+
+- [x] **Deterministic data quality Phase 2 (D052):** verified offline candidate and replay. [Aggregate report](../reports/data-quality-phase2-v1/data-quality-report.md)
+
+- [x] **Data quality Phase 2.1 (D053):** corrective offline candidate and separate frozen-observation decisions. [Report](../reports/data-quality-phase2-corrective-v1/data-quality-report.md)
+
+- [x] **Data quality Phase 3 (D054):** validated offline base and enriched candidates, network comparison, deterministic replay and offline suite. [Report](../reports/data-quality-phase3-v1/data-quality-report.md)
+
+- [x] **Data quality Phase 4 (D055):** candidate-bound sources, full S1–S3, real local vectors and isolated Neo4j, API and frontend verification. [Report](../reports/data-quality-phase4-v1/data-quality-report.md)
+
+- [x] **Data quality Phase 4.1 (D056):** graceful staging stop, verified stopped state and literal-bound evidence ledger. [Review](../reports/data-quality-phase4-review-v1/data-quality-report.md)
+
+- [x] **Data quality Phase 5.1 (D057, preparation only):** evaluation protocol, reconciled scorecard, probability sample freeze (527 claims, 100 papers, 30 pilot), unlabeled packets and metric engine (`evaluation_status=NOT_STARTED`). [Report](../reports/data-quality-phase5-v1/data-quality-report.md)
+
 ## Open items and next step
 
 1. **Ask R29 (D049):** general fixes only, question-tuned prompt lines removed (user constraint). Hosted 9B AI-assessed at `1df1ecd` vs R28: paraphrase subset 12/12 vs 11/12, dev first 15 12/15 vs 13/15, fresh-v1 4/6 vs 4/6 (5/6 at `4ae401e`). Known gaps: "top N universities" sector restriction, "who" read as organizations, multi-entity per-year comparison sometimes merged, Tsinghua∩Microsoft (several Microsoft records), RL-vs-CV themes (community matcher). Next: conversation follow-ups (weakest area).
@@ -30,6 +44,7 @@
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
 5. **S3 core in the app (D050):** the Navigator still reads `analysis-final-exam-v2`; showing the core is open.
 6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer.
+7. **Data quality:** candidate ready for independent staging review using the v3 bundle and retained database. Disabled Ask and unmeasured live answers block full production feature parity. A promotion requires separate authorization.
 
 ## Local run notes
 

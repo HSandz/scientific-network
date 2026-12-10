@@ -3,9 +3,9 @@
 Official roster papers for the release scope (AAAI and IJCAI, 2021-2025) are matched to
 OpenAlex works through the DOI derived from the official URL, never by title search.
 Requests go through ``SourceCache`` so every response is immutable, hashed and resumable.
-A work is accepted only when its normalized title agrees (similarity at least 0.9, with a
-flag below 1.0) and its authorship count equals the official byline length; everything
-else goes to review with a reason. This module identifies works only; researcher and
+A work is accepted only when DOI, publication year and author count agree and its title
+similarity meets the configured threshold (0.9). Other candidates go to review.
+This module identifies works only; researcher and
 affiliation decisions are made later from the stored authorships.
 """
 
@@ -28,7 +28,7 @@ from scientific_network.collect.storage import (
     QuotaError, SourceCache, SourceError, digest, read_config, write_json, write_jsonl,
 )
 
-METHOD_VERSION = "release-openalex-v1.1"
+METHOD_VERSION = "release-openalex-v1.2"
 ROSTER_FIELDS = (
     "title", "authors", "official_url", "pdf_url", "official_record_id", "issue_series",
     "source_url", "source_sha256", "retrieved_at", "source_locator",
@@ -61,10 +61,12 @@ def derive_doi(row: dict) -> str:
 
 def normalize_doi(value) -> str:
     text = str(value or "").strip().lower()
-    for prefix in ("https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "doi:"):
-        if text.startswith(prefix):
-            text = text[len(prefix):]
-    return text
+    text = re.sub(r"^doi:\s*", "", text)
+    return re.sub(r"^https?://(?:dx\.)?doi\.org/", "", text)
+
+
+def valid_openalex_id(value, kind: str) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(rf"(?:https://openalex\.org/)?{kind}[1-9][0-9]*", value))
 
 
 # --- matching -----------------------------------------------------------------------------------
@@ -106,10 +108,41 @@ def reconstruct_abstract(inverted_index) -> str | None:
     return " ".join(positions[index] for index in sorted(positions)) or None
 
 
-def _agrees(row: dict, work: dict, title_accept: float) -> bool:
-    return (normalize_doi(row.get("_doi") or row.get("doi") or derive_doi(row)) == normalize_doi(work.get("doi"))
-            and title_similarity(row["title"], work.get("title")) >= title_accept
-            and len(work.get("authorships") or []) == len(row["authors"]))
+def validate_candidate(row: dict, work: dict, title_accept: float) -> dict:
+    """Apply the same acceptance checks to every response object."""
+    requested = row.get("_doi") or row.get("doi")
+    if not requested:
+        try:
+            requested = derive_doi(row)
+        except ValueError:
+            requested = None
+    doi_check = verify_work_doi(requested, work)
+    similarity = title_similarity(row.get("title"), work.get("title"))
+    official_count, authorships = len(row.get("authors") or []), work.get("authorships")
+    openalex_count = len(authorships) if isinstance(authorships, list) else None
+    official_year, openalex_year = row.get("year"), work.get("publication_year")
+    reasons = []
+    if doi_check["state"] != "exact_doi":
+        reasons.append("missing_doi" if doi_check["state"] == "unresolved_source" else "doi_disagreement")
+    if not valid_openalex_id(work.get("id"), "W"):
+        reasons.append("invalid_work_id")
+    if not similarity or similarity < title_accept:
+        reasons.append("title_mismatch")
+    if not official_count or openalex_count is None:
+        reasons.append("missing_authorship_metadata")
+    elif official_count != openalex_count:
+        reasons.append("author_count_mismatch")
+    if type(official_year) is not int or type(openalex_year) is not int:
+        reasons.append("missing_or_invalid_publication_year")
+    elif official_year != openalex_year:
+        reasons.append("publication_year_mismatch")
+    return {
+        "reasons": reasons,
+        "flags": ["title_similarity_below_1"] if title_accept <= similarity < 1.0 else [],
+        "title_similarity": round(similarity, 4),
+        "author_count_official": official_count, "author_count_openalex": openalex_count,
+        "year_official": official_year, "year_openalex": openalex_year, "doi_verification": doi_check,
+    }
 
 
 def evaluate_match(row: dict, candidates: list[dict], title_accept: float = 0.9) -> dict:
@@ -122,39 +155,38 @@ def evaluate_match(row: dict, candidates: list[dict], title_accept: float = 0.9)
     """
     if not candidates:
         return {"status": "not_found", "reasons": ["no_openalex_work_for_doi"], "flags": [], "chosen": None}
-    chosen, flags, extra = 0, [], {}
+    checks = [validate_candidate(row, work, title_accept) for work in candidates]
+    chosen, extra = 0, {}
     if len(candidates) > 1:
-        agreeing = [i for i, work in enumerate(candidates) if _agrees(row, work, title_accept)]
-        linked = [i for i in agreeing if _normalize_url(_landing_page(candidates[i])) == _normalize_url(row["official_url"])]
+        official = _normalize_url(row.get("official_url"))
+        linked = [i for i, check in enumerate(checks)
+                  if not check["reasons"] and official and _normalize_url(_landing_page(candidates[i])) == official]
         if len(linked) != 1:
             return {"status": "review", "reasons": ["duplicate_doi_works"], "flags": [], "chosen": None,
                     "candidate_count": len(candidates),
                     "candidate_ids": [work.get("id") for work in candidates]}
         chosen = linked[0]
-        flags.append("duplicate_doi_resolved_by_official_landing_page")
+        checks[chosen]["flags"].insert(0, "duplicate_doi_resolved_by_official_landing_page")
         others = [work for i, work in enumerate(candidates) if i != chosen]
         extra = {"alternate_work_ids": [work.get("id") for work in others],
                  "duplicate_author_ids_agree": all(_author_ids(work) == _author_ids(candidates[chosen]) for work in others)}
-    work = candidates[chosen]
-    similarity = title_similarity(row["title"], work.get("title"))
-    official_count, openalex_count = len(row["authors"]), len(work.get("authorships") or [])
-    reasons = []
-    doi_check = verify_work_doi(row.get("_doi") or row.get("doi") or derive_doi(row), work)
-    if doi_check["state"] != "exact_doi":
-        reasons.append("doi_disagreement")
-    if similarity < title_accept:
-        reasons.append("title_mismatch")
-    elif similarity < 1.0:
-        flags.append("title_similarity_below_1")
-    if official_count != openalex_count:
-        reasons.append("author_count_mismatch")
-    return {
-        "status": "review" if reasons else "matched",
-        "reasons": reasons, "flags": flags, "chosen": chosen, "candidate_count": len(candidates),
-        "title_similarity": round(similarity, 4),
-        "author_count_official": official_count, "author_count_openalex": openalex_count, **extra,
-        "doi_verification": doi_check,
-    }
+    check = checks[chosen]
+    return {"status": "review" if check["reasons"] else "matched", "chosen": chosen,
+            "candidate_count": len(candidates), **check, **extra}
+
+
+def review_duplicate_assignments(decisions):
+    """Withhold all accepted assignments in any duplicate returned-DOI group."""
+    accepted = defaultdict(list)
+    for match in decisions:
+        if match["status"] == "matched":
+            accepted[match["doi_verification"]["returned_doi"]].append(match)
+    for group in accepted.values():
+        if len(group) > 1:
+            for match in group:
+                match["status"] = "review"
+                match["reasons"].append("duplicate_accepted_doi")
+    return decisions
 
 
 def verify_work_doi(requested, work, reconciliation=None):
@@ -303,6 +335,24 @@ class Fetcher:
         return [(json.loads(body), record, "$")]
 
 
+def collect_candidates(rows, fetcher, size, singleton_retry):
+    """Associate batch hits by returned DOI and singleton hits by requested DOI."""
+    by_doi = defaultdict(list)
+    wanted = {row["_doi"] for row in rows}
+    for start in range(0, len(rows), size):
+        for work, record, locator in fetcher.batch([row["_doi"] for row in rows[start:start + size]], size):
+            doi = normalize_doi(work.get("doi"))
+            if doi in wanted:
+                by_doi[doi].append((work, record, locator))
+    retried = 0
+    if singleton_retry:
+        for row in rows:
+            if row["_doi"] not in by_doi:
+                retried += 1
+                by_doi[row["_doi"]].extend(fetcher.singleton(row["_doi"]))
+    return by_doi, retried
+
+
 # --- orchestration ------------------------------------------------------------------------------
 
 
@@ -388,28 +438,16 @@ def acquire(config_path: Path, *, works_path: Path | None = None, report_path: P
         cache = cache or SourceCache(root / paths["cache_dir"], attempts=attempts)
         try:
             fetcher = Fetcher(cache, settings["base_url"], key, settings["select"], run_started)
-            by_doi: dict[str, list] = defaultdict(list)
-            wanted = {row["_doi"] for row in rows}
-            for batch in batches:
-                for work, record, locator in fetcher.batch([row["_doi"] for row in batch], size):
-                    doi = normalize_doi(work.get("doi"))
-                    if doi in wanted:
-                        by_doi[doi].append((work, record, locator))
-            retried = 0
-            if settings["singleton_retry"]:
-                for row in rows:
-                    if row["_doi"] not in by_doi:
-                        retried += 1
-                        by_doi[row["_doi"]].extend(fetcher.singleton(row["_doi"]))
+            by_doi, retried = collect_candidates(rows, fetcher, size, settings["singleton_retry"])
         finally:
             if own_cache:
                 cache.__exit__()
         accept = config["matching"]["title_similarity_accept"]
-        out = []
-        for row in rows:
-            found = by_doi.get(row["_doi"], [])
-            match = evaluate_match(row, [item[0] for item in found], accept)
-            out.append(_works_row(row, match, found))
+        found = [by_doi.get(row["_doi"], []) for row in rows]
+        decisions = review_duplicate_assignments(
+            [evaluate_match(row, [item[0] for item in hits], accept) for row, hits in zip(rows, found)]
+        )
+        out = [_works_row(row, match, hits) for row, match, hits in zip(rows, decisions, found)]
         after = rate_limit_preflight(client, key, settings["base_url"])
     finally:
         if own_client:

@@ -151,6 +151,7 @@ export interface GraphEdge {
 
 export interface HealthResponse {
   api_build?: string;
+  release_status?: string | null;
   status: "ok" | "degraded" | "error";
   graph_mode?: "v4" | "enriched";
   supports_enriched?: boolean;

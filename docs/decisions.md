@@ -2385,3 +2385,147 @@ missed the core, and no core analysis existed. Analysis only: graphs v4 and v5, 
 - **Translation notes corrected** in `docs/final-exam/requirements.md`: S3 core; K2 "prefer RAG methods that use graph representations,
   such as GraphRAG" (not "forum icons"); four application options, not five.
 - Related work: [WORK-2026-11-30-002](work-log/2026-11-30-002-s3-network-core.md).
+
+## D051 — Offline deterministic matching candidate and coverage audit (2026-12-09)
+
+The user authorized a separate Phase 1 matching candidate from frozen roster v10 and
+the original OpenAlex cache. Both acquisition paths use the same checks for DOI,
+title, author count and year. For duplicate DOI candidates, retain the documented
+unique official landing-page rule. A duplicate still needs every acceptance check
+before its landing page can select it.
+
+The author-position ledger retains every official position and records the existing
+v4 identity and affiliation evidence. Report candidate graph coverage as a projection
+of v4 onto retained matches, with no identity recovery or graph promotion. Keep
+record-level output in ignored storage and the aggregate report under
+[reports/data-quality-phase1-v2](../reports/data-quality-phase1-v2/data-quality-report.md).
+Semantic quality metrics require independent reference evidence and are unmeasured.
+
+## D052 — Phase 2 evidence-bound data recovery candidate (2026-12-09)
+
+Phase 2 inherits D051 eligibility and the full official denominators. A
+publisher byline and author-specific affiliation evidence may support an
+individual triple withheld by the historical copy guard. A new OpenAlex
+snapshot may supply a missing ID on the same validated work and unique byline
+position. Conflicting identity evidence stays quarantined. Structured sector
+types and source/identifier conflicts follow the versioned policy. Entity roles
+and graph relationships are kept unless an explicit deterministic rule supports
+a change.
+
+Record-level changes are offline candidate inputs under
+`data/processed/data-quality-phase2-v1-final/`. The base and enrichment graphs,
+all 19 review-paper exclusions and production services are preserved. Semantic
+correctness remains unmeasured. See the
+[aggregate report](../reports/data-quality-phase2-v1/data-quality-report.md)
+and [work log](work-log/2026-12-09-002-deterministic-recovery.md).
+
+## D053 — Phase 2.1 corrective candidate (2026-12-09)
+
+Phase 2.1 supersedes D052's affiliation proposals and sector patches for a
+future candidate build. It inherits D051 paper eligibility and the vetted D052
+authorship records. A new affiliation requires an exact DOI and complete
+position-aligned publisher byline, plus an independently verified institution
+identity. An explicit ROR must be unique and agree with the frozen organization
+and source crosswalk. Exact registry or official names and aliases require
+geographic or parent evidence where identity competes. The published first-page
+author markers resolve attribution when structured publisher metadata conflicts.
+Raw OpenAlex strings and ID mappings remain source leads. Separately named
+affiliations may each qualify on their own evidence.
+
+Frozen observation decisions use the exact observation ID and triple. Confirmed
+bad observations may be removed or replaced in the projection. Existing correct
+counterparts count once. Unresolved diagnostics carry a review action and
+preserve the existing observation in the projection. Sector changes require
+direct same-entity authoritative evidence and explicit conflict and temporal
+checks. Funding, parent status and inactive-record successors do not enter the
+classification rule.
+
+The offline candidate is versioned under
+`data/processed/data-quality-phase2-corrective-v1/`. Production v4 and enriched
+v3 remain frozen. Semantic correctness is `not_measured`. See the
+[report](../reports/data-quality-phase2-corrective-v1/data-quality-report.md)
+and [work log](work-log/2026-12-09-003-corrective-data-quality.md).
+
+## D054 — Offline Phase 3 materialization (2026-12-10)
+
+D054 authorizes a separate offline candidate from D053 while preserving
+frozen v4 and enriched v3. Rebuild coverage from official byline rows and exact
+position states. Keep the original provider source fields and count eligible
+supplementary ID recoveries separately.
+
+Keep official proceedings metadata and exact official-title evidence on
+work-review papers. Withhold ineligible work-dependent edges and evidence.
+Materialize only the D053 observations, publisher and institution source
+records, and five applicable organization-sector updates. The base keeps
+an isolated organization with independently supported identity and removes
+researcher nodes without accepted authored positions. Use the frozen base
+derivation weights and thresholds.
+
+Bind the migrated enrichment to the validated candidate base. Verify
+historical extraction inputs and spans before applying the source exclusions.
+Keep the existing minimum-paper thresholds, deterministic entity mapping,
+organization provenance and role boundaries. Network comparisons use the
+existing frozen parameters in local versioned output directories. Structural
+acceptance and measured network differences leave semantic correctness
+`not_measured`. Promotion, import, deployment and downstream index changes
+require separate authorization.
+[Phase 3 report](../reports/data-quality-phase3-v1/data-quality-report.md)
+
+## D055 — Candidate release preparation and local staging (2026-12-10)
+
+The Phase 4 candidate uses the exact D054 graph bytes. The local source package
+admits official titles and accepted work abstracts. Eligible provider-title
+variants keep their extraction offsets in separately identified snapshots.
+Ineligible works supply only official titles. The evidence and affiliation
+ledgers preserve exact support IDs, provenance and version linkage.
+
+Complete the declared S1 sweep on the candidate. Reuse frozen S1 measurements
+only when the historical inputs, method, seed and outputs verify. Candidate
+retrieval uses deterministic graph summaries and the existing local MiniLM
+revision. The candidate profile disables language-model generation and exposes
+candidate evaluation as unavailable.
+
+The graph and retrieval indexes may be staged using the dedicated loopback
+Neo4j project. The local bundle manifest binds sources, coursework, runtime
+and indexes. Approval of any public export or release remains a separate
+decision. [Phase 4 report](../reports/data-quality-phase4-v1/data-quality-report.md)
+
+## D056 — Phase 4 staging shutdown and literal evidence provenance (2026-12-10)
+
+Stop the verified staging container with a 60-second timeout. Preserve the
+creation identity, import receipt and old manifests. Record the observed stopped
+state separately. A review bundle for the retained import may change only the
+staging module hash.
+
+Recover literal substrings only from the pinned candidate snapshot and offsets.
+Preserve span boundaries and the graph’s stored mention surface. Use null for
+the surface and equality flag on relation records with no stored surface.
+Restrict literal rows to local storage and publish aggregate audit counts in
+the repository. Candidate Ask remains disabled and semantic quality unmeasured.
+[Phase 4.1 review](../reports/data-quality-phase4-review-v1/data-quality-report.md)
+
+## D057 — Phase 5.1 systematic data quality evaluation framework (preparation only, 2026-12-10)
+
+Phase 5.1 implements and verifies the evaluation protocol, deterministic
+scorecard, probability sampling freeze, unlabeled reviewer packets, and metric
+engine bound to the offline Phase 3/4/4.1 candidate (`release-phase3-candidate-558997c42d8162bd9d87c503`
+and `enriched-eb4276f1526b`) without executing any semantic evaluation.
+
+- **Hard preparation-only gate:** `evaluation_status=NOT_STARTED`,
+  `real_review_labels=0`, `real_semantic_metrics=not_measured`,
+  `targeted_risk_sample=none`, `pilot_status=NOT_RUN`. Live reviewer execution
+  (`run-review`) is blocked until separate future authorization.
+- **Probability sampling only:** 527 core claim units across 13 distinct tasks
+  (including censuses for `evaluated_on` N=31, `related_to` N=16, and `Dataset`
+  linking N=7), 100 stratified official papers across all 10 venue/year ×
+  `has_topic` sub-strata, and a strictly disjoint 30-case residual pilot sample,
+  drawn deterministically via `sha256_hash_rank_v1`.
+- **Strict isolation & quarantine:** All 19 quarantined papers remain
+  `official_title_only`. Blind paper reference packets exclude predictions and
+  confidence scores; unlabeled packets and raw excerpts are stored in
+  mode-`0700` gitignored `data/processed/data-quality-phase5-v1/`.
+- **E4 §4.5 mapping:** Preserves E4 targets (`entity_precision>=0.85`,
+  `relation_precision>=0.80`, `linking_accuracy>=0.85`) and records the
+  optional coursework-compliance extension in
+  `configs/evaluation-phase5-e4-extension-v1.yaml` (`NOT_EXECUTED`).
+[Phase 5.1 preparation report](../reports/data-quality-phase5-v1/data-quality-report.md)

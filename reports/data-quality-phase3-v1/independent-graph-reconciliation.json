@@ -1,0 +1,39 @@
+{
+  "base_sha256": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b",
+  "enriched_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648",
+  "base": {
+    "nodes": 48088,
+    "edges": 227030,
+    "evidence": 144153,
+    "affiliation_triples": 56280,
+    "derived_support": {
+      "COAUTHORED_WITH": {
+        "relations": 81302,
+        "paper_references": 90508,
+        "edge_references": 181016
+      },
+      "COLLABORATED_WITH": {
+        "relations": 13014,
+        "paper_references": 22640,
+        "edge_references": 146169
+      },
+      "CONTRIBUTES_TO_TOPIC": {
+        "relations": 2333,
+        "paper_references": 21907,
+        "edge_references": 109142
+      },
+      "RESEARCHES_TOPIC": {
+        "relations": 5695,
+        "paper_references": 14725,
+        "edge_references": 29450
+      }
+    }
+  },
+  "enriched": {
+    "nodes": 50356,
+    "edges": 243343,
+    "enrichment_evidence": 16423,
+    "exact_base_equivalence": true,
+    "semantic_correctness": "not_measured"
+  }
+}

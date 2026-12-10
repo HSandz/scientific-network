@@ -1,0 +1,44 @@
+[
+  {
+    "paper_id": "paper:aaai:2022:20439",
+    "route": "aaai_landing",
+    "url": "https://ojs.aaai.org/index.php/AAAI/article/view/20439",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:aaai:2022:20739",
+    "route": "aaai_landing",
+    "url": "https://ojs.aaai.org/index.php/AAAI/article/view/20739",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:aaai:2025:33488",
+    "route": "aaai_landing",
+    "url": "https://ojs.aaai.org/index.php/AAAI/article/view/33488",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:ijcai:2025:940",
+    "route": "ijcai_pdf",
+    "url": "https://www.ijcai.org/proceedings/2025/0940.pdf",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:ijcai:2022:484",
+    "route": "ijcai_pdf",
+    "url": "https://www.ijcai.org/proceedings/2022/0484.pdf",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:ijcai:2025:879",
+    "route": "ijcai_pdf",
+    "url": "https://www.ijcai.org/proceedings/2025/0879.pdf",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "paper:ijcai:2025:940",
+    "route": "ijcai_landing",
+    "url": "https://www.ijcai.org/proceedings/2025/940",
+    "usage": "verification only; retain raw response locally"
+  }
+]

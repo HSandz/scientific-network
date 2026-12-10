@@ -1,0 +1,22 @@
+{
+  "unique_positions": 65507,
+  "scenario_stratum_reconciliations": 40,
+  "independent_position_metrics": {
+    "rows": "official_author_positions",
+    "resolved": "resolved_authorship_positions",
+    "ambiguous": "ambiguous_positions",
+    "unresolved": "unresolved_positions",
+    "matched": "matched_author_positions",
+    "affiliated": "positions_with_affiliation_triples",
+    "triples": "affiliation_triples",
+    "with_original_data_without_triples": "positions_with_institutions_without_triples",
+    "retained_or_recovered_provider": "positions_with_provider_author_id"
+  },
+  "phase1_to_corrected_transitions": {
+    "ambiguous to ambiguous": 8726,
+    "resolved to resolved": 50414,
+    "unresolved to resolved": 473,
+    "unresolved to unresolved": 5894
+  },
+  "additive_corpus_fields_checked": 40
+}

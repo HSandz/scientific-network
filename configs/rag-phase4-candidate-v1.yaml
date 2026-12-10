@@ -1,0 +1,43 @@
+version: rag-phase4-candidate-v1
+candidate: true
+# Graph, corpus, runtime paths and exact hashes are supplied by the bundle manifest.
+# Local deterministic summaries. Hosted and local language-model generation disabled.
+llm: {provider: disabled, model: disabled, base_url: ""}
+communities:
+  research_graph:
+    labels: [Method, Task, Dataset, Topic]
+    edge_weight: distinct_shared_papers
+    min_edge_weight: 1
+    seed: 17
+    level1_resolution: 1.5
+    level0_resolution: 1.2
+    level0_split_min_size: 25
+    min_members_for_report: 5
+  n1: {min_members_for_report: 50, alternative_resolutions: [0.8, 1.2]}
+  n2: {min_members_for_report: 10, alternative_resolutions: [0.8, 1.2]}
+reports:
+  prompt_version: phase4-structural-summary-v1
+  max_entities_in_input: 10
+  max_papers_in_input: 8
+  ai_generated_label: Deterministic summary from graph data
+entity_descriptions:
+  prompt_version: phase4-entity-description-v1
+  llm_min_paper_count: 10
+  ai_generated_label: Deterministic description
+embeddings:
+  model_name: sentence-transformers/all-MiniLM-L6-v2
+  revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  dimension: 384
+  batch_size: 32
+  max_chunk_sentences: 12000
+retrieval:
+  local_context_char_budget: 14000
+  local_top_reports: 4
+  local_top_entities: 8
+  local_top_chunks: 12
+  global_top_reports: 14
+  global_map_batch_size: 5
+share_growth:
+  min_post_total_papers: 10
+  min_post_subject_papers: 2
+  max_rows_in_prompt: 15

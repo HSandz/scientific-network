@@ -1,0 +1,38 @@
+{
+  "head": "f69bc3fb5f9b4879cec84237a6d9ab2f6ec9bd33",
+  "preimplementation_inventory": "reports/runs/WORK-2026-12-09-002/preservation.sha256",
+  "preimplementation_inventory_sha256": "aab4b1a34c1e76718977e72cb5ba328011b236da03ddb31d9361f8ba7f3c9542",
+  "preimplementation_files": 10143,
+  "unchanged_files": 10139,
+  "intentional_edits_to_existing_files": [
+    {
+      "path": "docs/decisions.md",
+      "before_sha256": "e71b4d5d7fa2e084769e7e038f0cc9566e9a8554b2d733e58784b3e34cba219c",
+      "after_sha256": "28ce8e2375617d74abd595f84ee4ed6970c3eaded06158528552431f03ae695b"
+    },
+    {
+      "path": "docs/status.md",
+      "before_sha256": "325325fec21bb5925f50250c274acd6394fc77a07891067e43904f7e76a675dc",
+      "after_sha256": "7676141e1c399f7faa7045ad8d97c0bc5a073f550f52fb9d01a131d4a8a6a621"
+    },
+    {
+      "path": "docs/work-log/README.md",
+      "before_sha256": "d6ec3efe2da579c07eae37958cc27f9ced5a103ee1652e299c10685a0f2024a4",
+      "after_sha256": "0e50cedcc8e692fe2db50d8c276ffa3aca2090991b14a84ce75fcc673ef29544"
+    },
+    {
+      "path": "src/scientific_network/quality/phase1.py",
+      "before_sha256": "f16d3054beafd45a54cb0eca0e0c8d0d2074534507dab192179af22d98aedfc8",
+      "after_sha256": "04fe67f9aef709b03cb20cb8ebd3648448f57864730f9a0256bc1bc6fc48628d"
+    }
+  ],
+  "protected_counts": {
+    "data/processed/release-graph-v4/": 5,
+    "data/processed/enriched-graph-v3/": 2,
+    "data/interim/release-v1/": 1,
+    "data/processed/data-quality-phase1-": 21,
+    "data/processed/identity-candidate-v5-": 25,
+    "data/raw/": 8182,
+    "data/manifests/": 1665
+  }
+}

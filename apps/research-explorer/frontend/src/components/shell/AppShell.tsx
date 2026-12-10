@@ -26,10 +26,11 @@ interface AppShellProps {
   route: Route;
   /** Ask, Explore and the v4 release analysis manage their own viewport scrolling. */
   fullBleed: boolean;
+  candidate?: boolean;
   children: React.ReactNode;
 }
 
-export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }) => {
+export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, candidate, children }) => {
   const darkMode = useExplorerStore((s) => s.darkMode);
   const toggleDarkMode = useExplorerStore((s) => s.toggleDarkMode);
   const setSearchModalOpen = useExplorerStore((s) => s.setSearchModalOpen);
@@ -103,7 +104,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
       <header className="topbar">
         <a className="brand" href="/" onClick={(e) => linkClick(e, "/")} data-testid="brand-home">
           <BrandMark size={20} />
-          <span className="brand-name">Research Network Explorer</span>
+          <span className="brand-name">{candidate ? "Candidate staging" : "Research Network Explorer"}</span>
         </a>
 
         <nav className="topnav" aria-label="Main">
@@ -160,7 +161,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
               aria-expanded={overflowOpen}
               aria-haspopup="menu"
               aria-label="Menu"
-              title="About and v4 release analysis"
+              title={candidate ? "About and candidate base analysis" : "About and v4 release analysis"}
               data-testid="header-overflow-btn"
             >
               <Icon name="more" size={18} />
@@ -189,7 +190,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, children }
                   }}
                 >
                   <Icon name="network" size={16} />
-                  <span>v4 release analysis</span>
+                  <span>{candidate ? "Candidate base analysis" : "v4 release analysis"}</span>
                 </button>
               </div>
             )}

@@ -23,7 +23,10 @@ from pathlib import Path
 
 def build(graph_path: Path) -> dict:
     raw = graph_path.read_bytes()
-    graph = json.loads(raw)
+    return build_from_graph(json.loads(raw), hashlib.sha256(raw).hexdigest())
+
+
+def build_from_graph(graph: dict, graph_sha256: str) -> dict:
     organizations: dict[str, set[str]] = defaultdict(set)
     authorships: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for obs in graph["affiliation_observations"]:
@@ -32,7 +35,7 @@ def build(graph_path: Path) -> dict:
     return {
         "method": "affiliation-observation-triples",
         "source_graph_version": graph["graph_version"],
-        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "source_sha256": graph_sha256,
         "observations": len(graph["affiliation_observations"]),
         "organizations": {org: sorted(papers) for org, papers in sorted(organizations.items())},
         # organization -> paper -> the researchers who listed it there

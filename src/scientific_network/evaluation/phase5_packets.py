@@ -1,0 +1,466 @@
+"""Unlabeled reviewer packet and blind paper reference packet builders with strict leak guards."""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+_FORBIDDEN_REVIEWER_KEYS = {
+    "confidence",
+    "link_score",
+    "cosine_similarity",
+    "threshold_tau",
+    "margin_delta",
+    "verdict",
+    "gold_label",
+    "historical_verdict",
+    "desired_answer",
+    "predicted_topics",
+    "predicted_entities",
+    "extracted_entities",
+}
+
+
+def _assert_no_forbidden_keys(obj: Any, *, allow_keys: set[str] | None = None, path: str = "") -> None:
+    allowed = allow_keys or set()
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in _FORBIDDEN_REVIEWER_KEYS and k not in allowed:
+                raise ValueError(f"Forbidden field {k!r} leaked into reviewer packet at {path}.{k}")
+            _assert_no_forbidden_keys(v, allow_keys=allowed, path=f"{path}.{k}")
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            _assert_no_forbidden_keys(item, allow_keys=allowed, path=f"{path}[{idx}]")
+
+
+def _write_private_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    with path.open("w", encoding="utf-8") as stream:
+        for row in rows:
+            stream.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+    os.chmod(path, 0o600)
+
+
+class CandidateSourceReader:
+    """Candidate-safe reader bound to Phase 4 sources, Phase 4.1 literal sidecar, and ledger.sqlite."""
+
+    def __init__(self, protocol: dict[str, Any], repo_root: Path = Path(".")) -> None:
+        cand = protocol["candidate"]
+        src_dir = repo_root / cand["source_package_dir"]
+        lit_dir = repo_root / cand["literal_surface_dir"]
+
+        self.quarantine: dict[str, dict[str, Any]] = {}
+        with (src_dir / "source-quarantine.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.quarantine[r["paper_id"]] = r
+
+        self.texts: dict[str, dict[str, Any]] = {}
+        with (src_dir / "texts.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.texts[r["id"]] = r
+
+        self.text_prov: dict[str, dict[str, Any]] = {}
+        with (src_dir / "text-provenance.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.text_prov[r["paper_id"]] = r
+
+        self.accepted_works: dict[str, dict[str, Any]] = {}
+        with (src_dir / "accepted-works.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.accepted_works[r["paper_id"]] = r
+
+        self.title_variants: dict[str, dict[str, Any]] = {}
+        with (src_dir / "extraction-title-variants.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.title_variants[r["id"]] = r
+
+        self.literal_surfaces: dict[str, dict[str, Any]] = {}
+        lit_path = lit_dir / "literal-surface-ledger.jsonl"
+        if lit_path.is_file():
+            with lit_path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        r = json.loads(line)
+                        self.literal_surfaces[r["evidence_id"]] = r
+
+        self.supp_prov: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        with (src_dir / "supplementary-provenance.jsonl").open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    if r.get("edge_id"):
+                        self.supp_prov[r["edge_id"]].append(r)
+                    if r.get("evidence_id"):
+                        self.supp_prov[r["evidence_id"]].append(r)
+
+        # Optional Wikipedia link leads for entity_linking
+        self.wiki_leads: dict[str, str] = {}
+        leads_path = repo_root / "data/interim/enrichment-v1/link/link-leads.jsonl"
+        if leads_path.is_file():
+            with leads_path.open("r", encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        r = json.loads(line)
+                        if r.get("id") and r.get("text"):
+                            self.wiki_leads[r["id"]] = r["text"]
+
+        self.ledger_path = repo_root / cand["ledger_sqlite_path"]
+        self.taxonomy = yaml.safe_load((repo_root / cand["taxonomy_config_path"]).read_text(encoding="utf-8"))
+
+    def get_paper_text(self, paper_id: str, official_title: str) -> dict[str, Any]:
+        """Return candidate-safe paper text, enforcing official_title_only for quarantined papers."""
+        prov = self.text_prov.get(paper_id, {})
+        trec = self.texts.get(paper_id, {})
+        aw = self.accepted_works.get(paper_id, {})
+        is_quar = paper_id in self.quarantine
+
+        if is_quar:
+            raw_text = trec.get("text", "")
+            if raw_text and raw_text != official_title:
+                raise ValueError(f"Quarantined paper {paper_id} has non-title text leak in texts.jsonl")
+            return {
+                "paper_id": paper_id,
+                "text_scope": "official_title_only",
+                "title": official_title,
+                "abstract": None,
+                "text_sha256": prov.get("candidate_text_sha256"),
+                "source_type": prov.get("source_type", "official_roster_title"),
+                "official_url": prov.get("official_url"),
+                "is_quarantined": True,
+            }
+
+        oa = aw.get("openalex") or {}
+        abstract = oa.get("abstract")
+        return {
+            "paper_id": paper_id,
+            "text_scope": "title_and_approved_abstract" if abstract else "official_title_only",
+            "title": official_title,
+            "abstract": abstract,
+            "text_sha256": prov.get("candidate_text_sha256"),
+            "source_type": prov.get("source_type"),
+            "official_url": prov.get("official_url"),
+            "is_quarantined": False,
+        }
+
+
+def _fetch_sqlite_evidence(con: sqlite3.Connection, evidence_ids: list[str]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for eid in evidence_ids:
+        row = con.execute("SELECT payload FROM evidence WHERE id = ?", (eid,)).fetchone()
+        if row:
+            out[eid] = json.loads(row[0])
+    return out
+
+
+def _build_evidence_items(
+    evidence_ids: list[str],
+    ev_map: dict[str, dict[str, Any]],
+    reader: CandidateSourceReader,
+) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for eid in evidence_ids:
+        ev = ev_map.get(eid, {})
+        lit = reader.literal_surfaces.get(eid)
+        item: dict[str, Any] = {
+            "evidence_id": eid,
+            "kind": ev.get("kind"),
+            "source": ev.get("source"),
+            "source_url": ev.get("source_url"),
+            "source_locator": ev.get("source_locator"),
+            "raw_sha256": ev.get("raw_sha256"),
+            "retrieved_at": ev.get("retrieved_at"),
+            "excerpt": ev.get("excerpt"),
+            "construction_source_overlap": ev.get("kind") in {"observed", "extracted"},
+        }
+        if lit:
+            item["literal_surface"] = {
+                "raw_surface_parts": lit.get("raw_surface_parts"),
+                "canonical_surface": lit.get("canonical_surface"),
+                "exact_match": lit.get("exact_match"),
+                "spans": lit.get("spans"),
+                "snapshot": lit.get("snapshot"),
+                "text_sha256": lit.get("text_sha256"),
+            }
+        if ev.get("kind") == "wikidata":
+            item["wikidata"] = {
+                "wikidata_item": ev.get("wikidata_item"),
+                "property": ev.get("property"),
+                "parent_item": ev.get("parent_item"),
+                "parent_instance_of": ev.get("parent_instance_of"),
+            }
+        if ev.get("kind") == "wikipedia":
+            item["wikipedia"] = {
+                "titles": ev.get("titles"),
+                "directions": ev.get("directions"),
+            }
+        items.append(item)
+    return items
+
+
+def build_all_packets(
+    protocol: dict[str, Any],
+    enriched_graph: dict[str, Any],
+    samples: dict[str, Any],
+    reader: CandidateSourceReader,
+    local_output_dir: Path,
+    repo_root: Path = Path("."),
+) -> dict[str, Any]:
+    """Build unlabeled claim packets, blind paper reference packets, and separate comparator inputs."""
+    nodes_by_id = {n["id"]: n for n in enriched_graph["nodes"]}
+    edges_by_id = {e["edge_id"]: e for e in enriched_graph["edges"]}
+    aff_by_id = {a["id"]: a for a in enriched_graph.get("affiliation_observations", [])}
+    node_enrichments = enriched_graph.get("node_enrichments", {})
+    pub_in = {e["source_id"]: e["target_id"] for e in enriched_graph["edges"] if e["relation"] == "PUBLISHED_IN"}
+
+    con = sqlite3.connect(f"file:{reader.ledger_path}?mode=ro", uri=True)
+    availability_summary: dict[str, dict[str, Any]] = {}
+
+    def _build_claim_packet(task: str, sample_item: dict[str, Any], is_pilot: bool) -> dict[str, Any]:
+        uid = sample_item["unit_id"]
+        base_pkt: dict[str, Any] = {
+            "packet_version": "phase5-claim-packet-v1",
+            "task": task,
+            "is_pilot": is_pilot,
+            "unit_id": uid,
+            "stratum": sample_item["stratum"],
+            "inclusion_probability": sample_item["inclusion_probability"],
+            "design_weight": sample_item["design_weight"],
+            "verdict": None,
+            "evaluation_status": "NOT_STARTED",
+        }
+
+        ev_ids: list[str] = []
+        if task == "affiliation_observation":
+            obs = aff_by_id[uid]
+            p = nodes_by_id[obs["paper_id"]]
+            r = nodes_by_id[obs["researcher_id"]]
+            o = nodes_by_id[obs["organization_id"]]
+            ev_ids = list(obs.get("evidence_ids", []))
+            base_pkt["claim"] = {
+                "subject_id": obs["researcher_id"],
+                "subject_name": r["name"],
+                "predicate": "AFFILIATED_ON_PAPER",
+                "paper_id": obs["paper_id"],
+                "paper_title": p["name"],
+                "organization_id": obs["organization_id"],
+                "organization_name": o["name"],
+            }
+            base_pkt["independent_source_status"] = "partial_publisher_or_openalex_construction"
+        elif task == "organization_sector":
+            org = nodes_by_id[uid]
+            props = org.get("properties", {})
+            enr_org = node_enrichments.get(uid, {})
+            row_sec = con.execute(
+                "SELECT evidence_id FROM sector_evidence WHERE organization_id = ?", (uid,)
+            ).fetchall()
+            ev_ids = [r[0] for r in row_sec]
+            base_pkt["claim"] = {
+                "organization_id": uid,
+                "organization_name": org["name"],
+                "stated_sector": props.get("sector"),
+                "country_code": props.get("country_code"),
+                "ror": props.get("ror"),
+                "openalex_id": props.get("openalex_id"),
+                "wikidata_qid": enr_org.get("wikidata_qid"),
+                "wikidata_types": enr_org.get("wikidata_types"),
+                "wikidata_description": enr_org.get("wikidata_description"),
+                "wikipedia_url": enr_org.get("wikipedia_url"),
+            }
+            base_pkt["independent_source_status"] = (
+                "local_wikidata_ror_available" if (enr_org.get("wikidata_qid") or props.get("ror")) else "external_acquisition_required_future_phase"
+            )
+        elif task == "entity_linking":
+            ent = nodes_by_id[uid]
+            props = ent.get("properties", {})
+            wiki_title = props.get("wikipedia_title")
+            base_pkt["claim"] = {
+                "entity_id": uid,
+                "entity_type": ent["label"],
+                "canonical_name": ent["name"],
+                "surfaces": sorted(props.get("surfaces", {}).keys()),
+                "paper_count": props.get("paper_count"),
+                "wikipedia_title": wiki_title,
+                "wikipedia_url": props.get("wikipedia_url"),
+                "wikipedia_revision_id": props.get("wikipedia_revision_id"),
+                "wikidata_qid": props.get("wikidata_qid"),
+                "wikipedia_lead": reader.wiki_leads.get(wiki_title) if wiki_title else None,
+            }
+            base_pkt["independent_source_status"] = (
+                "local_wikipedia_lead_available" if (wiki_title and wiki_title in reader.wiki_leads) else "external_wikipedia_fetch_required_future_phase"
+            )
+        else:
+            edge = edges_by_id[uid]
+            src = nodes_by_id[edge["source_id"]]
+            tgt = nodes_by_id[edge["target_id"]]
+            ev_ids = list(edge.get("evidence_ids", []))
+            props = dict(edge.get("properties", {}))
+            # Strip forbidden confidence/score fields from edge properties
+            for fk in ("confidence", "cosine_similarity", "threshold_tau", "margin_delta"):
+                props.pop(fk, None)
+            base_pkt["claim"] = {
+                "source_id": edge["source_id"],
+                "source_name": src["name"],
+                "source_label": src["label"],
+                "relation": edge["relation"],
+                "target_id": edge["target_id"],
+                "target_name": tgt["name"],
+                "target_label": tgt["label"],
+                "properties": props,
+            }
+            if task in {"uses_method", "uses_dataset", "addresses_task"}:
+                pid = edge["source_id"]
+                base_pkt["paper_context"] = reader.get_paper_text(pid, src["name"])
+            elif task == "cites":
+                base_pkt["paper_context"] = reader.get_paper_text(edge["source_id"], src["name"])
+                base_pkt["target_paper_context"] = reader.get_paper_text(edge["target_id"], tgt["name"])
+            elif task == "author_identity_assignment":
+                base_pkt["paper_context"] = reader.get_paper_text(edge["target_id"], tgt["name"])
+            elif task in {"applied_to", "evaluated_on"}:
+                sp_ids = props.get("support_paper_ids", [])
+                base_pkt["support_estimand"] = "relation_supported_by_at_least_one_eligible_paper"
+                base_pkt["total_support_count"] = len(sp_ids)
+                base_pkt["shown_support_count"] = len(sp_ids)
+                base_pkt["supporting_papers"] = [
+                    reader.get_paper_text(pid, nodes_by_id[pid]["name"]) for pid in sp_ids if pid in nodes_by_id
+                ]
+            base_pkt["independent_source_status"] = (
+                "local_approved_text_available"
+                if task in {"uses_method", "uses_dataset", "addresses_task", "applied_to", "evaluated_on"}
+                else "construction_source_only_external_corroboration_optional"
+            )
+
+        ev_map = _fetch_sqlite_evidence(con, ev_ids)
+        base_pkt["evidence"] = _build_evidence_items(ev_ids, ev_map, reader)
+        assert base_pkt["verdict"] is None
+        _assert_no_forbidden_keys(base_pkt, allow_keys={"verdict"})
+        return base_pkt
+
+    def _write_claim_group(group: dict[str, Any], out_subdir: Path, is_pilot: bool) -> None:
+        for task, tdata in group.items():
+            rows = [_build_claim_packet(task, item, is_pilot) for item in tdata["items"]]
+            _write_private_jsonl(out_subdir / f"{task}.jsonl", rows)
+            if not is_pilot:
+                with_ev = sum(1 for r in rows if r["evidence"] or r.get("claim", {}).get("wikipedia_lead"))
+                availability_summary[task] = {
+                    "sample_n": len(rows),
+                    "packets_with_local_evidence_or_lead": with_ev,
+                    "packets_missing_local_evidence": len(rows) - with_ev,
+                    "independent_source_todo": (
+                        "Verify against official proceedings PDF / publisher page for independent external corroboration"
+                        if task in {"author_identity_assignment", "affiliation_observation", "cites"}
+                        else "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested"
+                    ),
+                }
+
+    _write_claim_group(samples["claim_tasks"], local_output_dir / "packets" / "claims", is_pilot=False)
+    _write_claim_group(samples["pilot"]["claim_tasks"], local_output_dir / "packets" / "pilot" / "claims", is_pilot=True)
+
+    # Blind paper reference packets (main 100 + pilot 8)
+    taxonomy_leaves = [
+        {"id": t["id"], "name": t["name"], "parent": t.get("parent"), "description": t.get("description")}
+        for t in reader.taxonomy.get("leaves", [])
+    ]
+
+    def _build_blind_paper_packets(items: list[dict[str, Any]], is_pilot: bool) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for item in items:
+            pid = item["unit_id"]
+            pnode = nodes_by_id[pid]
+            text_info = reader.get_paper_text(pid, pnode["name"])
+            pkt = {
+                "packet_version": "phase5-blind-paper-packet-v1",
+                "is_pilot": is_pilot,
+                "paper_id": pid,
+                "venue": pub_in[pid].split(":")[-1].upper(),
+                "year": int(pnode["properties"]["year"]),
+                "stratum": item["stratum"],
+                "inclusion_probability": item["inclusion_probability"],
+                "design_weight": item["design_weight"],
+                "text_scope": text_info["text_scope"],
+                "is_quarantined": text_info["is_quarantined"],
+                "title": text_info["title"],
+                "abstract": text_info["abstract"],
+                "text_sha256": text_info["text_sha256"],
+                "taxonomy_version": reader.taxonomy.get("version"),
+                "taxonomy_leaves": taxonomy_leaves,
+                "entity_types": ["Method", "Task", "Dataset"],
+                "gold_entities": None,
+                "gold_topics": None,
+                "evaluation_status": "NOT_STARTED",
+            }
+            _assert_no_forbidden_keys(pkt)
+            rows.append(pkt)
+        return rows
+
+    main_blind = _build_blind_paper_packets(samples["paper_reference"]["items"], is_pilot=False)
+    pilot_blind = _build_blind_paper_packets(samples["pilot"]["paper_reference"]["items"], is_pilot=True)
+    _write_private_jsonl(local_output_dir / "packets" / "paper_reference" / "blind_reference_packets.jsonl", main_blind)
+    _write_private_jsonl(local_output_dir / "packets" / "pilot" / "paper_reference" / "blind_reference_packets.jsonl", pilot_blind)
+
+    # Separate prediction comparator inputs (NEVER given to reference annotators)
+    main_paper_ids = {r["unit_id"] for r in samples["paper_reference"]["items"]}
+    graph_topics: dict[str, list[str]] = defaultdict(list)
+    graph_entities: dict[str, list[dict[str, str]]] = defaultdict(list)
+    for e in enriched_graph["edges"]:
+        if e["source_id"] in main_paper_ids:
+            if e["relation"] == "HAS_TOPIC":
+                graph_topics[e["source_id"]].append(e["target_id"])
+            elif e["relation"] in {"USES_METHOD", "USES_DATASET", "ADDRESSES_TASK"}:
+                tgt = nodes_by_id[e["target_id"]]
+                graph_entities[e["source_id"]].append(
+                    {"entity_id": e["target_id"], "type": tgt["label"], "name": tgt["name"], "relation": e["relation"]}
+                )
+
+    comparator_rows = []
+    for item in samples["paper_reference"]["items"]:
+        pid = item["unit_id"]
+        comparator_rows.append(
+            {
+                "paper_id": pid,
+                "graph_topics": sorted(graph_topics[pid]),
+                "graph_admitted_entities": sorted(graph_entities[pid], key=lambda x: (x["type"], x["name"])),
+            }
+        )
+    _write_private_jsonl(
+        local_output_dir / "packets" / "paper_reference" / "prediction_comparator_inputs.jsonl", comparator_rows
+    )
+
+    # Empty future verdict directories
+    for d in (
+        local_output_dir / "verdicts" / "reviewer_a",
+        local_output_dir / "verdicts" / "reviewer_b",
+        local_output_dir / "verdicts" / "adjudication",
+    ):
+        d.mkdir(parents=True, exist_ok=True)
+        os.chmod(d, 0o700)
+
+    con.close()
+
+    availability_summary["paper_reference"] = {
+        "sample_n": len(main_blind),
+        "title_and_approved_abstract": sum(1 for r in main_blind if r["text_scope"] == "title_and_approved_abstract"),
+        "official_title_only": sum(1 for r in main_blind if r["text_scope"] == "official_title_only"),
+        "quarantined_title_only": sum(1 for r in main_blind if r["is_quarantined"]),
+        "independent_source_todo": "Optional full-PDF extraction study is out of Phase 5.1 scope; title+approved_abstract is the declared frame.",
+    }
+    return {
+        "source_availability_version": "phase5-source-availability-v1",
+        "tasks": availability_summary,
+    }

@@ -1,0 +1,975 @@
+{
+  "context_sources": {
+    "AUGS_REPO": {
+      "anchors": [
+        "Harnessing event sensory data for error pattern prediction in vehicles: a language model approach (2025) Math, Hugo ; Lienhart, Rainer ; Schön, Robin"
+      ],
+      "locator": "OPUS result, document ID 118151, 2025 exact title and authors"
+    },
+    "AUGS_REPO_RECORD": {
+      "anchors": [
+        "Publishing Institution: Universität Augsburg",
+        "DOI: https://doi.org/10.1609/aaai.v39i18.34138"
+      ],
+      "locator": "OPUS 118151 / institutional publisher and exact DOI"
+    },
+    "HKUST": {
+      "anchors": [
+        "Civil and Environmental Engineering"
+      ],
+      "locator": "Civil and Environmental Engineering department identification"
+    },
+    "I686019": {
+      "anchors": [
+        "The AGH University of Krakow (AGH University)"
+      ],
+      "locator": "University / official short and long names"
+    },
+    "IIIA": {
+      "anchors": [
+        "IIIA-CSIC",
+        "BELLATERRA, CATALONIA (SPAIN)"
+      ],
+      "locator": "Institute footer and CSIC affiliation"
+    },
+    "Tsinghua": {
+      "anchors": [
+        "Tsinghua University"
+      ],
+      "locator": "School of Software identity"
+    }
+  },
+  "frozen_checks": {
+    "paper:aaai:2022:20439": {
+      "context": [],
+      "organizations": [
+        "organization:I119916105",
+        "organization:I179225836"
+      ],
+      "positions": [
+        1,
+        5
+      ],
+      "reason": "publisher_assigns_Augsburg_Germany_US_observation_duplicate_of_correct_DE_identity",
+      "remove": "organization:I119916105",
+      "retain": "organization:I179225836"
+    },
+    "paper:aaai:2022:20739": {
+      "context": [
+        "IIIA"
+      ],
+      "organizations": [
+        "organization:I4210131846",
+        "organization:I60053951"
+      ],
+      "positions": [
+        2,
+        3
+      ],
+      "reason": "VRAIN_at_UPV_is_distinct_from_IIIA_CSIC",
+      "remove": "organization:I4210131846",
+      "retain": "organization:I60053951"
+    },
+    "paper:aaai:2025:33488": {
+      "context": [],
+      "organizations": [
+        "organization:I119916105",
+        "organization:I179225836"
+      ],
+      "positions": [
+        3
+      ],
+      "reason": "publisher_assigns_Augsburg_Germany_US_observation_duplicate_of_correct_DE_identity",
+      "remove": "organization:I119916105",
+      "retain": "organization:I179225836"
+    },
+    "paper:ijcai:2025:940": {
+      "context": [
+        "IIIA"
+      ],
+      "organizations": [
+        "organization:I4210131846",
+        "organization:I60053951"
+      ],
+      "positions": [
+        1,
+        4
+      ],
+      "reason": "VRAIN_at_UPV_is_distinct_from_IIIA_CSIC",
+      "remove": "organization:I4210131846",
+      "retain": "organization:I60053951"
+    }
+  },
+  "high_impact_group_limit": 6,
+  "input_sha256": {
+    "configs/data-quality-phase2-v1.json": "e54eb5e27b8532c37a9f5f14bd2132ab7ae00692ab9e20ee2900a6b89be50e6a",
+    "data/processed/data-quality-phase2-v1-final/affiliation-candidate-triples.jsonl": "abf427bc044e8beb882fbecb77350903dfba68d9262baf767f34eef15a8b23d1",
+    "data/processed/data-quality-phase2-v1-final/affiliation-recovery-ledger.jsonl": "587d8f932ddee231eb943c381dd43cd5dc6a79310918432eb141b3fae290e30d",
+    "data/processed/data-quality-phase2-v1-final/affiliation-recovery-summary.json": "339e3ce82c570326f32586933f255bfe8f3fe3a5d6c8bc8d0e72590f32e70609",
+    "data/processed/data-quality-phase2-v1-final/affiliation-unresolved.csv": "f3293f559434dcf2f169eaf2da558543ebba75b9b4d064383f2862b878784c71",
+    "data/processed/data-quality-phase2-v1-final/author-id-recovery-ledger.jsonl": "4f70303496fcbf4150071c5e6092327135a1563ddffbee3faf2d5e9a57da8db9",
+    "data/processed/data-quality-phase2-v1-final/author-id-recovery-summary.json": "3f4b4871de70e7c93dd69eff19035ffd76c1c30715ad88837b36a4f6927079a4",
+    "data/processed/data-quality-phase2-v1-final/authorship-candidate-observations.jsonl": "8929c6d4b4548c0a9f03366a4e736a3e9ae381c0358a4da8392a205e12fa41cb",
+    "data/processed/data-quality-phase2-v1-final/candidate-change-manifest.json": "7de9a929becb8c266de41049b02b006488761399619c967133f580ce4c52bce5",
+    "data/processed/data-quality-phase2-v1-final/entity-candidate-mapping.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "data/processed/data-quality-phase2-v1-final/entity-conflict-inventory.jsonl": "beb4db634d31fbef76b4f245f7891ab5c4db9957d79408a036b2fabad2803c20",
+    "data/processed/data-quality-phase2-v1-final/entity-normalization-decisions.jsonl": "32036788040f24671ba58db6059534abc2d17fb07e769eda35b4537c6ba9ba86",
+    "data/processed/data-quality-phase2-v1-final/entity-normalization-summary.json": "91f7174b470e30e265b7b91d624911d2a2e3d2750b47a2f9a863c704735a8d53",
+    "data/processed/data-quality-phase2-v1-final/identity-conflict-ledger.jsonl": "db608b56d89998b0caa81df0486becd91829ca7adcd6fd6670c32228557082fe",
+    "data/processed/data-quality-phase2-v1-final/ijcai2024-missingness-analysis.json": "a9cb93c980c420ad0efbc7ce97db06754cb3200bb3796c4270f5a1c9ec748bcf",
+    "data/processed/data-quality-phase2-v1-final/ijcai2024-missingness-by-paper.csv": "eed96851edb4219e778a89fee7e64a00b4d1ba7dd2b00cb1d1a0c29ffc85e254",
+    "data/processed/data-quality-phase2-v1-final/input-manifest.json": "83ffc132b40e222caf06052eb247bf25c517ff264dc453c920b8b698d5d09f26",
+    "data/processed/data-quality-phase2-v1-final/organization-identifier-conflicts.jsonl": "bc841adbf0506217dc8457bd0cd5ccbf6af183dcca6c1d3845b65b6f5938b895",
+    "data/processed/data-quality-phase2-v1-final/organization-metadata-patches.jsonl": "69872dc814b71a35d387b5ebb4bc75c35014ce65fcd56ffafd5a6d023693cd66",
+    "data/processed/data-quality-phase2-v1-final/organization-quality-summary.json": "01643b3d8eb1609953ef3333cc3ecc479a62c2cb1c5bd39c433d6302f5e54679",
+    "data/processed/data-quality-phase2-v1-final/organization-sector-decisions.jsonl": "8af89bce4e63026d5dfa9597ad19f41f66f7b08b9f547359520211891bf9c0ec",
+    "data/processed/data-quality-phase2-v1-final/organization-sector-mapping-policy.json": "144b192e83cc27c5f428bd696d773518c00325399579efbfb907b90560e75f01",
+    "data/processed/data-quality-phase2-v1-final/quality-summary.json": "ef34e7e1771713c8b88ce2f19d962e4d423a8547c5bec0d7695c7c3606a032f3",
+    "data/processed/data-quality-phase2-v1-final/supplementary-source-manifest.jsonl": "0d7dd29fc194be129d22d97fedcd7d2b5d21e92bf43c6af941cf587f10378c4c",
+    "data/processed/data-quality-phase2-v1-final/venue-year-coverage.csv": "5abc5652ef73043e9d0fc4293c45679098365337384a78e18ab541ea3c8e2e05",
+    "data/raw/data-quality-phase2-corrective-v1-first-pages/requests.jsonl": "b66614122f0fe921cb1e818cdb8f0f67a6796e356bbf95dae2e992ca10c116a1",
+    "data/raw/data-quality-phase2-corrective-v1-followup/requests.jsonl": "c62cb97eb769ca18340b6be674d87a05b103ea4c220e41f27494927c84c9117f",
+    "data/raw/data-quality-phase2-corrective-v1-high-impact/requests.jsonl": "63e5413080fb3595f0407821b9cefc59ffc354ca25afcc77ae87dbe8c04330cd",
+    "data/raw/data-quality-phase2-corrective-v1-identity/requests.jsonl": "bd4aff89fae3310c471b4d18a9bee690ccf24a907d68cf918689b4797cb28ad3",
+    "data/raw/data-quality-phase2-corrective-v1-lead-crosswalk/requests.jsonl": "b58378a4883956714487064438f28541e0df6184415ffa0e67149aeeb5bec154",
+    "data/raw/data-quality-phase2-corrective-v1-lead-pilot/requests.jsonl": "7c7ac93eea0ddcac49d3d752bbe7bec097c3653d9b7aee37bd80faced689ba59",
+    "data/raw/data-quality-phase2-corrective-v1-legal/requests.jsonl": "87f524a1d99af891bc2fb4ddf324cb54c801f047943a4e14c9feb5e25ed54a14",
+    "data/raw/data-quality-phase2-corrective-v1-published-links/requests.jsonl": "4580e9f5c81f7d0d14f8a2d5f2518dd4edd918ac4573d09116d5770ab787d63a",
+    "data/raw/data-quality-phase2-corrective-v1-publisher/requests.jsonl": "fc6d784d2e3bb3ece3721fa406d97b8f8cb1902946699acb38ca2cdbebcf9fd2",
+    "data/raw/data-quality-phase2-corrective-v1-sector/requests.jsonl": "0f2c44308fab5b5f462d2bd7e1ba8131460ff29b6c05bb2f40af8997d0afb9b4",
+    "reports/data-quality-phase2-corrective-v1/acquisition-first-pages.json": "724762228d10506d1240148671ecd7881aa9b298835303e15e142b937e081720",
+    "reports/data-quality-phase2-corrective-v1/acquisition-followup.json": "016bfad9ef74adde6bed5482099de560c90e501ce213aad570ab3702789dc6b3",
+    "reports/data-quality-phase2-corrective-v1/acquisition-high-impact.json": "d408a71fbf563be2b72722462d74329ef70f74a44597bb1299afb973bbcc8f07",
+    "reports/data-quality-phase2-corrective-v1/acquisition-identity.json": "3dabcb81fcc7432e96d28471c230da4f74848aedd7de05bd6793a098cdb1f531",
+    "reports/data-quality-phase2-corrective-v1/acquisition-lead-crosswalk.json": "e69d4bfbf5d600b46a4ca9c528efd5036990926332712f0d80cb0c55e636051e",
+    "reports/data-quality-phase2-corrective-v1/acquisition-lead-pilot.json": "316ee70bb41be9b1bdc4a1c1ba267f4a864796494053d822f757ad2c13fa1015",
+    "reports/data-quality-phase2-corrective-v1/acquisition-legal.json": "94a48bc7dbb3cb8d3cd75eb876d9aef03726dd12deb93e6dd102919b6c1ffb30",
+    "reports/data-quality-phase2-corrective-v1/acquisition-published-links.json": "088d432adcbaa1b984faf270eaf74c7e1bebc05c1d0c542d1888c826bd9a0170",
+    "reports/data-quality-phase2-corrective-v1/acquisition-publisher.json": "2e8fffc85c164fe2a9f40093b9e24d9b72a7ff24cc1adbc95e50f4ebbfe3b042",
+    "reports/data-quality-phase2-corrective-v1/acquisition-sector.json": "25557652c0c02667816931dfdb78b343e23772ffdb379332c25537d03d2ca4ab"
+  },
+  "method": "deterministic-data-quality-phase2-corrective-v1",
+  "paper_checks": {
+    "paper:aaai:2022:20439": {
+      "byline": "Tobias Harks1 , Mona Henle2 , Max Klimm3 , Jannik Matuschke4 , Anja Schedel1",
+      "doi": "10.1609/aaai.v36i5.20439",
+      "fields": {
+        "1": {
+          "country": "DE",
+          "name": "University of Augsburg",
+          "text": "University of Augsburg, 86159 Augsburg, Germany"
+        },
+        "2": {
+          "country": "DE",
+          "name": "University of Applied Sciences Augsburg",
+          "text": "University of Applied Sciences Augsburg, 86161 Augsburg, Germany"
+        },
+        "3": {
+          "country": "DE",
+          "name": "TU Berlin",
+          "text": "TU Berlin, 10623 Berlin, Germany"
+        },
+        "4": {
+          "country": "BE",
+          "name": "KU Leuven",
+          "text": "KU Leuven, 3000 Leuven, Belgium"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "3"
+        ],
+        [
+          "4"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "71d20e610458ef64452879c051db56f6079a5040e7d76da344c8f5a6ee3c8aff",
+      "title": "Multi-Leader Congestion Games with an Adversary"
+    },
+    "paper:aaai:2022:20739": {
+      "byline": "Fernando Martı́nez-Plumed1,2 , David Castellano2 , Carlos Monserrat-Aranda2 , José Hernández-Orallo 2,3",
+      "doi": "10.1609/aaai.v36i7.20739",
+      "fields": {
+        "1": {
+          "country": "",
+          "name": "European Commission",
+          "text": "European Commission, Joint Research Centre"
+        },
+        "2": {
+          "country": "ES",
+          "name": "Universitat Politècnica de València",
+          "text": "Valencian Research Institute for Artificial Intelligence (VRAIN), Universitat Politècnica de València"
+        },
+        "3": {
+          "country": "GB",
+          "name": "University of Cambridge",
+          "text": "Leverhulme Centre for the Future of Intelligence, University of Cambridge"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2",
+          "3"
+        ]
+      ],
+      "pdf_names": {
+        "1": "Fernando Martı́nez-Plumed"
+      },
+      "pdf_sha256": "d5f12a44cc9490d95724c7ce040290d8be284d4e824f683f52be88191e5b9e61",
+      "title": "When AI Difficulty is Easy: The Explanatory Power of Predicting IRT Difficulty"
+    },
+    "paper:aaai:2024:28100": {
+      "byline": "Shengtao Li1,2 , Ge Gao1,2 * , Yudong Liu1,2 , Yu-Shen Liu2 , Ming Gu1,2",
+      "context": [
+        "Tsinghua"
+      ],
+      "doi": "10.1609/aaai.v38i4.28100",
+      "fields": {
+        "1": {
+          "country": "CN",
+          "name": "Tsinghua University",
+          "text": "Beijing National Research Center for Information Science and Technology (BNRist), Tsinghua University, Beijing, China"
+        },
+        "2": {
+          "country": "CN",
+          "name": "Tsinghua University",
+          "text": "School of Software, Tsinghua University, Beijing, China"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ]
+      ],
+      "pdf_sha256": "e819f2419b44a307d3668ee24556ae3020d527b6a92c54fa65423175a1adad4e",
+      "title": "GridFormer: Point-Grid Transformer for Surface Reconstruction"
+    },
+    "paper:aaai:2025:33488": {
+      "byline": "Julian Berger 1 , Tobias Friedrich 1 , Pascal Lenzner2 , Paraskevi Machaira 1 , Janosch Ruff 1",
+      "doi": "10.1609/aaai.v39i13.33488",
+      "fields": {
+        "1": {
+          "country": "DE",
+          "name": "Hasso Plattner Institute",
+          "text": "Hasso Plattner Institute, University of Potsdam, Potsdam, Germany"
+        },
+        "2": {
+          "country": "DE",
+          "name": "University of Augsburg",
+          "text": "Institute of Computer Science, University of Augsburg, Augsburg, Germany"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "9a31b1b08af29ca7fbcac4ccde9b4e8f8aae7630f174397ef323680e3ad51818",
+      "title": "Strategic Network Creation for Enabling Greedy Routing"
+    },
+    "paper:aaai:2025:34138": {
+      "byline": "Hugo Math, Rainer Lienhart, Robin Schön",
+      "context": [
+        "AUGS_REPO",
+        "AUGS_REPO_RECORD"
+      ],
+      "doi": "10.1609/aaai.v39i18.34138",
+      "fields": {
+        "shared": {
+          "country": "DE",
+          "name": "University of Augsburg",
+          "text": "Augsburg University, Augsburg 86159, Germany"
+        }
+      },
+      "markers": [
+        [],
+        [],
+        []
+      ],
+      "pdf_sha256": "74fc7868eba25022cff471e566fbec17c03b4dfe824951a313d3b2a4cfc1841e",
+      "title": "Harnessing Event Sensory Data for Error Pattern Prediction in Vehicles: A Language Model Approach"
+    },
+    "paper:aaai:2025:34197": {
+      "byline": "Farhad Pourpanah* , Mahdiyar Molahasani* , Milad Soltany* , Michael Greenspan, Ali Etemad",
+      "doi": "10.1609/aaai.v39i19.34197",
+      "fields": {
+        "shared": {
+          "country": "CA",
+          "name": "Queen's University",
+          "text": "Queen's University, Canada"
+        }
+      },
+      "markers": [
+        [],
+        [],
+        [],
+        [],
+        []
+      ],
+      "pdf_sha256": "2d73385a18b9f1e027732fea72ae0d54d93ef64a09125d190411098561280913",
+      "title": "Federated Unsupervised Domain Generalization Using Global and Local Alignment of Gradients"
+    },
+    "paper:ijcai:2022:484": {
+      "byline": "Finbarr Timbers1 , Nolan Bard1 , Edward Lockhart1 , Marc Lanctot1 , Martin Schmid1 , Neil Burch1,2 , Julian Schrittweiser1 , Thomas Hubert1 and Michael Bowling1,2",
+      "doi": "10.24963/ijcai.2022/484",
+      "fields": {
+        "1": {
+          "country": "",
+          "name": "DeepMind",
+          "text": "DeepMind"
+        },
+        "2": {
+          "country": "CA",
+          "name": "University of Alberta",
+          "text": "University of Alberta"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1",
+          "2"
+        ]
+      ],
+      "pdf_names": {
+        "7": "Julian Schrittweiser"
+      },
+      "pdf_sha256": "9638ad0407ebff2008120e1e3fa9706ced2682c5c37c8439392c80c95cef34ea",
+      "title": "Approximate Exploitability: Learning a Best Response",
+      "withdrawal_reasons": {
+        "organization:I154425047": "first_page_marker_excludes_University_of_Alberta"
+      }
+    },
+    "paper:ijcai:2024:1": {
+      "byline": "S. Akshay1 , Krishnendu Chatterjee2 , Tobias Meggendorfer3 , Ðord̄e Žikelić4",
+      "doi": "10.24963/ijcai.2024/1",
+      "fields": {
+        "1": {
+          "country": "IN",
+          "name": "Indian Institute of Technology Bombay",
+          "text": "Indian Institute of Technology Bombay, India"
+        },
+        "2": {
+          "country": "AT",
+          "name": "Institute of Science and Technology Austria",
+          "text": "Institute of Science and Technology Austria (ISTA), Austria"
+        },
+        "3": {
+          "country": "DE",
+          "name": "Lancaster University Leipzig",
+          "text": "Lancaster University Leipzig, Germany"
+        },
+        "4": {
+          "country": "SG",
+          "name": "Singapore Management University",
+          "text": "Singapore Management University, Singapore"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "3"
+        ],
+        [
+          "4"
+        ]
+      ],
+      "pdf_names": {
+        "4": "Ðord̄e Žikelić"
+      },
+      "pdf_sha256": "8f8eb0db8b0907213dda4b51ee5dde4cac612db6d218574e6dedd7bba91efaba",
+      "title": "Certified Policy Verification and Synthesis for MDPs under Distributional Reach-avoidance Properties"
+    },
+    "paper:ijcai:2024:279": {
+      "byline": "Wenzhen Yue1 , Xianghua Ying1∗ , Ruohao Guo1 , DongDong Chen2 , Ji Shi1 , Bowei Xing1 , Yuqing Zhu3 and Taiyan Chen1",
+      "doi": "10.24963/ijcai.2024/279",
+      "fields": {
+        "1": {
+          "country": "CN",
+          "name": "Peking University",
+          "text": "School of Intelligence Science and Technology, Peking University"
+        },
+        "2": {
+          "country": "",
+          "name": "Microsoft Cloud + AI",
+          "text": "Microsoft Cloud + AI"
+        },
+        "3": {
+          "country": "CN",
+          "name": "Tsinghua University",
+          "text": "Tsinghua University"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "1"
+        ],
+        [
+          "1"
+        ],
+        [
+          "3"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "ef9392552aa5a92612b63ae01f2b282603144ce64be66137da8504e5acc92621",
+      "title": "Sub-Adjacent Transformer: Improving Time Series Anomaly Detection with Reconstruction Error from Sub-Adjacent Neighborhoods"
+    },
+    "paper:ijcai:2024:296": {
+      "byline": "Niclas Boehmer1 , Piotr Faliszewski2 , Łukasz Janeczko2 , Dominik Peters3 , Grzegorz Pierczyński2,4 , Šimon Schierreich5 , Piotr Skowron4 and Stanisław Szufa2,3",
+      "doi": "10.24963/ijcai.2024/296",
+      "fields": {
+        "1": {
+          "country": "US",
+          "name": "Harvard University",
+          "text": "Harvard University"
+        },
+        "2": {
+          "country": "PL",
+          "name": "AGH University",
+          "text": "AGH University, Kraków"
+        },
+        "3": {
+          "country": "FR",
+          "name": "CNRS",
+          "text": "CNRS, LAMSADE, Université Paris Dauphine - PSL"
+        },
+        "4": {
+          "country": "PL",
+          "name": "University of Warsaw",
+          "text": "University of Warsaw"
+        },
+        "5": {
+          "country": "CZ",
+          "name": "Czech Technical University in Prague",
+          "text": "Czech Technical University in Prague"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "3"
+        ],
+        [
+          "2",
+          "4"
+        ],
+        [
+          "5"
+        ],
+        [
+          "4"
+        ],
+        [
+          "2",
+          "3"
+        ]
+      ],
+      "pdf_sha256": "12f8ea48d3cfb64ff401334dacd259c8cb6c1b478dd0b4662330d8e64de11375",
+      "title": "Evaluation of Project Performance in Participatory Budgeting"
+    },
+    "paper:ijcai:2024:388": {
+      "byline": "Sudipta Modak1,2 , Aakarsh Malhotra2 , Sarthak Malik2 , Anil Surisetty2 , Esam Abdel-Raheem1",
+      "doi": "10.24963/ijcai.2024/388",
+      "fields": {
+        "1": {
+          "country": "CA",
+          "name": "University of Windsor",
+          "text": "University of Windsor, ON, Canada"
+        },
+        "2": {
+          "country": "IN",
+          "name": "Mastercard",
+          "text": "AI Garage, Mastercard, Gurugram, Haryana, India"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "9e3f38a136bfb3892428bc0511de132064c33588d69be48d372964fbc5d0a172",
+      "title": "CPa-WAC: Constellation Partitioning-based Scalable Weighted Aggregation Composition for Knowledge Graph Embedding"
+    },
+    "paper:ijcai:2024:429": {
+      "byline": "Abdoulatif Cissé1,2 , Xenophon Evangelopoulos1,2 , Sam Carruthers1,2 , Vladimir V. Gusev3 and Andrew I. Cooper1,2",
+      "doi": "10.24963/ijcai.2024/429",
+      "fields": {
+        "1": {
+          "country": "GB",
+          "name": "University of Liverpool",
+          "text": "Department of Chemistry, University of Liverpool, England, UK"
+        },
+        "2": {
+          "country": "GB",
+          "name": "Leverhulme Research Centre for Functional Materials Design",
+          "text": "Leverhulme Research Centre for Functional Materials Design, University of Liverpool, England, UK"
+        },
+        "3": {
+          "country": "GB",
+          "name": "University of Liverpool",
+          "text": "Department of Computer Science, University of Liverpool, England, UK"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "3"
+        ],
+        [
+          "1",
+          "2"
+        ]
+      ],
+      "pdf_sha256": "e5bcb048cb3e4e96aab16067d30b185cd50652ce089389ec206721dd70dd176b",
+      "title": "HypBO: Accelerating Black-Box Scientific Experiments Using Experts' Hypotheses"
+    },
+    "paper:ijcai:2025:879": {
+      "byline": "Siyuan Yang 1,2 , Cheng Song 1 , Zhilu Lai 2,3 and Wenjia Wang 1",
+      "context": [
+        "HKUST"
+      ],
+      "doi": "10.24963/ijcai.2025/879",
+      "fields": {
+        "1": {
+          "country": "CN",
+          "name": "The Hong Kong University of Science and Technology (Guangzhou)",
+          "text": "Data Science and Analytics, The Hong Kong University of Science and Technology (Guangzhou)"
+        },
+        "2": {
+          "country": "CN",
+          "name": "The Hong Kong University of Science and Technology (Guangzhou)",
+          "text": "Internet of Things, The Hong Kong University of Science and Technology (Guangzhou)"
+        },
+        "3": {
+          "country": "HK",
+          "name": "Hong Kong University of Science and Technology",
+          "text": "Department of CEE, The Hong Kong University of Science and Technology"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1"
+        ],
+        [
+          "2",
+          "3"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "cb6942e33a6f4139aaba52b2c860da9b4aa48396800171292f898d7cc238ba9b",
+      "title": "KP-PINNs: Kernel Packet Accelerated Physics Informed Neural Networks"
+    },
+    "paper:ijcai:2025:911": {
+      "byline": "Behzad Mehrbakhsh1,2 , Fernando Martı́nez-Plumed1,2 , José Hernández-Orallo1,2",
+      "context": [
+        "IIIA"
+      ],
+      "doi": "10.24963/ijcai.2025/911",
+      "fields": {
+        "1": {
+          "country": "ES",
+          "name": "Universitat Politècnica de València",
+          "text": "UPV - Universitat Politècnica de València"
+        },
+        "2": {
+          "country": "ES",
+          "name": "Valencian Research Institute for Artificial Intelligence",
+          "text": "VRAIN - Valencian Research Institute for Artificial Intelligence"
+        }
+      },
+      "markers": [
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ],
+        [
+          "1",
+          "2"
+        ]
+      ],
+      "pdf_names": {
+        "2": "Fernando Martı́nez-Plumed"
+      },
+      "pdf_sha256": "e010a778ea802d3e1ee3b51e4f9eca16aa66364d027866b04b7452d533647621",
+      "title": "Contamination Budget: Trade-offs Between Breadth, Depth and Difficulty",
+      "withdrawal_reasons": {
+        "organization:I4210131846": "VRAIN_at_UPV_is_distinct_from_IIIA_CSIC"
+      }
+    },
+    "paper:ijcai:2025:940": {
+      "byline": "Ángel Aso-Mollar1 , Diego Aineto2 , Enrico Scala2 and Eva Onaindia1",
+      "doi": "10.24963/ijcai.2025/940",
+      "fields": {
+        "1": {
+          "country": "ES",
+          "name": "Universitat Politècnica de València",
+          "text": "Valencian Research Institute for Artificial Intelligence (VRAIN), Universitat Politècnica de València"
+        },
+        "2": {
+          "country": "IT",
+          "name": "Università degli Studi di Brescia",
+          "text": "Università degli Studi di Brescia"
+        }
+      },
+      "markers": [
+        [
+          "1"
+        ],
+        [
+          "2"
+        ],
+        [
+          "2"
+        ],
+        [
+          "1"
+        ]
+      ],
+      "pdf_sha256": "fb22e67b7c82aaa09a4fec89b4c037b35d84a51af48eb8466ae90dc31593e696",
+      "title": "Handling Infinite Domain Parameters in Planning Through Best-First Search with Delayed Partial Expansions"
+    }
+  },
+  "registry_aliases": {
+    "organization:I686019": {
+      "alias": "AGH University",
+      "source_key": "I686019"
+    }
+  },
+  "replacements": {
+    "organization:I119916105": "organization:I179225836"
+  },
+  "sector_assessments": {
+    "I1288882113": {
+      "evidence": [],
+      "reason": "Official about/financial routes gave insufficient same-entity legal classification. Healthcare/funder and Wikidata are insufficient."
+    },
+    "I1308548392": {
+      "evidence": [],
+      "reason": "Active same-entity ROR record explicitly identifies nonprofit, in addition to funder."
+    },
+    "I1327069482": {
+      "evidence": [
+        {
+          "anchors": [
+            "general purpose of the National Institute on Drug Abuse"
+          ],
+          "applicable": true,
+          "direct": true,
+          "locator": "42 USC §285o(a), National Institute on Drug Abuse",
+          "same_entity": true,
+          "sector": "government",
+          "url": "https://www.law.cornell.edu/uscode/text/42/285o"
+        },
+        {
+          "anchors": [
+            "An official website of the United States government",
+            "National Institutes of Health National Institute on Drug Abuse"
+          ],
+          "applicable": true,
+          "direct": false,
+          "locator": "Federal banner and HHS / NIH footer",
+          "same_entity": true,
+          "sector": null,
+          "url": "https://nida.nih.gov/about-nida"
+        }
+      ],
+      "reason": "Federal law directly establishes NIDA as a national research institute; the official HHS/NIH/NIDA page corroborates identity."
+    },
+    "I1334819555": {
+      "evidence": [
+        {
+          "anchors": [
+            "searching for Memorial Sloan Kettering Cancer Center",
+            "Memorial Sloan Kettering files its Return of Organization Exempt from Income Tax (Form 990) annually with the IRS"
+          ],
+          "applicable": true,
+          "direct": true,
+          "locator": "Financial Information / tax-exempt annual disclosure",
+          "same_entity": true,
+          "sector": "nonprofit",
+          "url": "https://www.mskcc.org/public-notices/financial-information"
+        }
+      ],
+      "reason": "Official financial notice gives the center name and identifies its own annual IRS exempt-organization return."
+    },
+    "I143288331": {
+      "evidence": [
+        {
+          "anchors": [
+            "Hasso-Plattner-Institut für Digital Engineering gGmbH",
+            "HRB 12184 P"
+          ],
+          "applicable": true,
+          "direct": true,
+          "locator": "HPI Imprint / legal name and registry",
+          "same_entity": true,
+          "sector": "nonprofit",
+          "url": "https://hpi.de/en/imprint/"
+        }
+      ],
+      "reason": "Official imprint names the same registered charitable GmbH; its legal alias matches ROR."
+    },
+    "I17937529": {
+      "evidence": [
+        {
+          "anchors": [
+            "Foundation under Public Law"
+          ],
+          "applicable": true,
+          "direct": false,
+          "locator": "Legal form",
+          "same_entity": true,
+          "sector": null,
+          "url": "https://www.dkfz.de/en/imprint"
+        }
+      ],
+      "reason": "Official imprint identifies a foundation under public law. This legal form alone does not settle nonprofit versus public sector under this policy."
+    },
+    "I2801360556": {
+      "evidence": [],
+      "reason": "CEA official routes unavailable. The frozen object names the Saclay establishment; parent legal status does not classify that establishment.",
+      "scope_conflict": true
+    },
+    "I2801798921": {
+      "evidence": [
+        {
+          "anchors": [
+            "Helmholtz-Zentrum Dresden - Rossendorf e. V.",
+            "VR 1693"
+          ],
+          "applicable": true,
+          "direct": false,
+          "locator": "Imprint / association and legal registration",
+          "same_entity": true,
+          "sector": null,
+          "url": "https://www.hzdr.de/db/Cms?pOid=10115&pNid=169"
+        }
+      ],
+      "reason": "The official imprint names the registered association. The e.V. form and ROR facility/funder do not directly establish nonprofit status."
+    },
+    "I4210116917": {
+      "evidence": [],
+      "reason": "Official routes timed out or returned 404. ROR facility/funder does not establish charity status of SERI or its separation from SNEC."
+    },
+    "I4210117750": {
+      "evidence": [
+        {
+          "anchors": [
+            "Weizenbaum-Institut e. V."
+          ],
+          "applicable": true,
+          "direct": false,
+          "locator": "Institution and Address",
+          "same_entity": true,
+          "sector": null,
+          "url": "https://www.weizenbaum-institut.de/en/imprint/"
+        }
+      ],
+      "reason": "Official imprint establishes registered association identity, with ROR alias agreement. Registration as an e.V. alone does not establish charitable tax status."
+    },
+    "I4210127509": {
+      "evidence": [],
+      "reason": "Official site blocked and government route unavailable; ROR facility/funder and Wikidata cannot establish legal nonprofit status."
+    },
+    "I4210128801": {
+      "evidence": [],
+      "reason": "Legal notice routes unavailable; Helmholtz membership and funder/facility labels do not establish the specific legal entity or its status."
+    },
+    "I4210133362": {
+      "evidence": [],
+      "reason": "Official CNRS site confirms the named institute. Parent public-sector legal status does not establish independent agency status for the division.",
+      "scope_conflict": true
+    },
+    "I4210133778": {
+      "evidence": [],
+      "reason": "Official page confirms Rennes/Lannion center. No separate directly applicable legal-sector designation for the center. Inria parent versus university/center scope matters.",
+      "scope_conflict": true
+    },
+    "I4210159890": {
+      "evidence": [],
+      "reason": "Official site confirms TCG CREST identity and links within the TCG group; it supplies no verified nonprofit registration for this entity."
+    },
+    "I4405260365": {
+      "evidence": [
+        {
+          "anchors": [
+            "launched as an independent non-profit",
+            "Amii is an independent non-profit organization governed by a Board of Directors"
+          ],
+          "applicable": true,
+          "direct": true,
+          "locator": "History (2017) and Funding & Governance",
+          "same_entity": true,
+          "sector": "nonprofit",
+          "url": "https://www.amii.ca/about/"
+        }
+      ],
+      "reason": "Independent nonprofit since 2017. Government funding is described separately from legal governance.",
+      "temporal_scope": "independent nonprofit since 2017, spanning the corpus years per official history"
+    },
+    "I45935490": {
+      "evidence": [
+        {
+          "anchors": [
+            "On 1 July 2025, NIWA merged with GNS Science",
+            "is a Crown Research Institute established in 1992",
+            "operates as a stand-alone company"
+          ],
+          "applicable": false,
+          "direct": false,
+          "locator": "Merger notice and About NIWA history",
+          "same_entity": true,
+          "sector": null,
+          "url": "https://niwa.co.nz/about-niwa"
+        }
+      ],
+      "reason": "Former Crown Research Institute and stand-alone company; inactive ROR points to a distinct successor. Preserve historical status and avoid a timeless sector or successor assignment.",
+      "temporal_scope": "former Crown Research Institute from 1992 until the 2025-07-01 merger; no change to NIWA or successor identity"
+    }
+  },
+  "supplementary_caches": [
+    "data/raw/data-quality-phase2-corrective-v1-first-pages",
+    "data/raw/data-quality-phase2-corrective-v1-followup",
+    "data/raw/data-quality-phase2-corrective-v1-high-impact",
+    "data/raw/data-quality-phase2-corrective-v1-identity",
+    "data/raw/data-quality-phase2-corrective-v1-lead-crosswalk",
+    "data/raw/data-quality-phase2-corrective-v1-lead-pilot",
+    "data/raw/data-quality-phase2-corrective-v1-legal",
+    "data/raw/data-quality-phase2-corrective-v1-published-links",
+    "data/raw/data-quality-phase2-corrective-v1-publisher",
+    "data/raw/data-quality-phase2-corrective-v1-sector"
+  ]
+}

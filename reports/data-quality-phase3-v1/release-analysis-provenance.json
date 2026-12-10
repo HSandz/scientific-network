@@ -1,0 +1,135 @@
+{
+  "inputs_and_outputs": {
+    "frozen": {
+      "graph": "data/processed/release-graph-v4/graph.json",
+      "sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+      "outputs": {
+        "reports/runs/WORK-2026-12-10-001/analysis-v1/frozen-release.json": "7caebe1f0914977e8c5ed327e5c64a65c9ce4a7e9c8b3e9520e1f4c5e06393a3",
+        "reports/runs/WORK-2026-12-10-001/analysis-v1/frozen-explorer.json": "bb0da2d2d2f9b23cec053ceb3cc31514a614b7a85b7672d38791e409d93eb37d"
+      }
+    },
+    "candidate": {
+      "graph": "data/processed/release-graph-v5-candidate-phase3-v1/graph.json",
+      "sha256": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b",
+      "outputs": {
+        "reports/runs/WORK-2026-12-10-001/analysis-v1/candidate-release.json": "a8861940b2ac37d71d1baf4fd94c3500110f5a62897736b7b1a411ab666e0b3a",
+        "reports/runs/WORK-2026-12-10-001/analysis-v1/candidate-explorer.json": "f992e171d02bbe2a0d304250af7705a7edd1a61206ce23898a195d4f98b79dc2"
+      }
+    }
+  },
+  "execution": {
+    "source_modules_sha256": {
+      "src/scientific_network/__init__.py": "845e3fb4b0c77058f0c9ed5c15b1c29801c465c6e742dcf51ecfb11051616558",
+      "src/scientific_network/analysis/__init__.py": "47da1650a31e35f8d6e3a6d84048e81cb8364a8be57d3b614fba128bdfa0d19f",
+      "src/scientific_network/analysis/analyze.py": "75e7893854a55ad3b9efaacdb5fc0cd3c285252d3b136fadb1e634d00be355fc",
+      "src/scientific_network/analysis/explorer_derived.py": "dbfac4367ae0d09d95f574fbc38d9d9ea85cb75b6c9e55499baa8bffe283821e",
+      "src/scientific_network/analysis/release_metrics.py": "6ee11462ca4a43508a741c39beab332642ee69bdfffdbec25866e4fd75e46a68",
+      "src/scientific_network/contracts.py": "10e25749490692c659a4d6b7d994c38b281d7a944876d26c2510706ceaf2a16b",
+      "src/scientific_network/graph/__init__.py": "52c36cbc598b6a0abb32e7a16e89d94748e66ce3a95b42dbbdae283eb88b1849",
+      "src/scientific_network/graph/derive.py": "fa70c0ac8deefbde2927d2ae9932fb68980af9d222145e737ff56ac53f322eee",
+      "src/scientific_network/graph/materialize.py": "5e8b5aa9964cffdd818aa0ac4c57b4da56b2528cecbf177d491cf314a11e05cd",
+      "src/scientific_network/graph/schema.py": "3addf880ca1315601f8de2fbcb68f2d830ac3a44dff3c5f13d91fc1578714dba",
+      "src/scientific_network/graph/validate.py": "4d521bb1faba8209b125bf08e69698c85c9ca6902fdb076b7c618914f9176ccb"
+    },
+    "configs_sha256": {
+      "configs/analysis-release-v1.yaml": "7a8024718111ced17fd946d75b25a93f17f08a733cd3c3d47f55671e5ae23e0e",
+      "configs/explorer-analysis-release-v1.yaml": "5e91d098bd5d84cf93c4a4720ab2030b48fb5200ee9d375e0d013842c7636ad8",
+      "configs/quality-release-v1.yaml": "66945c3ec8e2efc13cbd9234ac2d9417f60e3fda93076a6dbe43c02606e0239f"
+    },
+    "dependency_lock_sha256": "5cb7fdeaae840cfb737eb046a03af324a711cbf8b8656f17bc1ccf76e4a227f8",
+    "python": {
+      "implementation": "cpython",
+      "version": "3.12.16"
+    },
+    "execution_environment": {
+      "platform": "linux",
+      "machine": "x86_64",
+      "byteorder": "little"
+    },
+    "installed_distributions": {
+      "annotated-doc": "0.0.5",
+      "annotated-types": "0.8.0",
+      "anyio": "4.16.0",
+      "beautifulsoup4": "4.15.0",
+      "certifi": "2026.10.23",
+      "charset-normalizer": "3.5.2",
+      "click": "8.5.0",
+      "cloudpickle": "3.1.2",
+      "contourpy": "1.4.0",
+      "cycler": "0.12.1",
+      "fastapi": "0.162.2",
+      "filelock": "4.2.9",
+      "fonttools": "4.68.0",
+      "fsspec": "2026.9.0",
+      "h11": "0.16.0",
+      "hf-xet": "1.8.0",
+      "httpcore": "1.0.9",
+      "httpx": "0.28.1",
+      "huggingface_hub": "0.36.2",
+      "idna": "3.20",
+      "igraph": "1.0.0",
+      "iniconfig": "2.3.1",
+      "jinja2": "3.1.6",
+      "joblib": "1.6.0",
+      "kiwisolver": "1.5.1",
+      "leidenalg": "0.12.0",
+      "markdown": "3.11.3",
+      "markupsafe": "3.0.4",
+      "matplotlib": "3.11.2",
+      "mpmath": "1.3.0",
+      "narwhals": "2.28.0",
+      "neo4j": "5.28.8",
+      "networkx": "3.7",
+      "numpy": "2.5.4",
+      "opentelemetry-api": "1.45.2",
+      "packaging": "26.3",
+      "pandas": "2.3.3",
+      "pillow": "13.0.0",
+      "pluggy": "1.7.0",
+      "powerlaw": "2.0.0",
+      "pyarrow": "23.0.1",
+      "pydantic": "2.14.2",
+      "pydantic_core": "2.50.2",
+      "pygments": "2.21.0",
+      "pyparsing": "3.3.3",
+      "pytest": "9.2.0",
+      "python-dateutil": "4.0.0",
+      "python-dotenv": "1.2.4",
+      "python-igraph": "1.0.0",
+      "pytz": "2026.6",
+      "pyyaml": "6.0.3",
+      "regex": "2026.11.7",
+      "requests": "2.34.2",
+      "safetensors": "0.8.0",
+      "scientific-network": "0.1.0",
+      "scikit-learn": "1.9.1",
+      "scipy": "1.18.1",
+      "sentence-transformers": "5.1.1",
+      "setuptools": "84.2.1",
+      "soupsieve": "3.0.4",
+      "starlette": "1.10.0",
+      "sympy": "1.14.0",
+      "texttable": "1.7.3",
+      "threadpoolctl": "3.8.0",
+      "tokenizers": "0.22.2",
+      "torch": "2.8.0+cpu",
+      "tqdm": "4.70.1",
+      "transformers": "4.57.6",
+      "typing-inspection": "0.4.4",
+      "typing_extensions": "4.16.0",
+      "tzdata": "2026.6",
+      "urllib3": "2.8.0",
+      "uvicorn": "0.54.0"
+    }
+  },
+  "stochastic_settings": {
+    "seed": 20261101,
+    "louvain_seeds": [
+      17,
+      42,
+      101
+    ],
+    "openblas_num_threads": 1,
+    "omp_num_threads": 1
+  }
+}

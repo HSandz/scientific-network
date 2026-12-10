@@ -40,6 +40,7 @@ mainly [release v4](../reports/release-v4/README.md) and the
 
 - [Work log](work-log/README.md): one entry per session, from the [template](templates/work-log.md)
 - [Fresh-session release prompt](prompts/agent-release-completion.md)
+- [Final exam Track A prompt](prompts/implement-final-exam-track-a.md): finish M0, then enrichment E1–E4
 - [Review and annotation CSV templates](templates/)
 
 ## Historical, kept in place

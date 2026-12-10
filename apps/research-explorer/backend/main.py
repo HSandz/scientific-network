@@ -57,6 +57,11 @@ def create_app(
     async def lifespan(app: FastAPI):
         if getattr(app.state, "explorer_service", None) is None:
             active_repo = repo or Neo4jRepository(cfg)
+            if cfg.candidate_bundle:
+                inventory = active_repo.verify_inventory(use_cache=False)
+                if not inventory["database_verified"]:
+                    active_repo.close()
+                    raise RuntimeError("Candidate database verification failed. " + " ".join(inventory["warnings"]))
             active_store = store or ArtifactStore(
                 summary_path=cfg.summary_artifact_path,
                 analysis_path=cfg.analysis_artifact_path,
@@ -67,6 +72,7 @@ def create_app(
                 topic_eval_path=cfg.topic_eval_path,
                 historical_topic_reuse_path=cfg.historical_topic_reuse_path,
                 ledger_sqlite_path=cfg.ledger_sqlite_path,
+                candidate=bool(cfg.candidate_bundle),
             )
             if background_warmup:
                 active_store.start_background_ledger_warmup()
@@ -86,7 +92,8 @@ def create_app(
 
     app = FastAPI(
         title="Scientific Network Explorer API",
-        description="Read-only knowledge graph exploration API over AAAI & IJCAI 2021–2025 (Release v4).",
+        description=("Read-only local Phase 4 candidate staging API." if cfg.candidate_bundle else
+                     "Read-only knowledge graph exploration API over AAAI & IJCAI 2021–2025 (Release v4)."),
         version="1.0.0",
         docs_url=None if cfg.production else "/docs",
         redoc_url=None if cfg.production else "/redoc",
@@ -160,6 +167,10 @@ def create_app(
             request._body = bytes(body)
 
         response = await call_next(request)
+        if cfg.candidate_bundle:
+            response.headers["X-Release-Status"] = cfg.candidate_bundle["status"]
+            response.headers["X-Graph-Version"] = cfg.candidate_bundle["graph_version"]
+            response.headers["X-Index-Version"] = cfg.candidate_bundle["index_version"]
 
         # 3. Strict security headers (CSP, anti-clickjacking, nosniff, permissions policy)
         response.headers["X-Content-Type-Options"] = "nosniff"

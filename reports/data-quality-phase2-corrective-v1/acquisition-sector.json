@@ -1,0 +1,104 @@
+[
+  {
+    "paper_id": "I143288331",
+    "route": "sector_I143288331",
+    "url": "https://hpi.de/en/imprint/",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210127509",
+    "route": "sector_I4210127509",
+    "url": "https://vectorinstitute.ai/about/",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4405260365",
+    "route": "sector_I4405260365",
+    "url": "https://www.amii.ca/about/",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210128801",
+    "route": "sector_I4210128801",
+    "url": "https://www.cispa.de/en/imprint",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I2801360556",
+    "route": "sector_I2801360556",
+    "url": "https://www.cea.fr/paris-saclay/Pages/Le-CEA-Paris-Saclay/Presentation.aspx",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210159890",
+    "route": "sector_I4210159890",
+    "url": "https://www.tcgcrest.org/about-us/",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I1334819555",
+    "route": "sector_I1334819555",
+    "url": "https://www.mskcc.org/about",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I1327069482",
+    "route": "sector_I1327069482",
+    "url": "https://www.nih.gov/institutes-nih/nih-institute-center-contact-information/national-institute-drug-abuse-nida",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210133778",
+    "route": "sector_I4210133778",
+    "url": "https://www.inria.fr/en/inria-centre-university-rennes",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I1288882113",
+    "route": "sector_I1288882113",
+    "url": "https://www.childrenshospital.org/about-us",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I2801798921",
+    "route": "sector_I2801798921",
+    "url": "https://www.hzdr.de/db/Cms?pNid=0&pLang=en",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210116917",
+    "route": "sector_I4210116917",
+    "url": "https://www.seri.com.sg/about-us",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210133362",
+    "route": "sector_I4210133362",
+    "url": "https://www.in2p3.cnrs.fr/en/institute",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I4210117750",
+    "route": "sector_I4210117750",
+    "url": "https://www.weizenbaum-institut.de/en/imprint/",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I17937529",
+    "route": "sector_I17937529",
+    "url": "https://www.dkfz.de/en/imprint",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I45935490",
+    "route": "sector_I45935490",
+    "url": "https://niwa.co.nz/about-niwa",
+    "usage": "verification only; retain raw response locally"
+  },
+  {
+    "paper_id": "I45935490_merger",
+    "route": "sector_I45935490_merger",
+    "url": "https://www.earthsciences.nz/news/earth-sciences-new-zealand-launches",
+    "usage": "verification only; retain raw response locally"
+  }
+]

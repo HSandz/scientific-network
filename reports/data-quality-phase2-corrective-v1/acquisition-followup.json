@@ -1,0 +1,86 @@
+[
+  {
+    "paper_id": "VRAIN",
+    "route": "upv_official",
+    "url": "https://vrain.upv.es/",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210127509",
+    "route": "sector_Vector",
+    "url": "https://www.ontario.ca/page/ontarios-artificial-intelligence-sector",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210128801",
+    "route": "sector_CISPA",
+    "url": "https://cispa.de/en/legal-notice",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I2801360556",
+    "route": "sector_CEA",
+    "url": "https://www.cea.fr/english/Pages/cea/the-cea-a-key-player-in-technological-research.aspx",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210159890",
+    "route": "sector_TCG",
+    "url": "https://www.tcgcrest.org/",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I1334819555",
+    "route": "sector_MSK",
+    "url": "https://www.mskcc.org/about/financial-information",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I1327069482",
+    "route": "sector_NIDA",
+    "url": "https://nida.nih.gov/about-nida",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210133778",
+    "route": "sector_INRIA",
+    "url": "https://www.inria.fr/en/inria-centre-rennes-university",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I1288882113",
+    "route": "sector_BCH",
+    "url": "https://giving.childrenshospital.org/about-us/",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I2801798921",
+    "route": "sector_HZDR",
+    "url": "https://www.hzdr.de/db/Cms?pNid=169&pLang=en",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210116917",
+    "route": "sector_SERI",
+    "url": "https://www.snec.com.sg/research-innovation/singapore-eye-research-institute",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I4210133362",
+    "route": "sector_IN2P3",
+    "url": "https://www.in2p3.cnrs.fr/en",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "I45935490_merger",
+    "route": "sector_NIWA_merger",
+    "url": "https://www.mbie.govt.nz/science-and-technology/science-and-innovation/research-and-data/science-system-reforms/public-research-organisations",
+    "usage": "verification only; cache stays local"
+  },
+  {
+    "paper_id": "AUGS_REPO",
+    "route": "augsburg_repository",
+    "url": "https://opus.bibliothek.uni-augsburg.de/opus4/solrsearch/index/search/searchtype/simple/query/Harnessing+Event+Sensory+Data",
+    "usage": "verification only; cache stays local"
+  }
+]

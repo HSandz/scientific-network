@@ -1,0 +1,45 @@
+extension_version: phase5-e4-extension-v1
+status: NOT_EXECUTED
+execution_authorized: false
+targeted_risk_sampling: false
+reference_specification: docs/final-exam/specification.md#45-quality-evaluation-e4
+base_protocol: configs/evaluation-phase5-v1.yaml
+
+discrepancy_summary:
+  - axis: Entity precision
+    e4_spec_design: "Up to 100 mentions per type (Method, Task, Dataset) from 200 test papers"
+    phase5_core_design: "30 accepted edges each for USES_METHOD, USES_DATASET, ADDRESSES_TASK (90 total) + 100-paper blind mention reference"
+    mapping_note: "Core evaluates accepted paper-entity edges + paper-level mention P/R/F1; this extension adds up to 100 mentions/type from data/manifests/enrichment-splits-v1/test.jsonl if exact E4 counts are required."
+  - axis: Entity recall
+    e4_spec_design: "50 test abstracts from 200 test papers"
+    phase5_core_design: "100 stratified official papers across all 10 venue/year strata (including title-only and 0-entity papers)"
+    mapping_note: "Core 100-paper sample is larger and corpus-wide; E4 50 test abstracts can be evaluated as a restricted test-split subset."
+  - axis: Linking accuracy
+    e4_spec_design: "100 linked entities"
+    phase5_core_design: "50 linked entities stratified by type (7 Dataset census, 27 Method, 16 Task)"
+    mapping_note: "Extension increases Method/Task draw up to 100 total (7 Dataset census + 93 stratified Method/Task)."
+  - axis: Relation precision
+    e4_spec_design: "100 per extracted predicate (or all if fewer); 50 PART_OF"
+    phase5_core_design: "30 each USES_METHOD/USES_DATASET/ADDRESSES_TASK/APPLIED_TO/MEMBER_OF, 40 PART_OF, 31 EVALUATED_ON census, 16 RELATED_TO census"
+    mapping_note: "Extension scales non-census predicates to 100 (or census) and PART_OF to 50."
+  - axis: Ablation
+    e4_spec_design: "Encoder-only vs SLM-only vs Encoder+SLM on identical frozen sample"
+    phase5_core_design: "Interface & availability checklist only; no new inference in Phase 5.1"
+    mapping_note: "slm-only-test.jsonl covers only the 200 test papers in enrichment-splits-v1/test.jsonl; full 100-paper ablation requires authorized future SLM-only inference."
+
+optional_extension_targets:
+  entity_mentions_per_type: 100
+  entity_recall_test_abstracts: 50
+  linking_entities: 100
+  extracted_predicate_max: 100
+  part_of: 50
+  ablation_variants:
+    - id: encoder_only
+      source: data/interim/enrichment-v1/mentions-relex.jsonl
+      coverage: all_13617_papers
+    - id: slm_only
+      source: data/interim/enrichment-v1/slm-only-test.jsonl
+      coverage: 200_test_papers_only
+    - id: encoder_plus_slm
+      source: data/interim/enrichment-v1/slm-verified.jsonl
+      coverage: all_13617_papers

@@ -520,7 +520,7 @@ def select_community_reports(
     else:
         selected = sorted(
             all_reports,
-            key=lambda r: (-int(r.get("level", 0)), -int(r.get("centrality_rating", 0)), -int(r.get("paper_count", 0))),
+            key=lambda r: (-int(r.get("level", 0)), -int(r.get("centrality_rating") or 0), -int(r.get("paper_count", 0))),
         )[:max_reports]
     return selected, {
         "selection_mode": "synthetic_fallback",

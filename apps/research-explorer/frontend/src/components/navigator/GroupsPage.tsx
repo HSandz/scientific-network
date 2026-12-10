@@ -45,7 +45,7 @@ const GroupsMethodNote: React.FC<{ exclusion?: string }> = ({ exclusion }) => (
       "government" for a national academy.
     </p>
     {exclusion && <p>{exclusion}</p>}
-    <p className="muted">Subject labels were extracted from paper text and checked by an AI reviewer (AI-assessed), not by human annotators.</p>
+    <p className="muted">Subject labels use paper text. About lists the evaluations available for the selected graph.</p>
   </>
 );
 

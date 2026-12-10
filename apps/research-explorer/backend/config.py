@@ -114,6 +114,36 @@ class Settings:
     llm_service_tier: str | None = None
     #: Replaces the per-client request limit for a test server; 0 turns it off. Ignored in production.
     test_rate_limit_max_requests: int | None = None
+    candidate_bundle: dict | None = None
+
+
+def _candidate_settings(manifest: Path) -> Settings:
+    from scientific_network.quality.phase4_bundle import API_PORT, BOLT_URI, read_bundle
+
+    if os.environ.get("EXPLORER_PRODUCTION", "").lower() == "true":
+        raise ValueError("candidate staging profile requires local mode")
+    if os.environ.get("EXPLORER_NEO4J_URI", BOLT_URI) != BOLT_URI:
+        raise ValueError("candidate staging profile requires its dedicated loopback Bolt URI")
+    password = os.environ.get("EXPLORER_CANDIDATE_PASSWORD")
+    if not password:
+        raise ValueError("isolated staging credential is required")
+    bundle = read_bundle(manifest, REPO_ROOT)
+    paths = bundle["paths"]
+    source, analysis, index, explorer = (paths[k] for k in ("source", "analysis", "rag", "explorer"))
+    unavailable = explorer / "evaluation-unavailable"
+    return Settings(
+        neo4j_uri=BOLT_URI, neo4j_username="neo4j", neo4j_password=password, neo4j_database="neo4j",
+        host="127.0.0.1", port=API_PORT, cors_origins=("http://127.0.0.1:15173",),
+        query_timeout_seconds=30.0, max_neighbor_limit=250, max_search_limit=100, max_table_page_size=100,
+        graph_artifact_path=paths["graph"], analysis_artifact_path=explorer / "analysis.json",
+        summary_artifact_path=explorer / "base-summary.json", network_views_path=explorer / "network-views.json",
+        audit_results_path=unavailable, quality_config_path=unavailable, topic_eval_path=unavailable,
+        historical_topic_reuse_path=unavailable, enrichment_quality_path=unavailable, qa_eval_results_path=unavailable,
+        ledger_sqlite_path=source / "ledger.sqlite", affiliation_index_path=source / "affiliations.json.gz",
+        enrichment_summary_path=explorer / "enriched-summary.json", cooccurrence_path=explorer / "cooccurrence.json",
+        analysis_v2_dir=analysis, rag_reports_dir=index, rag_vectors_sqlite=index / "vectors.sqlite",
+        rag_config_path=paths["rag_config"], candidate_bundle=bundle,
+    )
 
 
 def _test_rate_limit(production: bool) -> int | None:
@@ -135,6 +165,8 @@ def load_settings() -> Settings:
     isolated neo4j-five-year release service unless NEO4J_URI explicitly targets port 7689
     or a custom container hostname.
     """
+    if manifest := os.environ.get("EXPLORER_CANDIDATE_BUNDLE"):
+        return _candidate_settings(Path(manifest))
     app_env = APP_ROOT / ".env"
     root_env = REPO_ROOT / ".env"
     if app_env.exists():

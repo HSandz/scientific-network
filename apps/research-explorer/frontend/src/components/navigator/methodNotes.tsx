@@ -51,7 +51,7 @@ export const TrendsMethodNote: React.FC<{ yearTotals?: Record<string, number | n
           ]
         }
       />
-      <p className="muted">Extraction quality was checked by an AI reviewer (AI-assessed), not by human annotators. Intervals on About cover sampling error only.</p>
+      <p className="muted">About lists the evaluations available for the selected graph.</p>
     </>
   );
 };
@@ -73,7 +73,7 @@ export const TopicMethodNote: React.FC<{ source?: string | null; caveats?: strin
     <h3>Top papers</h3>
     <p>Ordered by how often other papers in these proceedings cite them, which favours older papers.</p>
     <Caveats caveats={caveats} />
-    <p className="muted">Extraction quality was checked by an AI reviewer (AI-assessed), not by human annotators.</p>
+    <p className="muted">About lists the evaluations available for the selected graph.</p>
   </>
 );
 
@@ -87,6 +87,6 @@ export const AskMethodNote: React.FC = () => (
     <p>Counts, rankings, lists, comparisons, trends and connections are written directly from the rows the steps return. Summaries of research communities and topics are written by the model.</p>
     <p>For model-written text, an automatic check tests that its numbers, citations and names appear in the retrieved data. No check tests that the plan matches what you meant or that the underlying data is correct, so read the plan and the Table tab.</p>
     <p>{ORG_ATTRIBUTION_NOTE}</p>
-    <p className="muted">Methods, tasks and datasets were extracted from paper text and checked by an AI reviewer (AI-assessed), not by human annotators. Benchmark figures on About are partly AI-assessed too.</p>
+    <p className="muted">Methods, tasks and datasets were extracted from paper text. About lists the evaluations available for the selected graph.</p>
   </>
 );

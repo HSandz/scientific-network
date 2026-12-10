@@ -1,0 +1,30 @@
+{
+  "files_in_pre_inventory": 56950,
+  "preserved": 56946,
+  "intentional_documentation_updates": {
+    "docs/decisions.md": {
+      "before": "1cff0f56a97530e3217f9efbc3c7cef117279b61dfa4045c4fa49964b6926da2",
+      "after": "ef5d48c06798e8aceefef2daf4fb8a474cca2499f95eba98c7c47e14bd178c15"
+    },
+    "docs/status.md": {
+      "before": "fd13bf141a2980d2601f2bc71315056f83ca58cad38cafb5aedf5d7ffeb11a44",
+      "after": "bdd85058371fd7498b68ba1a0ef19da106695d58ef2a1c49ca6151ff7c66b212"
+    },
+    "docs/work-log/README.md": {
+      "before": "f7e6fd4d37f1a7fe61c2803fa3fcb9427d5b349b018b0d93078884dfbd26a4ab",
+      "after": "eb3d2d0606f53ea4d29af720be0a7c0b67df470be2cf7179c5a3133a0837a260"
+    }
+  },
+  "append_only_active_logs": {
+    "reports/runs/phase3-codex-a08sola6/events.jsonl": {
+      "preserved_prefix_bytes": 235337,
+      "original_prefix_sha256": "8f704cd44e8f0b689ba79b414403a5d38b75a52e0964a41103118839bd55be33",
+      "observed_sha256": "4691a256fa23b82e2bf8875bcc192abb11512a0863b071dfe74df52130f13a2a",
+      "role": "active execution event log"
+    }
+  },
+  "git_head": "f69bc3fb5f9b4879cec84237a6d9ab2f6ec9bd33",
+  "frozen_base_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+  "frozen_enriched_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+  "works_sha256": "2b7f3bc15ad46398e9f55ece060536050215238355e9580d2689f00005f55047"
+}

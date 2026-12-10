@@ -217,7 +217,8 @@ class Neo4jRepository:
         if use_cache and self._inventory_cache is not None:
             return self._inventory_cache
 
-        explicit_mode = os.environ.get("EXPLORER_GRAPH_MODE", "").strip().lower()
+        candidate = self.settings.candidate_bundle
+        explicit_mode = "enriched" if candidate else os.environ.get("EXPLORER_GRAPH_MODE", "").strip().lower()
         default_mode = "enriched" if (explicit_mode == "enriched" or (explicit_mode != "v4" and ":7690" in self.settings.neo4j_uri)) else "v4"
         warnings: list[str] = []
         try:
@@ -234,7 +235,8 @@ class Neo4jRepository:
                 "MATCH (n:Method) RETURN collect(DISTINCT n.graph_version) AS versions"
             )
         except (Neo4jError, DriverError, RuntimeError, OSError) as exc:
-            expected_gv = EXPECTED_ENRICHED_GRAPH_VERSION if default_mode == "enriched" else EXPECTED_GRAPH_VERSION
+            expected_gv = (candidate["graph_version"] if candidate else
+                           EXPECTED_ENRICHED_GRAPH_VERSION if default_mode == "enriched" else EXPECTED_GRAPH_VERSION)
             return {
                 "connected": False,
                 "graph_mode": default_mode,
@@ -272,15 +274,16 @@ class Neo4jRepository:
             mode = "v4"
 
         if mode == "enriched":
-            expected_gv = EXPECTED_ENRICHED_GRAPH_VERSION
+            expected_gv = candidate["graph_version"] if candidate else EXPECTED_ENRICHED_GRAPH_VERSION
             observed_versions = enrich_versions
-            expected_total_nodes = EXPECTED_ENRICHED_TOTAL_NODES
-            expected_total_edges = EXPECTED_ENRICHED_TOTAL_EDGES
-            expected_nodes = EXPECTED_ENRICHED_NODES_BY_LABEL
-            expected_edges = EXPECTED_ENRICHED_EDGES_BY_RELATION
-            if v4_versions != [EXPECTED_GRAPH_VERSION]:
+            expected_nodes = candidate["nodes_by_label"] if candidate else EXPECTED_ENRICHED_NODES_BY_LABEL
+            expected_edges = candidate["edges_by_relation"] if candidate else EXPECTED_ENRICHED_EDGES_BY_RELATION
+            expected_total_nodes = sum(expected_nodes.values()) if candidate else EXPECTED_ENRICHED_TOTAL_NODES
+            expected_total_edges = sum(expected_edges.values()) if candidate else EXPECTED_ENRICHED_TOTAL_EDGES
+            base_version = candidate["base_graph_version"] if candidate else EXPECTED_GRAPH_VERSION
+            if v4_versions != [base_version]:
                 warnings.append(
-                    f"Expected base v4 graph_version {EXPECTED_GRAPH_VERSION!r}, observed {v4_versions!r}."
+                    f"Expected base v4 graph_version {base_version!r}, observed {v4_versions!r}."
                 )
         else:
             expected_gv = EXPECTED_GRAPH_VERSION
@@ -305,6 +308,9 @@ class Neo4jRepository:
             if edges_by_relation.get(rel, 0) != expected_cnt:
                 warnings.append(f"Relation {rel}: expected {expected_cnt}, observed {edges_by_relation.get(rel, 0)}.")
 
+        if candidate:
+            self._verify_candidate_versions(candidate, rag_index_nodes, warnings)
+
         verified = len(warnings) == 0
         payload = {
             "connected": True,
@@ -324,6 +330,26 @@ class Neo4jRepository:
         if verified:
             self._inventory_cache = payload
         return payload
+
+    def _verify_candidate_versions(self, candidate: dict, rag_nodes: dict, warnings: list[str]) -> None:
+        base, graph, index = (candidate[k] for k in ("base_graph_version", "graph_version", "index_version"))
+        nodes = self.run_read(
+            "MATCH (n) RETURN labels(n)[0] AS label, n.graph_version AS version, n.index_version AS index, "
+            "coalesce(n.layer, '') AS layer, n.source AS source, count(n) AS count"
+        )
+        for row in nodes:
+            label = row["label"]
+            expected = graph if (label not in EXPECTED_NODES_BY_LABEL or row["source"] == "wikidata_parent") else base
+            if row["version"] != expected or (label in RAG_INDEX_LABELS and row["index"] != index):
+                warnings.append(f"{label} expected graph {expected!r}, observed {row['version']!r}, "
+                                f"expected index {index!r}, observed {row['index']!r}.")
+        relations = self.run_read("MATCH ()-[r]->() RETURN type(r) AS relation, r.graph_version AS version, count(r) AS count")
+        for row in relations:
+            expected = base if row["relation"] in V4_RELATIONS else graph
+            if row["version"] != expected:
+                warnings.append(f"{row['relation']} expected graph {expected!r}, observed {row['version']!r}.")
+        if rag_nodes != candidate["index_nodes"]:
+            warnings.append(f"Expected index {index!r} counts {candidate['index_nodes']!r}, observed {rag_nodes!r}.")
 
     def get_v4_layer_counts(self, *, use_cache: bool = True) -> dict[str, Any]:
         """Compute exact core v4 layer node and edge counts (excluding enrichment nodes and edges)."""

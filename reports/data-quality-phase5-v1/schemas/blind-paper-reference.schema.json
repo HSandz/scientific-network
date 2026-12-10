@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Phase5BlindPaperReferencePacket",
+  "type": "object",
+  "required": [
+    "packet_version",
+    "is_pilot",
+    "paper_id",
+    "venue",
+    "year",
+    "stratum",
+    "text_scope",
+    "is_quarantined",
+    "title",
+    "abstract",
+    "taxonomy_version",
+    "taxonomy_leaves",
+    "entity_types",
+    "evaluation_status"
+  ],
+  "properties": {
+    "packet_version": {"const": "phase5-blind-paper-packet-v1"},
+    "is_pilot": {"type": "boolean"},
+    "paper_id": {"type": "string"},
+    "venue": {"enum": ["AAAI", "IJCAI"]},
+    "year": {"type": "integer", "minimum": 2021, "maximum": 2025},
+    "text_scope": {"enum": ["title_and_approved_abstract", "official_title_only"]},
+    "is_quarantined": {"type": "boolean"},
+    "title": {"type": "string"},
+    "abstract": {"type": ["string", "null"]},
+    "gold_entities": {"type": "null"},
+    "gold_topics": {"type": "null"},
+    "evaluation_status": {"const": "NOT_STARTED"}
+  },
+  "additionalProperties": true
+}

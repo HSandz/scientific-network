@@ -1,0 +1,55 @@
+{
+  "method": "deterministic-data-quality-phase2-v1",
+  "input_sha256": {
+    "data/processed/data-quality-phase1-v2/author-position-quality-ledger.jsonl": "51617f259ad671fe897fe6cfd62be3694f5b363892e995a3a6732835df0227f4",
+    "data/processed/data-quality-phase1-v2/data-quality-report.md": "456627efe4dc736240956efe808d77ecf001015908c665cf559678e1874999a0",
+    "data/processed/data-quality-phase1-v2/input-manifest.json": "09679557f061a4dd8f52a2fb200f42bc61be40baf458e5fa62b1b6716a1975ed",
+    "data/processed/data-quality-phase1-v2/missingness-breakdown.csv": "be2eb2fef127e8d35105a039991e462e01743af8ffc1f72b1b03e79e1ca02bab",
+    "data/processed/data-quality-phase1-v2/paper-matching-report.csv": "983cef891bca8926075b48c89cdd77fdc67b54db18f018f12121ff814494ff50",
+    "data/processed/data-quality-phase1-v2/quality-summary.json": "2e2b7d0e35c454d06219ce7b7e61a6f9b5c52e85e1b046ae86aa9c08cec69592",
+    "data/processed/data-quality-phase1-v2/venue-year-coverage.csv": "e8ed3aada7085b113a776c6cbe1332ac2eebb01f0b3565d486d6848c39caa366",
+    "data/processed/release-graph-v1/review-queue.jsonl": "5ed1c90cb4325874ee8357942e72e52d55bef1e8886eaa4f6f899f15ef5da726",
+    "data/interim/enrichment-v1/org-wikidata.json": "a94a6dd297b5af67aee055ff0dd51caa42e3794e1da5721e13fe1743af7412f3",
+    "reports/enrichment-v3/type-conflicts.json": "553b717ab081334d1e25fe67e901374fe3744e19ce00eda34ac958b9a3b6ca05",
+    "data/raw/data-quality-phase2-v1-affiliation-pilot/requests.jsonl": "4d80eaebe97249097e0c966b7f01f8dea592c77eb06909eda306f37742332fd1",
+    "data/raw/data-quality-phase2-v1-affiliation-expansion/requests.jsonl": "a2f21c5a56ebf5457b9c33811a423cae94ef165716da3a0ef172a56f3beac94f",
+    "data/raw/data-quality-phase2-v1-identity-pilot/requests.jsonl": "fb4644bdf8635665604464c86f23bdc4b630e4e1c6da126f15f5d9990266dc98",
+    "data/raw/data-quality-phase2-v1-identity-expansion/requests.jsonl": "b7108462c8f312f15738b3cc447819e839b5307be571e77075af972049df9839",
+    "data/raw/data-quality-phase2-v1-organization-pilot/requests.jsonl": "8fcf45abe540201fb562bc424e38a9db2bc027ef01cefe4f920affab99c14e1f",
+    "data/raw/data-quality-phase2-v1-organization-crosscheck/requests.jsonl": "e65c04de402eac344dc677a3709c4e072025751194e0699c347235e646240642"
+  },
+  "supplementary_caches": [
+    "data/raw/data-quality-phase2-v1-affiliation-pilot",
+    "data/raw/data-quality-phase2-v1-affiliation-expansion",
+    "data/raw/data-quality-phase2-v1-identity-pilot",
+    "data/raw/data-quality-phase2-v1-identity-expansion",
+    "data/raw/data-quality-phase2-v1-organization-pilot",
+    "data/raw/data-quality-phase2-v1-organization-crosscheck"
+  ],
+  "sector_policy": {
+    "version": "organization-sector-policy-v1",
+    "rule": "Only explicitly mapped structured types count, all applicable mapped types must agree. Unknown and broader types do not vote. No inheritance. A Wikidata-only education class requires direct OpenAlex or ROR education confirmation.",
+    "openalex": {
+      "education": "academia",
+      "company": "industry",
+      "government": "government",
+      "nonprofit": "nonprofit"
+    },
+    "ror": {
+      "education": "academia",
+      "company": "industry",
+      "government": "government",
+      "nonprofit": "nonprofit"
+    },
+    "wikidata_p31": {
+      "university": "academia",
+      "public university": "academia",
+      "private university": "academia",
+      "higher education institution": "academia",
+      "government agency": "government",
+      "nonprofit organization": "nonprofit",
+      "business enterprise": "industry",
+      "for-profit corporation": "industry"
+    }
+  }
+}

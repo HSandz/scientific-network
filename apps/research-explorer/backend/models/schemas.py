@@ -129,6 +129,9 @@ class HealthResponse(BaseModel):
     rag_index_total_nodes: int = 0
     warnings: list[str] = Field(default_factory=list)
     artifacts: dict[str, bool] = Field(default_factory=dict)
+    release_status: str | None = None
+    expected_graph_sha256: str | None = None
+    index_version: str | None = None
 
 
 class GraphSummaryResponse(BaseModel):
@@ -290,6 +293,8 @@ class EvidenceRecordItem(BaseModel):
     raw_sha256: str | None = None
     source_locator: str | None = None
     excerpt: str | None = None
+    text_sha256: str | None = None
+    spans: list[list[int]] = Field(default_factory=list)
     support_edge_ids: list[str] = Field(default_factory=list)
     support_paper_ids: list[str] = Field(default_factory=list)
 

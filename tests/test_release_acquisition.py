@@ -491,3 +491,61 @@ def test_jsonl_round_trip_survives_unicode_line_separators_inside_strings(tmp_pa
     path = tmp_path / "rows.jsonl"
     write_jsonl(path, rows)
     assert read_jsonl(path) == rows
+
+
+@pytest.mark.parametrize(("changes", "reasons"), [
+    ({"doi": " DOI: HTTP://DX.DOI.ORG/10.1609/AAAI.V35I1.16071 "}, []),
+    ({"doi": "10.1609/aaai.v35i1.160710"}, ["doi_disagreement"]),
+    ({"doi": None}, ["missing_doi"]),
+    ({"publication_year": 2022}, ["publication_year_mismatch"]),
+    ({"publication_year": None}, ["missing_or_invalid_publication_year"]),
+    ({"authorships": None}, ["missing_authorship_metadata"]),
+    ({"id": "https://example.org/W1"}, ["invalid_work_id"]),
+])
+def test_frozen_work_acceptance_checks(changes, reasons):
+    row = aaai()
+    result = release.evaluate_match(row, [work(row, **changes)])
+    assert result["title_similarity"] == 1.0
+    assert result["reasons"] == reasons
+    assert result["status"] == ("review" if reasons else "matched")
+
+
+@pytest.mark.parametrize("year", [2021, 2022])
+def test_batch_and_singleton_apply_identical_validation(tmp_path, year):
+    row = aaai("1")
+    doi = release.derive_doi(row)
+    returned = work(row, publication_year=year)
+
+    class ForceSingleton(FakeCache):
+        def get(self, url, **kwargs):
+            if url.endswith("/works"):
+                _, record = super().get(url, **kwargs)
+                return b'{"results": [], "meta": {"count": 0}}', record
+            return super().get(url, **kwargs)
+
+    config = make_release(tmp_path, [row])
+    decisions = []
+    for route, cache in [("batch", FakeCache({doi: returned})), ("retry", ForceSingleton({doi: returned}))]:
+        works = tmp_path / f"{route}.jsonl"
+        report = release.acquire(config, cache=cache, client=mock_client(), works_path=works,
+                                 report_path=tmp_path / f"{route}-report.json")
+        assert report["singleton_retries"] == (route == "retry")
+        decisions.append(json.loads(works.read_text())["match"])
+    assert decisions[0] == decisions[1]
+    assert decisions[0]["status"] == ("matched" if year == row["year"] else "review")
+
+
+def test_duplicate_accepted_doi_withholds_both_assignments():
+    row = aaai()
+    decisions = [release.evaluate_match(row, [work(row)]) for _ in range(2)]
+    release.review_duplicate_assignments(decisions)
+    assert all(d["status"] == "review" and d["reasons"] == ["duplicate_accepted_doi"] for d in decisions)
+
+
+def test_underivable_official_doi_and_matching_title_require_review():
+    row = aaai()
+    candidate = work(row)
+    row["official_url"] = "https://example.org/paper"
+    decision = release.evaluate_match(row, [candidate])
+    assert decision["status"] == "review"
+    assert decision["reasons"] == ["missing_doi"]

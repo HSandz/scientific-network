@@ -63,6 +63,7 @@ export const AboutDataPage: React.FC<{ releaseQuality?: React.ReactNode }> = ({ 
 };
 
 const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, releaseQuality }) => {
+  const candidate = d.release_status === "candidate-staging";
   const v = d.versions || {};
   const c = d.counts || {};
   const e4 = d.e4_v3_quality || {};
@@ -94,7 +95,9 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
             <p className="prose">
               The collection covers 13,617 main-track papers from AAAI and IJCAI (2021–2025). Paper lists come from the official proceedings pages. Authors, affiliations and citations come from OpenAlex; organization records from ROR and Wikidata; some descriptions from English Wikipedia. Methods, tasks and datasets were extracted from paper text by a language model. Other conferences and years are excluded.
             </p>
-            <p className="prose">Coverage is incomplete: not every authorship has an affiliation, and topic labels are noisy. Measured figures appear under the frozen release quality section.</p>
+            <p className="prose">{candidate
+              ? "Affiliation, abstract and topic coverage are available in the candidate base analysis."
+              : "Coverage is incomplete: not every authorship has an affiliation, and topic labels are noisy. Measured figures appear under the frozen release quality section."}</p>
           </Section>
 
           {reports.attempted && (
@@ -151,7 +154,7 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
           <dd className="hash">{v.rag}</dd>
           <dt>Language model</dt>
           <dd>
-            {run.model_id}, via {run.provider} at temperature {run.temperature}
+            {candidate ? "Disabled in local staging" : `${run.model_id}, via ${run.provider} at temperature ${run.temperature}`}
             {run.production_exception && <p className="note">{run.production_exception}</p>}
           </dd>
           <dt>Embedding model</dt>
@@ -161,14 +164,14 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
           caption="Size of the graph"
           head={["Layer", "Entities", "Connections"]}
           rows={[
-            ["Publication records (frozen release)", count(c.v4_layer?.nodes), count(c.v4_layer?.edges)],
+            [candidate ? "Candidate publication records" : "Publication records (frozen release)", count(c.v4_layer?.nodes), count(c.v4_layer?.edges)],
             ["Added from paper text and external records", count(c.enrichment_layer?.nodes), count(c.enrichment_layer?.edges)],
             ["Total", count(c.total?.nodes), count(c.total?.edges)],
           ]}
         />
       </Section>
 
-      <Section id="quality" title="Accuracy of the added facts" hint="Samples judged by AI evaluators, not by people. Intervals are 95% Wilson intervals: they cover sampling error, not evaluator error." testId="about-quality">
+      {!candidate && <Section id="quality" title="Accuracy of the added facts" hint="Samples judged by AI evaluators, not by people. Intervals are 95% Wilson intervals: they cover sampling error, not evaluator error." testId="about-quality">
         <Figures
           caption="Added facts judged correct"
           head={["What was checked", "Correct, of those decided", "95% interval", "If unclear counts as wrong"]}
@@ -188,7 +191,7 @@ const Body: React.FC<{ d: any; releaseQuality?: React.ReactNode }> = ({ d, relea
             {releaseQuality}
           </details>
         )}
-      </Section>
+      </Section>}
 
       {qa && (
         <Section id="benchmark" title="Ask evaluation results" testId="about-benchmark">
