@@ -280,7 +280,7 @@ def test_metric_engine_conservation_ci_kappa_and_edge_cases() -> None:
     ]
     r_w1 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
     r_w2 = score_claim_task("uses_method", pkts_w, verdicts, bootstrap_seed=77, bootstrap_replicates=200)
-    assert r_w1["ci_method"] == "stratified_cluster_bootstrap_95"
+    assert r_w1["ci_method"] == "stratified_cluster_bootstrap_95_diagnostic_only"
     assert r_w1["decided_precision_ci_95"] == r_w2["decided_precision_ci_95"]
     # Weighted decided precision: (1*1 + 1*1 + 5*0) / (1 + 1 + 5) = 2/7
     assert r_w1["decided_precision"] == pytest.approx(2 / 7)
@@ -377,6 +377,8 @@ def test_real_phase5_preparation_artifacts_if_present() -> None:
     assert sample_manifest["pilot"]["pilot_total"] == 30
     assert sample_manifest["overlap_and_exposure"]["all_pilot_main_units_disjoint"] is True
 
+    if not local_dir.is_dir():
+        return  # tracked aggregate checks run on clean clone; private outputs are local-only
     assert (local_dir.stat().st_mode & 0o777) == 0o700
     blind_path = local_dir / "packets" / "paper_reference" / "blind_reference_packets.jsonl"
     assert (blind_path.stat().st_mode & 0o777) == 0o600

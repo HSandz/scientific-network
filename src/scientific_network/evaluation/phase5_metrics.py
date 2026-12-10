@@ -27,6 +27,8 @@ def validate_verdict_records(
 ) -> dict[str, Any]:
     """Validate reviewer verdict records against frozen packets and evidence references."""
     packets_by_id = {p["unit_id"]: p for p in packets}
+    if len(packets_by_id) != len(packets):
+        raise ValueError("Duplicate packet unit_id")
     verdicts_by_id: dict[str, dict[str, Any]] = {}
     errors: list[dict[str, str]] = []
     invalid_ids: set[str] = set()
@@ -52,7 +54,7 @@ def validate_verdict_records(
         pkt = packets_by_id[uid]
         supplied_ev = {ev["evidence_id"] for ev in pkt.get("evidence", [])}
         refs = rec.get("evidence_refs", [])
-        if not isinstance(refs, list):
+        if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
             errors.append({"unit_id": uid, "error": "evidence_refs_not_list"})
             invalid_ids.add(uid)
             continue
@@ -62,18 +64,21 @@ def validate_verdict_records(
             invalid_ids.add(uid)
             continue
 
-        if v in {"CORRECT", "INCORRECT"} and not refs and supplied_ev:
+        if v in {"CORRECT", "INCORRECT"} and not refs:
             errors.append({"unit_id": uid, "error": "missing_evidence_refs_for_decided_verdict"})
             invalid_ids.add(uid)
             continue
 
-        if not str(rec.get("reason_code", "")).strip() or not str(rec.get("justification", "")).strip():
+        if pkt.get("task") == "organization_sector" and pkt.get("claim", {}).get("stated_sector") == "unknown" and v != "UNVERIFIABLE":
+            errors.append({"unit_id": uid, "error": "unknown_sector_is_abstention"})
+            invalid_ids.add(uid)
+        if any(not isinstance(rec.get(k), str) or not rec[k].strip() for k in ("reason_code", "justification")):
             errors.append({"unit_id": uid, "error": "missing_reason_code_or_justification"})
             invalid_ids.add(uid)
 
         meta = rec.get("reviewer_metadata") or {}
         required_meta = ("reviewer_id", "model_family", "model_id", "provider", "run_id", "timestamp")
-        if any(not str(meta.get(k, "")).strip() for k in required_meta):
+        if not isinstance(meta, dict) or any(not isinstance(meta.get(k), str) or not meta[k].strip() for k in required_meta):
             errors.append({"unit_id": uid, "error": "incomplete_reviewer_metadata"})
             invalid_ids.add(uid)
 
@@ -149,6 +154,43 @@ def _stratified_cluster_bootstrap_ci(
     return [estimates[lo_idx], estimates[hi_idx]]
 
 
+def _stratified_srs_ratio_ci(rows, numerator, denominator):
+    """Approximate design-based ratio CI for stratified SRS without replacement.
+
+    Conditional on fixed reviewer labels. A singleton noncensus stratum does not
+    identify its within-stratum variance, so withhold rather than invent a CI.
+    """
+    if not rows:
+        return None
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["stratum"]].append(row)
+    num = sum(float(row["design_weight"]) * numerator(row) for row in rows)
+    den = sum(float(row["design_weight"]) * denominator(row) for row in rows)
+    if not den:
+        return None
+    estimate = num / den
+    variance = 0.0
+    for group in groups.values():
+        pop = group[0]["stratum_population_n"]
+        n = group[0]["stratum_sample_n"]
+        if not isinstance(pop, int) or not isinstance(n, int) or n < 1 or n > pop or len(group) != n:
+            raise ValueError("Incomplete or invalid stratum design")
+        if any(row["stratum_population_n"] != pop or row["stratum_sample_n"] != n
+               or not math.isclose(row["design_weight"], pop / n, rel_tol=1e-10) for row in group):
+            raise ValueError("Inconsistent stratum population, allocation or weight")
+        if n == pop:
+            continue
+        if n == 1:
+            return None
+        residual = [numerator(row) - estimate * denominator(row) for row in group]
+        mean = sum(residual) / n
+        sample_var = sum((value - mean) ** 2 for value in residual) / (n - 1)
+        variance += pop * pop * (1.0 - n / pop) * sample_var / n
+    half_width = 1.959963984540054 * math.sqrt(variance) / den
+    return [max(0.0, estimate - half_width), min(1.0, estimate + half_width)]
+
+
 def score_claim_task(
     task: str,
     packets: list[dict[str, Any]],
@@ -167,6 +209,17 @@ def score_claim_task(
 
     counts = Counter()
     abstention_unknown_sector = 0
+    def is_unknown_sector(pkt):
+        return task == "organization_sector" and pkt.get("claim", {}).get("stated_sector") == "unknown"
+
+    planned_scorable = [pkt for pkt in packets if not is_unknown_sector(pkt)]
+    def weight(pkt):
+        w = float(pkt.get("design_weight", 1.0))
+        if not math.isfinite(w) or w <= 0:
+            raise ValueError("Invalid design weight")
+        return w
+
+    planned_weight = sum(weight(pkt) for pkt in planned_scorable)
     eval_rows: list[dict[str, Any]] = []
 
     for pkt in packets:
@@ -179,18 +232,21 @@ def score_claim_task(
             continue
         rec = valid_map[uid]
         v = rec["verdict"]
-        if task == "organization_sector" and pkt.get("claim", {}).get("stated_sector") == "unknown":
-            # Unknown sector is abstention, tracked separately and not penalized as incorrect
-            if v == "UNVERIFIABLE":
-                abstention_unknown_sector += 1
         counts[v] += 1
+        if is_unknown_sector(pkt):
+            if v != "UNVERIFIABLE":
+                raise ValueError("Unknown sector must be an abstention")
+            abstention_unknown_sector += 1
+            continue
         eval_rows.append(
             {
                 "unit_id": uid,
                 "stratum": pkt.get("stratum", "all"),
                 "paper_id": pkt.get("paper_context", {}).get("paper_id")
                 or pkt.get("claim", {}).get("paper_id"),
-                "design_weight": pkt.get("design_weight") or 1.0,
+                "design_weight": weight(pkt),
+                "stratum_population_n": pkt.get("stratum_population_n"),
+                "stratum_sample_n": pkt.get("stratum_sample_n"),
                 "verdict": v,
             }
         )
@@ -241,18 +297,35 @@ def score_claim_task(
     eval_w_den = sum(r["design_weight"] for r in eval_rows)
 
     unweighted_decided_prec = _safe_div(c_cnt, c_cnt + i_cnt)
-    unweighted_verified_frac = _safe_div(c_cnt, n_eval)
-    unweighted_unverif_rate = _safe_div(u_cnt, n_eval)
+    scorable_eval_n = len(eval_rows)
+    scorable_u = u_cnt - abstention_unknown_sector
+    unweighted_verified_frac = _safe_div(c_cnt, scorable_eval_n)
+    unweighted_unverif_rate = _safe_div(scorable_u, scorable_eval_n)
+    weighted_unverif = sum(r["design_weight"] for r in eval_rows if r["verdict"] == "UNVERIFIABLE")
+    weighted_unverif_rate = _safe_div(weighted_unverif, eval_w_den)
 
     weighted_decided_prec = _safe_div(decided_w_num, decided_w_den)
     weighted_verified_frac = _safe_div(decided_w_num, eval_w_den)
 
-    # Interval calculation
-    if is_census:
+    # Population inference only when a complete design is supplied.
+    has_design = bool(eval_rows) and all(r["stratum_population_n"] is not None and
+                                       r["stratum_sample_n"] is not None for r in eval_rows)
+    n_strata = len({r["stratum"] for r in eval_rows})
+    if not val["is_complete"]:
+        ci_method = "unavailable_incomplete"
+        decided_ci = verified_ci = None
+    elif is_census:
         ci_method = "census_zero_sampling_variance"
         decided_ci = [unweighted_decided_prec, unweighted_decided_prec] if unweighted_decided_prec is not None else None
         verified_ci = [unweighted_verified_frac, unweighted_verified_frac] if unweighted_verified_frac is not None else None
-    elif equal_weights and not has_clustering:
+    elif has_design and (n_strata > 1 or not equal_weights):
+        ci_method = "stratified_srswor_ratio_linearization_95"
+        decided_ci = _stratified_srs_ratio_ci(
+            eval_rows, lambda r: int(r["verdict"] == "CORRECT"),
+            lambda r: int(r["verdict"] != "UNVERIFIABLE"))
+        verified_ci = _stratified_srs_ratio_ci(
+            eval_rows, lambda r: int(r["verdict"] == "CORRECT"), lambda r: 1)
+    elif equal_weights and n_strata == 1 and not has_clustering:
         ci_method = "wilson_95_srs"
         decided_ci = (
             [precision_interval(c_cnt, c_cnt + i_cnt)["wilson_lower"], precision_interval(c_cnt, c_cnt + i_cnt)["wilson_upper"]]
@@ -260,12 +333,12 @@ def score_claim_task(
             else None
         )
         verified_ci = (
-            [precision_interval(c_cnt, n_eval)["wilson_lower"], precision_interval(c_cnt, n_eval)["wilson_upper"]]
-            if n_eval > 0
+            [precision_interval(c_cnt, scorable_eval_n)["wilson_lower"], precision_interval(c_cnt, scorable_eval_n)["wilson_upper"]]
+            if scorable_eval_n > 0
             else None
         )
     else:
-        ci_method = "stratified_cluster_bootstrap_95"
+        ci_method = "stratified_cluster_bootstrap_95_diagnostic_only"
         decided_ci = _stratified_cluster_bootstrap_ci(
             eval_rows,
             lambda r: 1.0 if r["verdict"] == "CORRECT" else (0.0 if r["verdict"] == "INCORRECT" else None),
@@ -279,13 +352,12 @@ def score_claim_task(
             replicates=bootstrap_replicates,
         )
 
-    bounds_eval = (
-        [_safe_div(c_cnt, n_eval), _safe_div(c_cnt + u_cnt, n_eval)] if n_eval > 0 else None
-    )
-    nonresp = miss_cnt + inv_cnt + not_run_cnt
-    bounds_planned = (
-        [_safe_div(c_cnt, n_planned), _safe_div(c_cnt + u_cnt + nonresp, n_planned)] if n_planned > 0 else None
-    )
+    bounds_eval = ([_safe_div(decided_w_num, eval_w_den),
+                    _safe_div(decided_w_num + weighted_unverif, eval_w_den)] if eval_w_den > 0 else None)
+    missing_weight = max(0.0, planned_weight - eval_w_den)
+    bounds_planned = ([_safe_div(decided_w_num, planned_weight),
+                       _safe_div(decided_w_num + weighted_unverif + missing_weight, planned_weight)]
+                      if planned_weight > 0 else None)
 
     return {
         "task": task,
@@ -310,11 +382,17 @@ def score_claim_task(
         "verified_correct_fraction": weighted_verified_frac if not equal_weights else unweighted_verified_frac,
         "unweighted_verified_correct_fraction": unweighted_verified_frac,
         "verified_correct_ci_95": verified_ci,
-        "unverifiable_rate": unweighted_unverif_rate,
+        "unverifiable_rate": weighted_unverif_rate,
+        "unweighted_unverifiable_rate": unweighted_unverif_rate,
+        "n_scorable_planned": len(planned_scorable),
+        "n_scorable_evaluated": scorable_eval_n,
+        "metric_scope": "known_sector_only" if task == "organization_sector" else "declared_claim_frame",
         "correctness_bounds_evaluated": bounds_eval,
         "correctness_bounds_planned": bounds_planned,
         "ci_method": ci_method,
-        "uncertainty_note": "Intervals reflect sampling conditional on supplied reviewer judgments and exclude evaluator error.",
+        "uncertainty_note": ("Intervals conditional on supplied reviewer judgments; exclude evaluator error and shared-source error. "
+                             "Linearized intervals are approximate; unavailable for noncensus singleton strata. "
+                             "Bootstrap without complete design metadata is diagnostic only."),
     }
 
 
@@ -371,7 +449,7 @@ def _normalize_span(text: str, alias_map: dict[str, str] | None = None) -> str:
 def _prf(tp: int, fp: int, fn: int) -> dict[str, Any]:
     p = _safe_div(tp, tp + fp)
     r = _safe_div(tp, tp + fn)
-    f1 = (2 * p * r / (p + r)) if (p is not None and r is not None and (p + r) > 0) else (0.0 if (tp + fp + fn) > 0 and tp == 0 and p is not None and r is not None else None)
+    f1 = _safe_div(2 * tp, 2 * tp + fp + fn)
     return {"tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f1}
 
 
@@ -433,6 +511,8 @@ def score_entity_mentions(
 
     return {
         "mode": mode,
+        "metric_unit": "unique_surface_type_per_paper",
+        "estimand_scope": "unweighted_sample_descriptive_only",
         "paper_count": len(papers),
         "per_type": per_type,
         "micro": micro,
@@ -452,6 +532,13 @@ def score_multilabel_topics(
     taxonomy_ids: list[str],
 ) -> dict[str, Any]:
     """Score multi-label 20-topic classification with explicit unreviewable and empty-gold handling."""
+    if len(set(taxonomy_ids)) != len(taxonomy_ids):
+        raise ValueError("Duplicate taxonomy ID")
+    allowed = set(taxonomy_ids)
+    if set(pred_by_paper) - set(gold_by_paper):
+        raise ValueError("Prediction paper missing from reference frame")
+    if any(set(labels or ()) - allowed for labels in [*gold_by_paper.values(), *pred_by_paper.values()]):
+        raise ValueError("Unknown topic ID")
     per_topic_counts = {tid: Counter() for tid in taxonomy_ids}
     reviewed_papers = 0
     unreviewable_papers = 0
@@ -492,6 +579,7 @@ def score_multilabel_topics(
 
     return {
         "taxonomy_size": len(taxonomy_ids),
+        "estimand_scope": "unweighted_sample_descriptive_only",
         "reviewed_papers": reviewed_papers,
         "unreviewable_papers": unreviewable_papers,
         "empty_gold_papers": empty_gold_papers,
@@ -517,8 +605,10 @@ def score_author_identity_positions(
         verdicts,
         allow_incomplete=allow_incomplete,
     )
-    res["global_identity_recall"] = "not_measured" if independent_cluster_reference is None else "measured"
-    res["cluster_merge_split_error"] = "not_measured" if independent_cluster_reference is None else "measured"
+    res["global_identity_recall"] = "not_measured"
+    res["cluster_merge_split_error"] = "not_measured"
+    if independent_cluster_reference is not None:
+        res["cluster_reference_note"] = "Reference supplied; cluster scoring not implemented."
     return res
 
 
@@ -554,7 +644,7 @@ def score_paired_comparison(
     boot.sort()
     lo = boot[int(0.025 * (len(boot) - 1))]
     hi = boot[int(0.975 * (len(boot) - 1))]
-    mcnemar_chi2 = ((abs(n10 - n01) - 1) ** 2 / (n10 + n01)) if (n10 + n01) > 0 else 0.0
+    mcnemar_chi2 = (max(0, abs(n10 - n01) - 1) ** 2 / (n10 + n01)) if (n10 + n01) > 0 else 0.0
 
     return {
         "common_n": n,

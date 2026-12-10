@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 
 from scientific_network.quality.provenance import sha256_file
+from scientific_network.quality.phase4_binding import verified_path
 
 
 class ProtocolValidationError(ValueError):
@@ -20,6 +21,7 @@ class ExecutionAuthorizationError(RuntimeError):
 
 
 _FORBIDDEN_RISK_KEYS = {
+    "targeted_risk_sampling",
     "risk_sample",
     "targeted_risk_sample",
     "oversample_risk",
@@ -93,6 +95,39 @@ def load_protocol(config_path: Path, repo_root: Path = Path("."), *, verify_hash
                 raise ProtocolValidationError(
                     f"SHA-256 mismatch for {rel_path}: expected {expected}, got {actual}"
                 )
+
+        # Hash the actual consumed package members, not only their manifests.
+        for manifest_key, directory_key, required in (
+            ("source_manifest_path", "source_package_dir",
+             {"texts.jsonl", "accepted-works.jsonl", "text-provenance.jsonl", "source-quarantine.jsonl",
+              "extraction-title-variants.jsonl", "supplementary-provenance.jsonl", "ledger.sqlite"}),
+            ("literal_surface_manifest_path", "literal_surface_dir", {"literal-surface-ledger.jsonl"}),
+        ):
+            manifest_path = repo_root / candidate[manifest_key]
+            package_root = repo_root / candidate[directory_key]
+            if manifest_path.parent.resolve() != package_root.resolve():
+                raise ProtocolValidationError(f"Manifest directory mismatch: {manifest_key}")
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            for key in ("graph_version", "graph_sha256", "base_graph_version", "base_graph_sha256"):
+                expected = candidate[{"graph_version": "enriched_graph_version", "graph_sha256": "enriched_graph_sha256"}.get(key, key)]
+                if manifest.get(key) != expected:
+                    raise ProtocolValidationError(f"Package graph binding mismatch: {manifest_key}/{key}")
+            members = manifest.get("output_sha256", {})
+            if not required <= members.keys():
+                raise ProtocolValidationError(f"Missing package members: {manifest_key}")
+            for name, digest in members.items():
+                verified_path(package_root, name, digest)
+
+        for path_key, hash_key in (("base_graph_path", "base_graph_sha256"),
+                                   ("enriched_graph_path", "enriched_graph_sha256")):
+            ref = protocol.get("frozen_reference", {})
+            if not ref.get(path_key) or not ref.get(hash_key):
+                raise ProtocolValidationError(f"Missing frozen reference pin: {path_key}")
+            if sha256_file(repo_root / ref[path_key]) != ref[hash_key]:
+                raise ProtocolValidationError(f"Frozen reference SHA-256 mismatch: {path_key}")
+        if protocol.get("protocol_version") == "phase5-eval-v2":
+            if sha256_file(repo_root / candidate["wiki_leads_path"]) != candidate["wiki_leads_sha256"]:
+                raise ProtocolValidationError("Wikipedia lead snapshot SHA-256 mismatch")
 
     return protocol
 

@@ -2529,3 +2529,7 @@ and `enriched-eb4276f1526b`) without executing any semantic evaluation.
   optional coursework-compliance extension in
   `configs/evaluation-phase5-e4-extension-v1.yaml` (`NOT_EXECUTED`).
 [Phase 5.1 preparation report](../reports/data-quality-phase5-v1/data-quality-report.md)
+
+## D058 — Phase 5.1 preparation review (2026-12-10)
+
+Adopt the reviewed preparation v2, preserving v1 and the same sample units, weights and strata. Blind annotation packets omit topic-derived sampling metadata; only the 16 taxonomy leaves are assigned as direct labels. Source packages and evidence references must validate. Unknown-sector abstentions are separate from known-sector correctness. No real review or semantic measurement is authorized; remaining evidence and scoring prerequisites are documented in the [v2 review](../reports/data-quality-phase5-v2/data-quality-report.md).

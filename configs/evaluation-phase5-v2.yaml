@@ -1,0 +1,205 @@
+protocol_version: phase5-eval-v2
+schema_version: 1
+evaluation_status: NOT_STARTED
+execution_authorized: false
+targeted_risk_sampling: false
+pilot_status: NOT_RUN
+real_review_labels: 0
+real_semantic_metrics: not_measured
+targeted_risk_sample: none
+
+candidate:
+  base_graph_path: data/processed/release-graph-v5-candidate-phase3-v1/graph.json
+  base_graph_version: release-phase3-candidate-558997c42d8162bd9d87c503
+  base_graph_sha256: 6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b
+  enriched_graph_path: data/processed/enriched-graph-phase3-v1-candidate/graph.json
+  enriched_graph_version: enriched-eb4276f1526b
+  enriched_graph_sha256: 43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648
+  wiki_leads_path: data/interim/enrichment-v1/link/link-leads.jsonl
+  wiki_leads_sha256: 705af68fdd3f522af96acc3838ab2f43500c012f265b969a2d10e0f7f936f227
+  source_package_dir: data/processed/data-quality-phase4-v1
+  source_manifest_path: data/processed/data-quality-phase4-v1/manifest.json
+  source_manifest_sha256: cfe264dc62b5883a7d9c10de4915435b41fce4a84f801705e0a046cca488b07a
+  ledger_sqlite_path: data/processed/data-quality-phase4-v1/ledger.sqlite
+  ledger_sqlite_sha256: a05fb2bd000880a7f5149602ad24be40ded0ad40b348fcb172bfca7b22e155e0
+  quarantine_path: data/processed/data-quality-phase4-v1/source-quarantine.jsonl
+  quarantine_sha256: e9a76cac6ae928f41faf692e05daa19de09f7d47f7f3c2399baa187f5bf0ccf5
+  literal_surface_dir: data/processed/data-quality-phase4-review-v1
+  literal_surface_manifest_path: data/processed/data-quality-phase4-review-v1/manifest.json
+  literal_surface_manifest_sha256: 8a9ec1c43afce80f020bc56170c3cffb00600579a9062c81968ad4581d52c49b
+  bundle_manifest_path: data/processed/phase4-candidate-bundle-v3/manifest.json
+  bundle_manifest_sha256: 6e90f241d9280af81d741b71305e3ca87b4e055eeb9752f83ab08c131d4ce139
+  position_ledger_path: data/processed/data-quality-phase3-v1/projected-position-ledger.jsonl
+  position_ledger_sha256: 5bf33aaeb11fa7f815d1d6559732f2f5e8720d3a1a341ca3e4a2d88bd0730703
+  corrective_change_manifest_path: data/processed/data-quality-phase2-corrective-v1/candidate-change-manifest.json
+  corrective_change_manifest_sha256: df767dea89c621d602acc7d15d52619653dbd41e3f44b871b6eeded4c6af98cd
+  taxonomy_config_path: configs/topics-release-v1.yaml
+  taxonomy_config_sha256: 7df4f6ad223a777be91db05f3567eaac904b0deba36d84dcaac08cff5d725ee4
+
+frozen_reference:
+  base_graph_path: data/processed/release-graph-v4/graph.json
+  base_graph_version: release-d3c788c3114a
+  base_graph_sha256: 6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90
+  enriched_graph_path: data/processed/enriched-graph-v3/graph.json
+  enriched_graph_version: enriched-cb371912e308
+  enriched_graph_sha256: 37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3
+
+verified_reference_totals:
+  official_papers: 13617
+  official_author_positions: 65507
+  eligible_openalex_works: 13598
+  quarantined_title_only_papers: 19
+  application_nodes: 50356
+  application_relations: 243343
+  evidence_records: 160576
+  resolved_author_positions: 50887
+  ambiguous_author_positions: 8726
+  unresolved_author_positions: 5894
+  affiliated_positions: 48275
+  affiliation_observations: 56280
+  base_organizations: 2047
+  base_organizations_unknown_sector: 420
+  has_topic_edges: 14220
+  extracted_evidence_records: 15467
+
+sampling:
+  rng_algorithm: sha256_hash_rank_v1
+  seed: 20261210
+  pilot_seed: 20261211
+  bootstrap_seed: 20261212
+  bootstrap_replicates: 2000
+  claim_tasks:
+    author_identity_assignment:
+      target_n: 80
+      pilot_n: 2
+      unit: accepted_author_position
+      frame: AUTHORED
+      stratification: venue_year
+      min_per_stratum: 1
+      estimand: "Share of accepted AUTHORED edges (byline position -> researcher ID) supported by position-aligned byline and compatible author identity evidence"
+    affiliation_observation:
+      target_n: 80
+      pilot_n: 2
+      unit: unique_researcher_paper_organization_observation
+      frame: affiliation_observations
+      stratification: venue_year
+      min_per_stratum: 1
+      estimand: "Share of unique (researcher, paper, organization) affiliation observations supported by paper-specific byline and institution identity evidence"
+    cites:
+      target_n: 40
+      pilot_n: 2
+      unit: accepted_directed_cites_edge
+      frame: CITES
+      stratification: citing_venue_year
+      min_per_stratum: 1
+      estimand: "Share of accepted directed CITES edges verified against the citing paper's reference list / source citation metadata"
+    organization_sector:
+      target_n: 40
+      pilot_n: 2
+      unit: base_organization_node
+      frame: base_organizations
+      stratification: sector_known_unknown
+      allocations:
+        known_sector: 32
+        unknown_sector: 8
+      estimand: "Share of known-sector base organizations with accurate applicable sector classification; unknown-sector treated as abstention (not error)"
+    entity_linking:
+      target_n: 50
+      pilot_n: 2
+      unit: linked_concept_entity
+      frame: linked_concept_entities
+      stratification: entity_type
+      allocations:
+        Dataset: 7
+        Method: 27
+        Task: 16
+      estimand: "Share of linked Method/Task/Dataset entities whose Wikipedia URL and Wikidata QID match the canonical concept"
+    uses_method:
+      target_n: 30
+      pilot_n: 2
+      unit: accepted_uses_method_edge
+      frame: USES_METHOD
+      stratification: venue_year
+      min_per_stratum: 1
+      estimand: "Share of accepted USES_METHOD edges supported by the paper's approved text sentence"
+    uses_dataset:
+      target_n: 30
+      pilot_n: 2
+      unit: accepted_uses_dataset_edge
+      frame: USES_DATASET
+      stratification: venue_year
+      min_per_stratum: 1
+      estimand: "Share of accepted USES_DATASET edges supported by the paper's approved text sentence"
+    addresses_task:
+      target_n: 30
+      pilot_n: 2
+      unit: accepted_addresses_task_edge
+      frame: ADDRESSES_TASK
+      stratification: venue_year
+      min_per_stratum: 1
+      estimand: "Share of accepted ADDRESSES_TASK edges supported by the paper's approved text sentence"
+    part_of:
+      target_n: 40
+      pilot_n: 2
+      unit: accepted_part_of_edge
+      frame: PART_OF
+      stratification: none_srs
+      estimand: "Share of accepted PART_OF edges supported by valid organizational hierarchy evidence (Wikidata P749/P361)"
+    member_of:
+      target_n: 30
+      pilot_n: 2
+      unit: accepted_member_of_edge
+      frame: MEMBER_OF
+      stratification: none_srs
+      estimand: "Share of accepted MEMBER_OF edges supported by valid consortium/association membership evidence"
+    applied_to:
+      target_n: 30
+      pilot_n: 2
+      unit: accepted_applied_to_edge
+      frame: APPLIED_TO
+      stratification: none_srs
+      support_estimand: relation_supported_by_at_least_one_eligible_paper
+      estimand: "Share of accepted APPLIED_TO edges supported by at least one eligible supporting paper sentence"
+    evaluated_on:
+      target_n: 31
+      pilot_n: 0
+      unit: accepted_evaluated_on_edge
+      frame: EVALUATED_ON
+      stratification: census
+      support_estimand: relation_supported_by_at_least_one_eligible_paper
+      estimand: "Complete census of accepted EVALUATED_ON edges supported by at least one eligible supporting paper sentence"
+    related_to:
+      target_n: 16
+      pilot_n: 0
+      unit: accepted_related_to_edge
+      frame: RELATED_TO
+      stratification: census
+      support_estimand: relation_supported_by_wikipedia_link_and_cooccurrence
+      estimand: "Complete census of accepted RELATED_TO edges supported by valid Wikipedia link and >=3 co-occurring papers"
+
+  paper_reference:
+    target_n: 100
+    pilot_n: 8
+    unit: official_paper
+    frame: all_official_papers
+    stratification: venue_year_x_has_topic
+    min_per_venue_year: 4
+    min_no_topic_per_venue_year: 1
+    estimand: "Paper-level blind reference annotation for entity mention P/R/F1 (Method/Task/Dataset) and multi-label 16-leaf topic P/R/F1/coverage (4 parent nodes are hierarchy only)"
+
+coursework_e4_targets:
+  entity_precision_min: 0.85
+  relation_precision_min: 0.80
+  linking_accuracy_min: 0.85
+  note: "AI-assessed targets preserved from docs/final-exam/specification.md section 4.5; human validation remains not_performed."
+
+future_reviewer_contract:
+  reviewer_a_role: independent_model_family_a
+  reviewer_b_role: independent_model_family_b
+  adjudicator_c_role: distinct_reviewer_or_human
+  human_validation_subset_target_min: 60
+  human_validation_subset_target_max: 100
+  allowed_verdicts: [CORRECT, INCORRECT, UNVERIFIABLE]
+  non_verdict_states: [MISSING, INVALID, NOT_RUN]
+  require_evidence_ref_validation: true
+  require_blind_reference_before_prediction_join: true

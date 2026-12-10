@@ -1,0 +1,90 @@
+{
+  "source_availability_version": "phase5-source-availability-v1",
+  "tasks": {
+    "addresses_task": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "sample_n": 30
+    },
+    "affiliation_observation": {
+      "independent_source_todo": "Verify against official proceedings PDF / publisher page for independent external corroboration",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "sample_n": 80
+    },
+    "applied_to": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "sample_n": 30
+    },
+    "author_identity_assignment": {
+      "independent_source_todo": "Verify against official proceedings PDF / publisher page for independent external corroboration",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 80,
+      "sample_n": 80
+    },
+    "cites": {
+      "independent_source_todo": "Verify against official proceedings PDF / publisher page for independent external corroboration",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "sample_n": 40
+    },
+    "entity_linking": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 50,
+      "sample_n": 50
+    },
+    "evaluated_on": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 31,
+      "sample_n": 31
+    },
+    "member_of": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "sample_n": 30
+    },
+    "organization_sector": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 40,
+      "packets_with_local_evidence_or_lead": 0,
+      "sample_n": 40
+    },
+    "paper_reference": {
+      "independent_source_todo": "Optional full-PDF extraction study is out of Phase 5.1 scope; title+approved_abstract is the declared frame.",
+      "official_title_only": 0,
+      "quarantined_title_only": 0,
+      "sample_n": 100,
+      "title_and_approved_abstract": 100
+    },
+    "part_of": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 40,
+      "sample_n": 40
+    },
+    "related_to": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 16,
+      "sample_n": 16
+    },
+    "uses_dataset": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "sample_n": 30
+    },
+    "uses_method": {
+      "independent_source_todo": "None required beyond local approved text / frozen Wikidata-Wikipedia snapshot unless contested",
+      "packets_missing_local_evidence": 0,
+      "packets_with_local_evidence_or_lead": 30,
+      "sample_n": 30
+    }
+  }
+}

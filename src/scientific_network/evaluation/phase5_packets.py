@@ -24,6 +24,9 @@ _FORBIDDEN_REVIEWER_KEYS = {
     "predicted_topics",
     "predicted_entities",
     "extracted_entities",
+    "has_topic",
+    "graph_topics",
+    "graph_admitted_entities",
 }
 
 
@@ -37,6 +40,22 @@ def _assert_no_forbidden_keys(obj: Any, *, allow_keys: set[str] | None = None, p
     elif isinstance(obj, list):
         for idx, item in enumerate(obj):
             _assert_no_forbidden_keys(item, allow_keys=allowed, path=f"{path}[{idx}]")
+
+
+_BLIND_KEYS = {
+    "packet_version", "is_pilot", "paper_id", "venue", "year", "text_scope", "title", "abstract",
+    "text_sha256", "taxonomy_version", "taxonomy_leaves", "taxonomy_parents", "annotation_rules",
+    "entity_types", "gold_entities", "gold_topics", "evaluation_status",
+}
+
+
+def _assert_blind_reference_packet(packet: dict[str, Any]) -> None:
+    if set(packet) != _BLIND_KEYS:
+        raise ValueError(f"Blind packet has unexpected or missing fields: {sorted(set(packet) ^ _BLIND_KEYS)}")
+    if packet["gold_entities"] is not None or packet["gold_topics"] is not None:
+        raise ValueError("Preparation-only reference packet contains labels")
+    if packet["text_scope"] == "official_title_only" and packet["abstract"] is not None:
+        raise ValueError("Title-only blind packet contains abstract")
 
 
 def _write_private_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -93,12 +112,11 @@ class CandidateSourceReader:
 
         self.literal_surfaces: dict[str, dict[str, Any]] = {}
         lit_path = lit_dir / "literal-surface-ledger.jsonl"
-        if lit_path.is_file():
-            with lit_path.open("r", encoding="utf-8") as f:
-                for line in f:
-                    if line.strip():
-                        r = json.loads(line)
-                        self.literal_surfaces[r["evidence_id"]] = r
+        with lit_path.open("r", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    self.literal_surfaces[r["evidence_id"]] = r
 
         self.supp_prov: dict[str, list[dict[str, Any]]] = defaultdict(list)
         with (src_dir / "supplementary-provenance.jsonl").open("r", encoding="utf-8") as f:
@@ -112,7 +130,7 @@ class CandidateSourceReader:
 
         # Optional Wikipedia link leads for entity_linking
         self.wiki_leads: dict[str, str] = {}
-        leads_path = repo_root / "data/interim/enrichment-v1/link/link-leads.jsonl"
+        leads_path = repo_root / cand.get("wiki_leads_path", "data/interim/enrichment-v1/link/link-leads.jsonl")
         if leads_path.is_file():
             with leads_path.open("r", encoding="utf-8") as f:
                 for line in f:
@@ -121,6 +139,7 @@ class CandidateSourceReader:
                         if r.get("id") and r.get("text"):
                             self.wiki_leads[r["id"]] = r["text"]
 
+        self.wiki_leads_sha256 = cand.get("wiki_leads_sha256")
         self.ledger_path = repo_root / cand["ledger_sqlite_path"]
         self.taxonomy = yaml.safe_load((repo_root / cand["taxonomy_config_path"]).read_text(encoding="utf-8"))
 
@@ -164,8 +183,9 @@ def _fetch_sqlite_evidence(con: sqlite3.Connection, evidence_ids: list[str]) -> 
     out: dict[str, dict[str, Any]] = {}
     for eid in evidence_ids:
         row = con.execute("SELECT payload FROM evidence WHERE id = ?", (eid,)).fetchone()
-        if row:
-            out[eid] = json.loads(row[0])
+        if not row:
+            raise ValueError(f"Missing SQLite evidence: {eid}")
+        out[eid] = json.loads(row[0])
     return out
 
 
@@ -176,7 +196,7 @@ def _build_evidence_items(
 ) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for eid in evidence_ids:
-        ev = ev_map.get(eid, {})
+        ev = ev_map[eid]
         lit = reader.literal_surfaces.get(eid)
         item: dict[str, Any] = {
             "evidence_id": eid,
@@ -184,10 +204,12 @@ def _build_evidence_items(
             "source": ev.get("source"),
             "source_url": ev.get("source_url"),
             "source_locator": ev.get("source_locator"),
-            "raw_sha256": ev.get("raw_sha256"),
+            "raw_sha256": ev.get("raw_sha256") or ev.get("source_raw_sha256"),
             "retrieved_at": ev.get("retrieved_at"),
             "excerpt": ev.get("excerpt"),
-            "construction_source_overlap": ev.get("kind") in {"observed", "extracted"},
+            "construction_source_overlap": True,
+            "source_depth": "literal_span" if lit else ("excerpt" if ev.get("excerpt") else "locator_or_structured_metadata"),
+            "supplementary_source_refs": reader.supp_prov.get(eid, []),
         }
         if lit:
             item["literal_surface"] = {
@@ -242,6 +264,8 @@ def build_all_packets(
             "stratum": sample_item["stratum"],
             "inclusion_probability": sample_item["inclusion_probability"],
             "design_weight": sample_item["design_weight"],
+            "stratum_population_n": sample_item["stratum_population_n"],
+            "stratum_sample_n": sample_item["stratum_sample_n"],
             "verdict": None,
             "evaluation_status": "NOT_STARTED",
         }
@@ -348,6 +372,15 @@ def build_all_packets(
 
         ev_map = _fetch_sqlite_evidence(con, ev_ids)
         base_pkt["evidence"] = _build_evidence_items(ev_ids, ev_map, reader)
+        if task == "entity_linking" and base_pkt["claim"].get("wikipedia_lead") and reader.wiki_leads_sha256:
+            claim = base_pkt["claim"]
+            base_pkt["evidence"].append({
+                "evidence_id": f"lead:{reader.wiki_leads_sha256}:{claim['wikipedia_title']}",
+                "kind": "construction_source_lead", "source_url": claim.get("wikipedia_url"),
+                "source_locator": f"link-leads.jsonl:id={claim['wikipedia_title']}",
+                "raw_sha256": reader.wiki_leads_sha256, "excerpt": claim["wikipedia_lead"],
+                "construction_source_overlap": True, "source_depth": "excerpt",
+            })
         assert base_pkt["verdict"] is None
         _assert_no_forbidden_keys(base_pkt, allow_keys={"verdict"})
         return base_pkt
@@ -374,9 +407,12 @@ def build_all_packets(
 
     # Blind paper reference packets (main 100 + pilot 8)
     taxonomy_leaves = [
-        {"id": t["id"], "name": t["name"], "parent": t.get("parent"), "description": t.get("description")}
-        for t in reader.taxonomy.get("leaves", [])
+        {k: t[k] for k in ("id", "name", "parent_id", "definition", "synonyms", "include", "exclude")}
+        for t in reader.taxonomy["leaves"]
     ]
+    taxonomy_parents = [{k: t[k] for k in ("id", "name")} for t in reader.taxonomy["parents"]]
+    if len(taxonomy_leaves) != 16 or len(taxonomy_parents) != 4:
+        raise ValueError("Unexpected taxonomy leaf/parent population")
 
     def _build_blind_paper_packets(items: list[dict[str, Any]], is_pilot: bool) -> list[dict[str, Any]]:
         rows: list[dict[str, Any]] = []
@@ -385,27 +421,26 @@ def build_all_packets(
             pnode = nodes_by_id[pid]
             text_info = reader.get_paper_text(pid, pnode["name"])
             pkt = {
-                "packet_version": "phase5-blind-paper-packet-v1",
+                "packet_version": "phase5-blind-paper-packet-v2",
                 "is_pilot": is_pilot,
                 "paper_id": pid,
                 "venue": pub_in[pid].split(":")[-1].upper(),
                 "year": int(pnode["properties"]["year"]),
-                "stratum": item["stratum"],
-                "inclusion_probability": item["inclusion_probability"],
-                "design_weight": item["design_weight"],
                 "text_scope": text_info["text_scope"],
-                "is_quarantined": text_info["is_quarantined"],
                 "title": text_info["title"],
                 "abstract": text_info["abstract"],
                 "text_sha256": text_info["text_sha256"],
                 "taxonomy_version": reader.taxonomy.get("version"),
                 "taxonomy_leaves": taxonomy_leaves,
+                "taxonomy_parents": taxonomy_parents,
+                "annotation_rules": reader.taxonomy["annotation"],
                 "entity_types": ["Method", "Task", "Dataset"],
                 "gold_entities": None,
                 "gold_topics": None,
                 "evaluation_status": "NOT_STARTED",
             }
             _assert_no_forbidden_keys(pkt)
+            _assert_blind_reference_packet(pkt)
             rows.append(pkt)
         return rows
 
@@ -457,7 +492,7 @@ def build_all_packets(
         "sample_n": len(main_blind),
         "title_and_approved_abstract": sum(1 for r in main_blind if r["text_scope"] == "title_and_approved_abstract"),
         "official_title_only": sum(1 for r in main_blind if r["text_scope"] == "official_title_only"),
-        "quarantined_title_only": sum(1 for r in main_blind if r["is_quarantined"]),
+        "quarantined_title_only": sum(1 for r in main_blind if r["paper_id"] in reader.quarantine),
         "independent_source_todo": "Optional full-PDF extraction study is out of Phase 5.1 scope; title+approved_abstract is the declared frame.",
     }
     return {

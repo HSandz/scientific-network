@@ -122,6 +122,11 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     local_out = repo_root / args.local_output
     report_out = repo_root / args.report_output
 
+    for target in (local_out, report_out):
+        if target.exists():
+            raise FileExistsError(f"Preparation refuses to overwrite an existing output: {target}")
+    if local_out.resolve() == report_out.resolve() or local_out.resolve() in report_out.resolve().parents or report_out.resolve() in local_out.resolve().parents:
+        raise ValueError("Preparation output directories must be distinct and non-nested")
     protocol = load_protocol(config_path, repo_root=repo_root, verify_hashes=True)
     cand = protocol["candidate"]
 
@@ -245,6 +250,16 @@ def cmd_validate(args: argparse.Namespace) -> int:
         raise ValueError(f"Expected mode 0700 on {local_out}")
     if protocol["evaluation_status"] != "NOT_STARTED":
         raise ValueError("Unexpected evaluation_status")
+    for key, expected in {"evaluation_status": "NOT_STARTED", "real_review_labels": 0,
+                          "real_semantic_metrics": "not_measured", "targeted_risk_sample": "none",
+                          "pilot_status": "NOT_RUN"}.items():
+        if manifest.get(key) != expected:
+            raise ValueError(f"Unexpected artifact status: {key}")
+    actual_local = {str(p.relative_to(local_out)) for p in local_out.rglob("*") if p.is_file()}
+    if actual_local != set(manifest["local_restricted_outputs_sha256"]):
+        raise ValueError("Unmanifested or missing local artifact files")
+    if any(p.is_symlink() or p.stat().st_mode & 0o077 for p in local_out.rglob("*") if p.is_file()):
+        raise ValueError("Local artifact is not a private regular file")
     return 0
 
 

@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-10-005 — Phase 5.1 preparation review](2026-12-10-005-phase5-preparation-review.md): v2 blind packets, corrected taxonomy/metrics, unchanged samples, byte-identical replay; evaluation remains NOT_STARTED.
+
 - [WORK-2026-12-10-004 — Phase 5.1 data quality evaluation framework (preparation only)](2026-12-10-004-phase5-evaluation-framework.md): protocol, reconciled scorecard, probability sample freeze (527 claims, 100 papers, 30 pilot), unlabeled packets, metric engine, byte-identical replay, 1,151 offline tests passing; `evaluation_status=NOT_STARTED`.
 
 - [WORK-2026-12-10-003 — Phase 4.1 staging and evidence provenance](2026-12-10-003-phase4-review.md): graceful stop, verified final state, and literal span audit tied to the existing candidate.

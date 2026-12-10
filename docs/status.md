@@ -49,3 +49,7 @@
 ## Local run notes
 
 R29 passed `uv run pytest -q` (1,013 passed, 1 skipped), `make test-quick` (5/5) and `make test-browser` (3/3, 97 browser tests). Two 8,192-token slots are configured locally. See [test commands](../apps/research-explorer/README.md).
+
+### Phase 5.1 review (2026-12-10)
+
+Preparation v2 is the reviewed framework; use [the v2 report](../reports/data-quality-phase5-v2/data-quality-report.md) and `configs/evaluation-phase5-v2.yaml`. The original v1 freeze and sample membership remain unchanged. Evaluation is NOT_STARTED; complete evidence and scoring prerequisites before authorizing a pilot.
