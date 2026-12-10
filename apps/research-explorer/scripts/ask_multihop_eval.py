@@ -274,7 +274,9 @@ def run(args) -> None:
     toolset = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=ROOT / "reports/final-exam/analysis-v2",
                          rag_dir=ROOT / "reports/final-exam/rag-v1", graph_path=None)
     toolset.find_mentions("warm up")
-    cases = [c for c in read(args.cases) if not args.split or c["split"] == args.split]
+    cases = [c for file in args.cases for c in read(file) if not args.split or c["split"] == args.split]
+    # A fixed shuffle, demo first: if time runs out, what is missing is spread over the shapes.
+    cases.sort(key=lambda c: (c["split"] != "demo", hashlib.sha256(c["id"].encode()).hexdigest()))
     jobs = [(c, n) for c in cases for n in range(args.demo_runs if c["split"] == "demo" else 1)]
     args.out.mkdir(parents=True, exist_ok=True)
     path, lock, started = args.out / f"{args.label}.jsonl", threading.Lock(), time.monotonic()
@@ -345,6 +347,29 @@ def score(paths: list[Path]) -> None:
                   f"rechecked={a.get('chain_rechecked')} {r.get('seconds')}s {r.get('error', '')}")
 
 
+def compare(old: Path, new: Path) -> None:
+    """Paired result on the questions both versions finished."""
+    cases = {c["id"]: c for file in (CASES, CASES_V2) if file.exists() for c in read(file)}
+    marks = [{(r["id"], r["run"]): (correct(cases[r["id"]], r), r) for r in read(path) if "error" not in r} for path in (old, new)]
+    shared = sorted(set(marks[0]) & set(marks[1]))
+    print(f"\n{old.stem} -> {new.stem}: {len(shared)} answered by both")
+    groups = defaultdict(list)
+    for key in shared:
+        case, pair = cases[key[0]], (marks[0][key][0], marks[1][key][0])
+        group = "demo" if case["split"] == "demo" else "multi-hop" if case["hops"] > 1 else "controls"
+        groups[group].append(pair)
+        if group != "demo":
+            groups["  " + case.get("shape", "v1")].append(pair)
+    for group, pairs in sorted(groups.items(), key=lambda g: (g[0].startswith(" "), g[0])):
+        print(f"{group:28} {sum(a for a, _ in pairs)}/{len(pairs)} -> {sum(b for _, b in pairs)}/{len(pairs)}  "
+              f"better {sum(b > a for a, b in pairs)}, worse {sum(b < a for a, b in pairs)}")
+    for name, mark in zip(("old", "new"), marks):
+        records = [mark[k][1] for k in shared]
+        print(name, "median s", sorted(r["seconds"] for r in records)[len(records) // 2], "mean rounds",
+              round(sum((r.get("agent") or {}).get("rounds", 0) for r in records) / len(records), 2), "rechecked",
+              sum(bool((r.get("agent") or {}).get("chain_rechecked")) for r in records))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -353,7 +378,7 @@ def main() -> None:
     b.add_argument("--set", choices=("v1", "v2"), default="v1")
     r = commands.add_parser("run")
     r.add_argument("--graph", type=Path, default=GRAPH)
-    r.add_argument("--cases", type=Path, default=CASES)
+    r.add_argument("--cases", type=Path, nargs="+", default=[CASES, CASES_V2])
     r.add_argument("--url", default="http://127.0.0.1:8080/v1")
     r.add_argument("--model", default="qwen3.5-4b-q4_k_m")
     r.add_argument("--label", required=True)
@@ -364,11 +389,16 @@ def main() -> None:
     r.add_argument("--limit-s", type=float, default=240.0)
     s = commands.add_parser("score")
     s.add_argument("paths", type=Path, nargs="+")
+    c = commands.add_parser("compare")
+    c.add_argument("old", type=Path)
+    c.add_argument("new", type=Path)
     args = parser.parse_args()
     if args.command == "build":
         (build if args.set == "v1" else build_v2)(args.graph)
     elif args.command == "run":
         run(args)
+    elif args.command == "compare":
+        compare(args.old, args.new)
     else:
         score(args.paths)
 
