@@ -415,6 +415,8 @@ def run(args) -> None:
     cases = [c for file in args.cases for c in read(file) if not args.split or c["split"] == args.split]
     # A fixed shuffle, demo first: if time runs out, what is missing is spread over the shapes.
     cases.sort(key=lambda c: (c["split"] != "demo", hashlib.sha256(c["id"].encode()).hexdigest()))
+    if args.only:
+        cases = [c for c in cases if c["id"] in args.only.split(",")]
     part, parts = map(int, args.shard.split("/"))
     cases = cases[part - 1::parts]
     jobs = [(c, n) for c in cases for n in range(args.demo_runs if c["split"] == "demo" else 1)]
@@ -543,6 +545,7 @@ def main() -> None:
     r.add_argument("--demo-runs", type=int, default=3)
     r.add_argument("--workers", type=int, default=8)
     r.add_argument("--thinking", action="store_true", help="let the model reason before each reply")
+    r.add_argument("--only", default="", help="comma-separated question IDs, to finish a run that was cut off")
     r.add_argument("--shard", default="1/1", help="part of the questions to run, such as 1/2")
     r.add_argument("--limit-s", type=float, default=240.0)
     s = commands.add_parser("score")

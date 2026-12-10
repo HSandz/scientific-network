@@ -61,7 +61,7 @@ if modal.is_local():
 
 
 @app.function(image=image, gpu=["L4", "A10"], cpu=4, memory=8192, timeout=LIMIT_S, retries=0, max_containers=8)
-def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", thinking: bool = False) -> dict[str, str]:
+def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", thinking: bool = False, only: str = "") -> dict[str, str]:
     import os
     import time
     import urllib.request
@@ -86,7 +86,7 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", 
     left = LIMIT_S - 25 - (time.monotonic() - started)
     runs = [subprocess.Popen(
         ["python3", SCRIPT, "run", "--graph", "/graph.json", "--model", model, "--label", f"{label}-{model[8:10]}",
-         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--shard", shard, *(["--thinking"] if thinking and label == "new" else []),
+         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--shard", shard, "--only", only, *(["--thinking"] if thinking and label == "new" else []),
          *(["--cases", *(f"data/manifests/multihop-check-{name}/cases.jsonl" for name in sets.split(","))] if sets else []), "--limit-s", str(left - 30)],
         cwd=f"/{label}", env={**os.environ, "PYTHONPATH": "src"}) for label in labels]
     for process in runs:
@@ -100,10 +100,11 @@ def evaluate(model: str, labels: list[str], shard: str = "1/1", sets: str = "", 
 
 
 @app.local_entrypoint()
-def main(out: str, models: str = "qwen3.5-4b-q4_k_m", sets: str = "", thinking: bool = False, shards: int = 2) -> None:
+def main(out: str, models: str = "qwen3.5-4b-q4_k_m", sets: str = "", thinking: bool = False, shards: int = 2, only: str = "",
+         labels: str = "base,new") -> None:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    jobs = [evaluate.spawn(model, [label], shard, sets, thinking) for model in models.split(",") for label in ("base", "new")
+    jobs = [evaluate.spawn(model, [label], shard, sets, thinking, only) for model in models.split(",") for label in labels.split(",")
             for shard in (f"{n}/{shards}" for n in range(1, shards + 1))]
     for old in folder.glob("*-4b.jsonl"):
         raise SystemExit(f"{old} exists; choose a new --out folder")
