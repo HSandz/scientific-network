@@ -95,4 +95,8 @@ Next: the user decides whether to confirm on a new question set. Ask the user be
 - Next: type check and browser test of the new setting; the user decides on merging.
 - The user then asked for one combined set: `multihop-combined-v1`, 275 questions, one right/wrong rule, stored answers only:
   165 -> 206 right (multi-hop 93 -> 130 of 196). Reported with its two parts, because the gain comes mostly from the chain part.
-- Push was refused by GitHub (commit email is private); waiting for the user.
+- The first push was refused by GitHub (the commit email is private). With the user's approval the author and committer email of
+  this branch's unpushed commits became the GitHub noreply address. Contents, dates and messages are unchanged; commit IDs changed, and the
+  IDs in the documents were updated in the commit after that. No other branch was touched and nothing was force-pushed.
+- **State at the end:** thinking is an option, off by default; not merged or deployed; set `multihop-benchmark-v1` carries the
+  conclusion and `multihop-combined-v1` the joint table. Open: front-end type check and browser test of the setting, hosted 9B, merge.
