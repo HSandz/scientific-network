@@ -54,7 +54,7 @@ from scientific_network.rag.tools import RAGToolset, ToolResult, UnsupportedRequ
 
 logger = logging.getLogger(__name__)
 
-AGENT_PROMPT_VERSION = "ask-agent-v2"
+AGENT_PROMPT_VERSION = "ask-agent-v3"
 MAX_ROUNDS = 5
 MAX_CALLS = 8
 MAX_CALLS_PER_ROUND = 4
@@ -776,18 +776,10 @@ def stream_ask(
     language, standalone = "en", question
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
-    reconsidered = retried_name = rechecked_chain = reported_incomplete = False
-    drafted: dict[str, Any] | None = None
+    reconsidered = retried_name = rechecked_chain = False
     feedback = ""
     rounds = 0
     declared_steps = None
-
-    def write(answering: list[dict[str, Any]], *, may_report_incomplete: bool = False) -> dict[str, Any]:
-        return write_answer(
-            question, answering or [s for s in run.steps if s["tool"] != "find"], llm,
-            final_numbers={s["step"] for s in answering}, language=language, standalone=standalone,
-            assumptions=run.assumptions, may_report_incomplete=may_report_incomplete,
-        )
 
     def can_continue() -> bool:
         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
@@ -1006,20 +998,6 @@ def stream_ask(
                 continue
             if action == "answer":
                 declared_steps = decided.get("answer_steps")
-        # The writer is the first to read the results against the question. What it finds missing goes back to
-        # the planner once; the second time it answers from what there is.
-        if not reported_incomplete and run.substantive() and can_continue():
-            yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-            written = write(conversation.select_answer_steps(run.steps, declared_steps), may_report_incomplete=True)
-            if written.get("incomplete") is not None:
-                reported_incomplete = True
-                feedback = (
-                    f"The results do not answer the question yet. Still missing: {written['incomplete'] or 'the final query'}\n"
-                    "Call what is missing now, using the steps above ($stepN.ids is the whole set a step found, "
-                    "$stepN.ids[0] its first). If no tool can supply it, reply with action answer."
-                )
-                continue
-            drafted = written
         break
 
     same_name = run.unresolved_name()
@@ -1050,11 +1028,14 @@ def stream_ask(
 
     invalid_answer_steps: list[int] = []
     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
+    finals = {s["step"] for s in answering}
     for step in answering:
         step["view"] = conversation.evidence_view(step)
-    if not drafted:
-        yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    written = drafted or write(answering)
+    yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
+    written = write_answer(
+        question, answering or queries, llm, final_numbers=finals, language=language,
+        standalone=standalone, assumptions=run.assumptions,
+    )
     answer = written["answer"]
     for note in displayed_caveats(answering):
         if note not in answer:
@@ -1085,7 +1066,6 @@ def stream_ask(
             "rounds": rounds,
             "tool_calls": run.calls_made,
             "chain_rechecked": rechecked_chain,
-            "reported_incomplete": reported_incomplete,
             "writer_attempts": written["attempts"],
             "writer_tokens": written.get("writer_tokens", 0),
             "writer_prompt_version": written.get("prompt_version", ANSWER_PROMPT_VERSION),
