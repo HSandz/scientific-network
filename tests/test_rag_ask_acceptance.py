@@ -309,22 +309,6 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
     assert result["answer_steps"] == [2, 3]
 
 
-TWO_STEPS = {"plan": [{"find": "collaborators of Alpha University", "from": [], "kind": "query"},
-                      {"find": "the one with most papers", "from": [1], "kind": "query"}]}
-
-
-def test_the_plan_comes_before_the_calls_and_is_shown_again_in_the_next_round(toolset):
-    fields = list(agent.DECISION_SCHEMA["properties"])
-    assert fields.index("plan") < fields.index("calls") and "plan" in agent.DECISION_SCHEMA["required"]
-    result = ask(toolset, "Which of Alpha's collaborators publishes most?",
-                 decide(*PARTNERS_OF_ALPHA, then="continue") | TWO_STEPS,
-                 decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
-    first, second = result["_llm"].decisions()
-    assert "Your plan:" not in first and "Your plan: 1. collaborators of Alpha University 2. the one with most papers (from 1)" in second
-    assert result["agent"]["plan"] == TWO_STEPS["plan"]
-    assert ["plan" in c["schema"]["properties"] for c in result["_llm"].calls if c["schema"]] == [True, False]
-
-
 def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
     result = ask(toolset, "How many papers did Alpha's collaborators publish?",
                  decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
@@ -334,24 +318,23 @@ def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
     assert f"over {len(expected)} distinct papers" in result["steps"][-1]["note"]
 
 
-def test_an_unfinished_plan_goes_back_to_the_planner_once(toolset):
-    finish = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
-    result = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(*PARTNERS_OF_ALPHA) | TWO_STEPS, finish)
-    assert "Still missing: the one with most papers" in result["_llm"].decisions()[1]
-    assert result["answer_steps"] == [3] and result["agent"]["reported_incomplete"]
-    kept = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(*PARTNERS_OF_ALPHA) | TWO_STEPS,
-               decide(action="answer") | {"answer_steps": [2]})
-    assert len(kept["_llm"].decisions()) == 2 and kept["answer_steps"] == [2]
+def test_what_the_writer_finds_missing_goes_back_to_the_planner_once(toolset):
+    first_hop = decide(find("Alpha University", "Organization"),
+                       ("neighbors", {"node_id": "$step1.ids[0]", "predicates": ["COLLABORATED_WITH"]}))
+    ranked = decide(("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]}
+    result = ask(toolset, "Which of Alpha's collaborators publishes most?", first_hop,
+                 "INCOMPLETE: the number of papers of each partner", ranked,
+                 "INCOMPLETE: something else", "INCOMPLETE: something else")
+    assert "Still missing: the number of papers of each partner" in result["_llm"].decisions()[1]
+    assert len(result["_llm"].decisions()) == 2 and result["answer_steps"] == [3]
+    assert result["agent"]["reported_incomplete"] and "INCOMPLETE" not in result["answer"]
 
 
-@pytest.mark.parametrize("plan", [
-    [{"find": "ID of Alpha", "from": [], "kind": "lookup"}, {"find": "its collaborators", "from": [1], "kind": "query"},
-     {"find": "the name of the first", "from": [2], "kind": "conclusion"}],
-    [{"find": "papers of Alpha", "from": [], "kind": "query"}, {"find": "its collaborators", "from": [], "kind": "query"}],
-])
-def test_lookups_conclusions_and_separate_parts_do_not_make_a_plan_unfinished(toolset, plan):
-    result = ask(toolset, "Who are Alpha's collaborators?", decide(*PARTNERS_OF_ALPHA) | {"plan": plan})
-    assert len(result["_llm"].decisions()) == 1 and not result["agent"]["reported_incomplete"]
+def test_a_draft_that_answers_is_shown_without_writing_it_again(toolset):
+    result = ask(toolset, "Who publishes most?", decide(RANK_ORGS),
+                 "Alpha University has the most papers, with 6 papers [step 1].")
+    assert result["answer_source"] == "model" and len(result["_llm"].calls) == 2
+    assert not result["agent"]["reported_incomplete"]
 
 
 def test_partner_set_uses_hidden_rows_and_excludes_the_anchor(toolset):
@@ -835,7 +818,7 @@ def test_typed_tool_arguments_use_closed_graph_ids_without_changing_the_decision
     from scientific_network.rag.agent import decision_schema
 
     schema = decision_schema(False)
-    assert set(schema["required"]) == {"language", "question", "plan", "action", "calls", "then", "message", "answer_steps"}
+    assert set(schema["required"]) == {"language", "question", "action", "calls", "then", "message", "answer_steps"}
     branches = {branch["properties"]["tool"]["const"]: branch["properties"]["args"]
                 for branch in schema["properties"]["calls"]["items"]["anyOf"]}
     assert branches["series"]["additionalProperties"] is False

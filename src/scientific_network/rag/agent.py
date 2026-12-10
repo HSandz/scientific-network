@@ -60,7 +60,7 @@ MAX_CALLS = 8
 MAX_CALLS_PER_ROUND = 4
 #: No further round starts after this long; the answer is written from what there is.
 TIME_BUDGET_S = 120.0
-DECISION_MAX_TOKENS = 800
+DECISION_MAX_TOKENS = 600
 
 #: What one step entry sent to the app carries.
 TRACE_ROWS = 50
@@ -83,16 +83,10 @@ _REF_RE = re.compile(r"^\$step(\d+)(?:\.(ids|first_id|paper_ids))?(?:\[(\d+)\])?
 
 DECISION_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "required": ["language", "question", "plan", "action", "calls", "then", "message", "answer_steps"],
+    "required": ["language", "question", "action", "calls", "then", "message", "answer_steps"],
     "properties": {
         "language": {"type": "string"},
         "question": {"type": "string"},
-        # Written before the calls, so that the model splits the question before it queries.
-        "plan": {"type": "array", "minItems": 1, "maxItems": 4, "items": {
-            "type": "object", "required": ["find", "from", "kind"], "properties": {
-                "find": {"type": "string", "maxLength": 160},
-                "from": {"type": "array", "maxItems": 3, "items": {"type": "integer", "minimum": 1}},
-                "kind": {"type": "string", "enum": ["query", "lookup", "conclusion"]}}}},
         "action": {"type": "string", "enum": ["call_tools", "answer", "clarify", "decline"]},
         "calls": {
             "type": "array",
@@ -106,22 +100,16 @@ DECISION_SCHEMA: dict[str, Any] = {
 }
 
 
-def decision_schema(retrieved: bool, *, reconsidering: bool = False, planned: bool = False) -> dict[str, Any]:
-    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen.
-
-    The plan is written once: rewritten after results, it drifts from the question."""
-    schema = DECISION_SCHEMA
-    if planned:
-        schema = {**schema, "required": [k for k in schema["required"] if k != "plan"],
-                  "properties": {k: v for k, v in schema["properties"].items() if k != "plan"}}
+def decision_schema(retrieved: bool, *, reconsidering: bool = False) -> dict[str, Any]:
+    """With nothing retrieved there is nothing to answer from, so "answer" cannot be chosen."""
     if retrieved and not reconsidering:
-        return schema
-    properties = schema["properties"]
+        return DECISION_SCHEMA
+    properties = DECISION_SCHEMA["properties"]
     unavailable = set() if retrieved else {"answer"}
     if reconsidering:
         unavailable.add("clarify")
     actions = [a for a in properties["action"]["enum"] if a not in unavailable]
-    return {**schema, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
+    return {**DECISION_SCHEMA, "properties": {**properties, "action": {"type": "string", "enum": actions}}}
 
 
 def system_prompt() -> str:
@@ -131,14 +119,8 @@ def system_prompt() -> str:
         "tools on a graph of them. You never answer from your own knowledge.\n"
         "Reply with ONE JSON object:\n"
         '{"language": language code of the message, "question": the message as one self-contained question, '
-        '"plan": [{"find": text, "from": [item numbers], "kind": "query"|"lookup"|"conclusion"}], "action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
+        '"action": "call_tools"|"answer"|"clarify"|"decline", "calls": [{"tool": name, "args": {...}}], '
         '"then": "answer"|"continue", "answer_steps": [step numbers], "message": text}\n'
-        "- plan: split the question into what must be found, in order, without tool names. kind is query for what has "
-        "to be retrieved, lookup for finding a name's ID, conclusion for reading the answer off earlier items. from "
-        "names the earlier items whose results this item is about, and is empty when it starts from what the question "
-        "names; its call then takes \"$stepN.ids\" (every entity found) or \"$stepN.ids[0]\" (the top one) of the step "
-        "that found them, not the name the question started from. A direct question is one query. Later replies have "
-        "no plan field: run the items of your plan that have no result yet.\n"
         "- call_tools: run 'calls' in order. Include the query that answers the question in the same reply as "
         "the lookups it needs. then='answer' if the results will be enough to answer, 'continue' if you must "
         "read them before deciding what to do next.\n"
@@ -610,22 +592,6 @@ class _Run:
                 and (self.steps[n - 1]["tool"], self.steps[n - 1]["args"].get("by")) not in asked_again]
         return [s["step"] for s in new if s["step"] not in inputs] + kept
 
-    def unfinished(self, plan: list[dict[str, Any]]) -> dict[str, Any] | None:
-        """The first planned query that no executed step can be the result of: the plan builds a longer chain of
-        queries, one on the result of another, than any that ran. Lookups and conclusions are not queries."""
-        depth: dict[int, int] = {}
-        for step in self.steps:
-            depth[step["step"]] = (step["tool"] != "find" and step["status"] in ("ok", "empty")) + max(
-                (depth.get(n, 0) for n in step["depends_on"]), default=0)
-        reached = max(depth.values(), default=0)
-        planned: dict[int, int] = {}
-        for number, item in enumerate(plan, 1):
-            planned[number] = (item["kind"] == "query") + max(
-                (planned[n] for n in item["from"] if n in planned), default=0)
-            if planned[number] > reached:
-                return item
-        return None
-
     def unused_set(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """A step that found several entities no later step used, and a later step that went back to what
         that step started from. Read from the executed steps alone, never from the question's wording.
@@ -831,10 +797,17 @@ def stream_ask(
     forced = _MODE_TOOLS.get(mode)
     nudged = exhausted = last_round_failed = False
     reconsidered = retried_name = rechecked_chain = reported_incomplete = False
+    drafted: dict[str, Any] | None = None
     feedback = ""
     rounds = 0
     declared_steps = None
-    plan: list[dict[str, Any]] = []
+
+    def write(answering: list[dict[str, Any]], *, may_report_incomplete: bool = False) -> dict[str, Any]:
+        return write_answer(
+            question, answering or [s for s in run.steps if s["tool"] != "find"], llm,
+            final_numbers={s["step"] for s in answering}, language=language, standalone=standalone,
+            assumptions=run.assumptions, may_report_incomplete=may_report_incomplete,
+        )
 
     def can_continue() -> bool:
         return rounds < MAX_ROUNDS and run.calls_made < MAX_CALLS and clock() - started <= TIME_BUDGET_S
@@ -898,10 +871,6 @@ def stream_ask(
         if forced:
             parts.append(f"The user asked for the {forced} view: call {forced}.")
         if run.steps or run.problems:
-            if plan:
-                parts.append("Your plan: " + " ".join(
-                    f"{n}. {item['find']}" + (f" (from {', '.join(map(str, item['from']))})" if item["from"] else "")
-                    for n, item in enumerate(plan, 1)))
             parts.append(f"Results so far:\n{run.observations()}")
             parts.append(
                 f"You have {MAX_CALLS - run.calls_made} more calls in {MAX_ROUNDS - rounds + 1} more replies."
@@ -913,7 +882,7 @@ def stream_ask(
         try:
             decided = llm.complete(
                 prompt_version=f"{AGENT_PROMPT_VERSION}-evidence", system=system, user="\n\n".join(parts),
-                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps, planned=bool(plan)),
+                schema=decision_schema(bool(run.steps), reconsidering=retrying and not run.steps),
                 schema_name="decision", max_tokens=DECISION_MAX_TOKENS,
             ).parsed
         except LLMError as error:
@@ -936,7 +905,6 @@ def stream_ask(
             run.said = f"{question}\n{standalone}\n{earlier}"
             if standalone != question:
                 yield {"event": "understood", "data": {"question": standalone}}
-        plan = plan or list(decided.get("plan") or [])
         action, calls = decided["action"], list(decided["calls"])
         if forced and rounds == 1 and action in ("call_tools", "answer"):
             if not any(c["tool"] == forced for c in calls):
@@ -1058,16 +1026,20 @@ def stream_ask(
                 continue
             if action == "answer":
                 declared_steps = decided.get("answer_steps")
-        # A plan is often right and then not carried out: the first query that has no result goes back once.
-        missing = run.unfinished(plan) if not reported_incomplete and run.substantive() and can_continue() else None
-        if missing:
-            reported_incomplete = True
-            feedback = (
-                f"Your plan is not finished. Still missing: {missing['find']}\n"
-                "Call it now, using the steps above ($stepN.ids is the whole set a step found, $stepN.ids[0] its "
-                "first). If the results already hold it or no tool can supply it, reply with action answer."
-            )
-            continue
+        # The writer is the first to read the results against the question. What it finds missing goes back to
+        # the planner once; the second time it answers from what there is.
+        if not reported_incomplete and run.substantive() and can_continue():
+            yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
+            written = write(conversation.select_answer_steps(run.steps, declared_steps), may_report_incomplete=True)
+            if written.get("incomplete") is not None:
+                reported_incomplete = True
+                feedback = (
+                    f"The results do not answer the question yet. Still missing: {written['incomplete'] or 'the final query'}\n"
+                    "Call what is missing now, using the steps above ($stepN.ids is the whole set a step found, "
+                    "$stepN.ids[0] its first). If no tool can supply it, reply with action answer."
+                )
+                continue
+            drafted = written
         break
 
     same_name = run.unresolved_name()
@@ -1098,14 +1070,11 @@ def stream_ask(
 
     invalid_answer_steps: list[int] = []
     answering = conversation.select_answer_steps(run.steps, declared_steps, invalid=invalid_answer_steps)
-    finals = {s["step"] for s in answering}
     for step in answering:
         step["view"] = conversation.evidence_view(step)
-    yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
-    written = write_answer(
-        question, answering or queries, llm, final_numbers=finals, language=language,
-        standalone=standalone, assumptions=run.assumptions,
-    )
+    if not drafted:
+        yield {"event": "stage", "data": {"stage": "synthesizing", "mode": mode}}
+    written = drafted or write(answering)
     answer = written["answer"]
     for note in displayed_caveats(answering):
         if note not in answer:
@@ -1136,7 +1105,6 @@ def stream_ask(
             "rounds": rounds,
             "tool_calls": run.calls_made,
             "chain_rechecked": rechecked_chain,
-            "plan": plan,
             "reported_incomplete": reported_incomplete,
             "writer_attempts": written["attempts"],
             "writer_tokens": written.get("writer_tokens", 0),
