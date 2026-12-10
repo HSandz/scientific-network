@@ -159,6 +159,7 @@ export const navigatorApi = {
       resolved_overrides?: Record<string, string>;
       history?: HistoryTurn[];
       tokens_used?: number;
+      thinking?: boolean;
     },
     handlers: AskStreamHandlers,
     signal?: AbortSignal,

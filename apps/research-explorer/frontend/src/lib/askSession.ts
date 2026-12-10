@@ -72,6 +72,8 @@ interface AskSession {
   draft: string;
   mode: AskMode;
   useCache: boolean;
+  /** Let the model reason before each reply: slower, better on questions of several steps. */
+  thinking: boolean;
   /** Which answer the evidence views show, and how. */
   selectedTurnId: string | null;
   tab: EvidenceTab;
@@ -97,6 +99,7 @@ interface AskSession {
   setDraft: (draft: string) => void;
   setMode: (mode: AskMode) => void;
   setUseCache: (useCache: boolean) => void;
+  setThinking: (thinking: boolean) => void;
   selectTurn: (id: string) => void;
   setTab: (tab: EvidenceTab, byPerson?: boolean) => void;
   showEvidence: (turnId: string, tab?: EvidenceTab, footnote?: number) => void;
@@ -126,6 +129,7 @@ export const useAskSession = create<AskSession>((set, get) => {
     draft: "",
     mode: "auto",
     useCache: true,
+    thinking: false,
     selectedTurnId: null,
     tab: "Graph",
     tabTouched: false,
@@ -167,10 +171,11 @@ export const useAskSession = create<AskSession>((set, get) => {
       };
       // A new question opens on the canvas, where its walk will grow.
       set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tab: "Graph", tabTouched: false, flash: null, cite: null, marks: null });
-      // A chosen candidate changes the question's meaning, so it never replays a recording.
+      // A chosen candidate changes the question's meaning, and a recording was made without thinking.
+      const thinking = get().thinking;
       run = startRun(
         turn,
-        options.overrides ? false : get().useCache,
+        { useCache: !options.overrides && !thinking && get().useCache, thinking },
         { history, tokensUsed: earlier?.tokensUsed || 0 },
         (live) => {
           charge(live);
@@ -188,6 +193,7 @@ export const useAskSession = create<AskSession>((set, get) => {
     setDraft: (draft) => set({ draft }),
     setMode: (mode) => set({ mode }),
     setUseCache: (useCache) => set({ useCache }),
+    setThinking: (thinking) => set({ thinking }),
     selectTurn: (id) => {
       if (id !== get().selectedTurnId) set({ selectedTurnId: id, tabTouched: false, flash: null, marks: null });
     },

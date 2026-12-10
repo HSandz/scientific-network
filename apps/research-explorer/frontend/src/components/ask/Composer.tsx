@@ -18,6 +18,8 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
   const setMode = useAskSession((s) => s.setMode);
   const useCache = useAskSession((s) => s.useCache);
   const setUseCache = useAskSession((s) => s.setUseCache);
+  const thinking = useAskSession((s) => s.thinking);
+  const setThinking = useAskSession((s) => s.setThinking);
   const close = useCallback(() => setOpen(false), []);
   const ref = useDismiss<HTMLDivElement>(open, close);
   const menuId = `${idPrefix}-settings`;
@@ -41,6 +43,11 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
             </div>
             <p className="small-note">Auto picks for you. Local follows links from the names in the question. Global reads summaries of whole research communities.</p>
           </fieldset>
+          <div className="toggle-row">
+            <label htmlFor={`${idPrefix}-thinking`}>Think before answering</label>
+            <input id={`${idPrefix}-thinking`} type="checkbox" checked={thinking} onChange={(e) => setThinking(e.target.checked)} data-testid="ask-thinking" />
+          </div>
+          <p className="small-note">Helps with questions of several steps. Answers take several times longer and skip recorded answers.</p>
           <div className="toggle-row">
             <label htmlFor={`${idPrefix}-cache`}>Use recorded answers when available</label>
             <input id={`${idPrefix}-cache`} type="checkbox" checked={useCache} onChange={(e) => setUseCache(e.target.checked)} data-testid="ask-use-cache" />

@@ -183,7 +183,7 @@ export interface Run {
  */
 export function startRun(
   initial: TurnView,
-  useCache: boolean,
+  options: { useCache: boolean; thinking: boolean },
   context: { history: HistoryTurn[]; tokensUsed: number },
   onChange: (turn: TurnView) => void,
   onSettle: (turn: TurnView) => void,
@@ -254,10 +254,11 @@ export function startRun(
         // A turn that was already read as a complete question is sent that way, and needs no history.
         question: initial.readAs || initial.question,
         mode: initial.mode,
-        use_cache: useCache,
+        use_cache: options.useCache,
         resolved_overrides: initial.overrides,
         history: initial.readAs ? [] : context.history,
         tokens_used: context.tokensUsed,
+        thinking: options.thinking,
       },
       {
         onStatus: (d) => enqueue("status", d),

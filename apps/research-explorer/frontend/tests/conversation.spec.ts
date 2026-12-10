@@ -37,7 +37,7 @@ const AMBIGUOUS = {
   ],
 };
 
-type AskBody = { question: string; mode: string; use_cache: boolean; resolved_overrides?: Record<string, string> };
+type AskBody = { question: string; mode: string; use_cache: boolean; thinking?: boolean; resolved_overrides?: Record<string, string> };
 
 /** Answer each POST /api/ask from a list of scripts, recording what was sent. */
 async function script(page: Page, replies: Array<(route: Route) => Promise<void> | void>) {
@@ -93,7 +93,19 @@ test("settings popover sends the chosen mode and cache setting; Escape closes it
   await expect(page.getByTestId("ask-settings")).toBeFocused();
   await send(page, "What is here?");
   await expect(page.getByTestId("ask-answer-text")).toContainText("Done.");
-  expect(sent[0]).toMatchObject({ mode: "global", use_cache: false });
+  expect(sent[0]).toMatchObject({ mode: "global", use_cache: false, thinking: false });
+});
+
+test("thinking is off at first; switched on, it is sent and no recorded answer is asked for", async ({ page }) => {
+  const sent = await script(page, [reply([["final", answer("Thought through.")]])]);
+  await home(page);
+  await page.getByTestId("ask-settings").click();
+  await expect(page.getByTestId("ask-thinking")).not.toBeChecked();
+  await page.getByTestId("ask-thinking").check();
+  await page.keyboard.press("Escape");
+  await send(page, "Which partner of X has most papers on Y?");
+  await expect(page.getByTestId("ask-answer-text")).toContainText("Thought through.");
+  expect(sent[0]).toMatchObject({ thinking: true, use_cache: false });
 });
 
 test("stop ends the run, keeps the question, and Try again runs it in place", async ({ page }) => {
