@@ -459,7 +459,24 @@ class _Run:
         step = self._record(number, tool, args, depends, "empty" if result.empty else "ok", result.note, result)
         if consumed:
             step["input_sets"] = consumed
+        origin = self._origin(tool, args, depends, {item["step"] for item in consumed})
+        if origin:
+            step["starts_from"] = origin
         return step
+
+    def _origin(self, tool: str, args: dict[str, Any], depends: set[int], whole: set[int]) -> str:
+        """Which earlier result this step measures, in words, for a writer that is shown only the last step."""
+        used = {entity_id for _, entity_id in id_arguments(tool, args)}
+        parts = []
+        for number in sorted(depends):
+            source = self.results[number - 1] if 1 <= number <= len(self.results) else None
+            if source is None or source.tool == "find":
+                continue
+            names = [str(row["name"]) for row in source.rows if row.get("id") in used and row.get("name")]
+            what = "every result of" if number in whole and len(source.ids) > 1 else f"{', '.join(names[:3]) or 'results'} from"
+            earlier = self.steps[number - 1].get("starts_from")
+            parts.append(f"{what} '{source.title}'" + (f", which starts from {earlier}" if earlier else ""))
+        return "; ".join(parts)
 
     def _record(
         self, number: int, tool: str, args: dict[str, Any], depends: set[int], status: str, note: str,

@@ -56,7 +56,7 @@ from scientific_network.rag.grounding import (
 from scientific_network.rag.llm import InvalidJSONError, LLMError
 
 ANSWER_PROMPT_VERSION = "ask-answer-v1.3"
-CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.2"
+CURRENT_ANSWER_PROMPT = "ask-answer-hybrid-v1.3"
 
 _ANSWER_SYSTEM = (
     "You write the answer to a question about AAAI and IJCAI main-track papers from 2021 to 2025, using ONLY the "
@@ -75,6 +75,8 @@ _ANSWER_SYSTEM = (
     "Use the column meanings to say what each value measures in plain words.\n"
     "- When the question asks how many papers match and a step gives population_papers, state population_papers "
     "directly as the matching paper count.\n"
+    "- starts_from names the earlier result that a step measures. When the question reaches those entities through that "
+    "result, such as the partners of an organization, the step is about them: answer from it.\n"
     "- Cite a paper as [paper:...] with its full 'cite' value, only in a sentence about that one paper.\n"
     "- Mention any assumption or caveat that changes the answer. Explain exclusions without naming examples from a caveat. "
     "Coverage notes (lower bounds) are shown under your answer by the app; do not repeat them.\n"
@@ -171,6 +173,8 @@ def writer_trace(
             rows_total = max(int(raw_total or 0), rows_shown)
             rows = [display_row(r, cols) for r in table_rows[:cap]]
             entry: dict[str, Any] = {"step": step["step"], "result": step.get("title") or step.get("tool")}
+            if step.get("starts_from"):
+                entry["starts_from"] = step["starts_from"]
             if not text_only:
                 entry["result_kind"] = step.get("result_kind") or ""
             if step.get("status", "ok") != "ok" or step.get("empty"):

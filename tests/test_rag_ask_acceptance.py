@@ -309,6 +309,18 @@ def test_answer_steps_that_name_the_finishing_call_are_kept_as_given(toolset):
     assert result["answer_steps"] == [2, 3]
 
 
+def test_the_writer_is_told_which_earlier_result_the_last_step_measures(toolset):
+    result = ask(toolset, "Which of Alpha's collaborators publishes most?", decide(
+        *PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})) | {"answer_steps": [3]})
+    partners, ranked = result["steps"][1:]
+    assert "starts_from" not in partners and ranked["starts_from"] == f"every result of '{partners['title']}'"
+    assert partners["title"] in result["_llm"].calls[-1]["user"]
+    single = ask(toolset, "Which method does Alpha's top collaborator use most?", decide(
+        *PARTNERS_OF_ALPHA, ("aggregate", {"by": "method", "filters": {"organization_id": "$step2.ids[0]"}})))
+    partners, methods = single["steps"][1:]
+    assert methods["starts_from"] == f"{partners['rows'][0]['name']} from '{partners['title']}'"
+
+
 def test_the_paper_total_of_a_ranked_set_counts_only_that_set(toolset):
     result = ask(toolset, "How many papers did Alpha's collaborators publish?",
                  decide(*PARTNERS_OF_ALPHA, ("aggregate", {"by": "organization", "entity_ids": ["$step2.ids"]})))
