@@ -172,13 +172,6 @@ def system_prompt() -> str:
         '{"tool":"find","args":{"text":"<method>","entity_type":"Method"}},'
         '{"tool":"papers","args":{"filters":{"organization_id":["$step1.ids[0]"],"method_id":["$step2.ids[0]"]}}}]'
         ', then "answer".\n'
-        "Example of a chain, where one step measures everything an earlier step found, for 'Which datasets do the "
-        "coauthors of <researcher> use most?': calls "
-        '[{"tool":"find","args":{"text":"<researcher>","entity_type":"Researcher"}},'
-        '{"tool":"neighbors","args":{"node_id":["$step1.ids[0]"],"predicates":["COAUTHORED_WITH"],'
-        '"target_labels":["Researcher"]}},'
-        '{"tool":"aggregate","args":{"by":"dataset","filters":{"researcher_id":["$step2.ids"]}}}]'
-        ', then "answer" with answer_steps [3].\n'
         "Tools (* = required):\n" + catalog_text()
     )
 
