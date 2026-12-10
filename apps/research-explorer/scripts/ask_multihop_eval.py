@@ -1,0 +1,260 @@
+"""Small multi-hop check for Ask: build references from the raw graph, run the questions in parallel, score.
+
+References are counted here from the graph's edges and per-paper affiliation triples, never through Ask's
+tools. ``run`` needs an OpenAI-compatible server and the public graph file, no Neo4j. One JSON line is written
+per answer, so a stopped run keeps what it has.
+
+    uv run python apps/research-explorer/scripts/ask_multihop_eval.py build
+    PYTHONPATH=src python apps/research-explorer/scripts/ask_multihop_eval.py run --label new --out DIR
+    uv run python apps/research-explorer/scripts/ask_multihop_eval.py score DIR/*.jsonl
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import threading
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+GRAPH = ROOT / "data/processed/enriched-graph-v3-public/graph.json"
+CASES = ROOT / "data/manifests/multihop-check-v1/cases.jsonl"
+
+ORG = {"pku": "I20231570", "zju": "I76130692", "nus": "I165932596", "mit": "I63966007", "cmu": "I74973139",
+       "kaist": "I157485424", "oxford": "I40120149", "tsinghua": "I99065089"}
+GNN, DIFFUSION, BERT, LLM = "method:Q107750691", "method:Q114617315", "method:917c667e8cb4dec5", "method:Q3621696"
+MULTIMODAL, CONTRASTIVE = "topic:multimodal", "method:3b092cae8d3d0380"
+
+
+class Facts:
+    def __init__(self, graph: dict) -> None:
+        self.name = {n["id"]: n["name"] for n in graph["nodes"]}
+        self.kind = {n["id"]: n["label"] for n in graph["nodes"]}
+        self.org_papers, self.links, self.citations = defaultdict(set), defaultdict(set), Counter()
+        self.shared: dict[str, Counter] = defaultdict(Counter)
+        for o in graph["affiliation_observations"]:
+            self.org_papers[o["organization_id"]].add(o["paper_id"])
+        for e in graph["edges"]:
+            a, b, rel = e["source_id"], e["target_id"], e["relation"]
+            if rel == "COLLABORATED_WITH":
+                self.shared[a][b] = self.shared[b][a] = e["properties"]["support_count"]
+            elif rel == "CITES":
+                self.citations[b] += 1
+            elif rel in ("USES_METHOD", "ADDRESSES_TASK", "USES_DATASET", "HAS_TOPIC"):
+                self.links[b].add(a)
+
+    def partners(self, org: str) -> set[str]:
+        return set(self.shared[org])
+
+    def union(self, orgs) -> set[str]:
+        return set().union(*(self.org_papers[o] for o in orgs))
+
+    def subjects(self, kind: str, papers: set[str]) -> Counter:
+        return Counter({s: len(p & papers) for s, p in self.links.items() if self.kind[s] == kind and p & papers})
+
+    def orgs(self, papers: set[str], among=None) -> Counter:
+        return Counter({o: len(self.org_papers[o] & papers) for o in (among or self.org_papers)
+                        if self.org_papers[o] & papers})
+
+
+def year(paper: str) -> int:
+    return int(paper.split(":")[2])
+
+
+def best(scores) -> tuple[list[str], float]:
+    top = max(scores.values())
+    return [k for k, v in scores.items() if v == top], top
+
+
+def share_growth(f: Facts, orgs, method: str, after: int) -> dict[str, float]:
+    """Change in share, for organizations with at least 10 later papers, 2 of them on the subject (the app's floor)."""
+    out = {}
+    for org in orgs:
+        post = {p for p in f.org_papers[org] if year(p) > after}
+        pre = f.org_papers[org] - post
+        subject = f.links[method]
+        if pre and len(post) >= 10 and len(post & subject) >= 2:
+            out[org] = len(post & subject) / len(post) - len(pre & subject) / len(pre)
+    return out
+
+
+def build(graph_path: Path) -> None:
+    raw = graph_path.read_bytes()
+    f = Facts(json.loads(raw))
+    o = {k: f"organization:{v}" for k, v in ORG.items()}
+    cases = []
+
+    def add(question: str, hops: int, gold, dropped=None, *, split: str = "test", parts=()) -> None:
+        ids, value = gold
+        if dropped is not None:
+            assert dropped != gold, f"the broken chain gives the same answer: {question}"
+        cases.append({"id": f"mh-{len(cases) + 1:02d}", "split": split, "hops": hops, "question": question,
+                      "answer_ids": ids, "answer_names": [f.name.get(i, i) for i in ids], "value": value,
+                      "parts": list(parts)})
+
+    def topic_of(orgs):
+        return best(f.subjects("Topic", f.union(orgs)))
+
+    def on(method):
+        return f.links[method]
+
+    add("Which topic do the organizations that collaborate with Peking University publish on most?", 2,
+        topic_of(f.partners(o["pku"])), topic_of([o["pku"]]))
+    add("Trong các tổ chức hợp tác với Zhejiang University, tổ chức nào có nhiều bài báo dùng graph neural networks nhất?", 2,
+        best(f.orgs(on(GNN), f.partners(o["zju"]))), best(f.orgs(on(GNN), [o["zju"]])))
+    add("Which collaborator of Carnegie Mellon University has received the most citations from papers in the collection?", 2,
+        best({p: sum(f.citations[x] for x in f.org_papers[p]) for p in f.partners(o["cmu"])}))
+    nus = f.partners(o["nus"])
+    add("How many papers by the organizations that collaborate with the National University of Singapore use BERT?", 2,
+        (["#"], len(f.union(nus) & on(BERT))), (["#"], len(f.org_papers[o["nus"]] & on(BERT))))
+    add("Among the partners of Zhejiang University, which one increased its share of diffusion models papers the most after 2022?", 2,
+        best(share_growth(f, f.partners(o["zju"]), DIFFUSION, 2022)))
+    (leader,), _ = best(f.orgs(on("topic:causal-inference")))
+    add("Find the organization with the most papers on causal inference. Which organization does it collaborate with most?", 2,
+        best(f.shared[leader]))
+    (leader,), _ = best(f.orgs(on(CONTRASTIVE)))
+    add("Tổ chức có nhiều bài báo nhất về contrastive learning thường nghiên cứu nhiệm vụ (task) nào nhiều nhất?", 2,
+        best(f.subjects("Task", f.org_papers[leader])))
+    (partner,), _ = best(f.shared[o["oxford"]])
+    add("Which method is used most by the top collaborator of the University of Oxford?", 2,
+        best(f.subjects("Method", f.org_papers[partner])), best(f.subjects("Method", f.org_papers[o["oxford"]])))
+    (leader,), _ = best(f.orgs(on(MULTIMODAL)))
+    add("Take the organization with the most papers on multimodal learning. Among the organizations it collaborates with, "
+        "which has the most papers using large language models?", 3,
+        best(f.orgs(on(LLM), f.partners(leader))))
+    # Controls: one hop, or separate parts that must not be turned into a chain.
+    add("Which organization has published the most papers using diffusion models?", 1, best(f.orgs(on(DIFFUSION))))
+    add("How many papers does KAIST have, and which organization does it collaborate with most?", 1,
+        best(f.shared[o["kaist"]]), parts=[len(f.org_papers[o["kaist"]])])
+    mit = {p for p in f.org_papers[o["mit"]] if year(p) == 2024}
+    add("Năm 2024, Massachusetts Institute of Technology có bao nhiêu bài báo?", 1, (["#"], len(mit)))
+    add("Which organizations collaborating with Tsinghua University increased their share of LLM papers after 2022?", 2,
+        best(share_growth(f, f.partners(o["tsinghua"]), LLM, 2022)), split="demo")
+
+    CASES.parent.mkdir(parents=True, exist_ok=True)
+    CASES.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), encoding="utf-8")
+    (CASES.parent / "receipt.json").write_text(json.dumps({
+        "cases_sha256": hashlib.sha256(CASES.read_bytes()).hexdigest(),
+        "graph_sha256": hashlib.sha256(raw).hexdigest(), "author": "claude-opus-5-5 (AI-written questions)",
+    }, indent=2) + "\n")
+    for c in cases:
+        print(c["id"], c["hops"], c["answer_names"], c["value"], c["parts"])
+
+
+def read(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def run(args) -> None:
+    from scientific_network.rag import agent
+    from scientific_network.rag.llm import LLMClient, LLMConfig
+    from scientific_network.rag.tools import InMemoryGraphBackend, RAGToolset
+
+    agent.TIME_BUDGET_S = 600.0  # parallel questions wait for each other; the same for every version compared
+    graph = json.loads(args.graph.read_text(encoding="utf-8"))
+    toolset = RAGToolset(InMemoryGraphBackend(graph), analysis_dir=ROOT / "reports/final-exam/analysis-v2",
+                         rag_dir=ROOT / "reports/final-exam/rag-v1", graph_path=None)
+    toolset.find_mentions("warm up")
+    cases = [c for c in read(CASES) if not args.split or c["split"] == args.split]
+    jobs = [(c, n) for c in cases for n in range(args.demo_runs if c["split"] == "demo" else 1)]
+    args.out.mkdir(parents=True, exist_ok=True)
+    path, lock, started = args.out / f"{args.label}.jsonl", threading.Lock(), time.monotonic()
+
+    def one(job) -> None:
+        case, attempt = job
+        left = args.limit_s - (time.monotonic() - started)
+        record = {"id": case["id"], "run": attempt, "label": args.label, "model": args.model}
+        if left <= 0:
+            record["error"] = "not run: time limit"
+        else:
+            t = time.monotonic()
+            llm = LLMClient(LLMConfig(base_url=args.url, model=args.model, seed=attempt, max_tokens=1200, timeout=left))
+            try:
+                got = agent.run_ask(case["question"], toolset=toolset, llm=llm)
+                record.update({k: got.get(k) for k in ("outcome", "answer", "answer_steps", "agent", "language")})
+                record["steps"] = [{k: s.get(k) for k in (
+                    "step", "tool", "args", "status", "depends_on", "note", "total_count", "input_sets")}
+                    | {"rows": s["rows"][:5]} for s in got["steps"]]
+            except Exception as problem:  # noqa: BLE001 - one failed question must not lose the others
+                record["error"] = f"{type(problem).__name__}: {problem}"[:300]
+            record["seconds"] = round(time.monotonic() - t, 1)
+        with lock, path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(args.label, case["id"], record.get("outcome"), record.get("seconds"), record.get("error", ""), flush=True)
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        list(pool.map(one, jobs))
+    print(f"{args.label}: {len(jobs)} questions in {time.monotonic() - started:.0f} s", flush=True)
+
+
+VALUE_KEYS = ("paper_count", "support_count", "citations", "value", "share_delta")
+
+
+def correct(case: dict, record: dict) -> bool:
+    """The right entity leads a step the answer rests on, with the reference value, and the text names it."""
+    answer = record.get("answer") or ""
+    numbers = {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", answer)}
+    if not set(map(float, case["parts"])) <= numbers:
+        return False
+    if case["answer_ids"] == ["#"]:
+        return float(case["value"]) in numbers
+    for step in record.get("steps") or []:
+        if step["step"] not in (record.get("answer_steps") or []) or not step["rows"]:
+            continue
+        row = step["rows"][0]
+        values = [row[k] for k in VALUE_KEYS if isinstance(row.get(k), (int, float))]
+        # 0.5%: the tools leave out a partner's own branches (3 of 222 for Tsinghua), the raw edges do not.
+        allowed = max(0.006, 0.005 * case["value"]) if case["value"] > 200 else 0.006
+        if row.get("id") in case["answer_ids"] and any(abs(v - case["value"]) < allowed for v in values):
+            return str(row["name"]).casefold() in answer.casefold()
+    return False
+
+
+def score(paths: list[Path]) -> None:
+    cases = {c["id"]: c for c in read(CASES)}
+    for path in paths:
+        records = read(path)
+        marks = [(cases[r["id"]], correct(cases[r["id"]], r)) for r in records]
+        print(f"\n{path.name}: " + ", ".join(
+            f"{name} {sum(ok for _, ok in group)}/{len(group)}" for name, group in (
+                ("multi-hop", [m for m in marks if m[0]["split"] == "test" and m[0]["hops"] > 1]),
+                ("controls", [m for m in marks if m[0]["split"] == "test" and m[0]["hops"] == 1]),
+                ("demo", [m for m in marks if m[0]["split"] == "demo"]))))
+        for r, (case, ok) in sorted(zip(records, marks), key=lambda x: (x[0]["id"], x[0]["run"])):
+            a = r.get("agent") or {}
+            print(f"  {'ok ' if ok else 'NO '} {r['id']} {r.get('outcome')} rounds={a.get('rounds')} "
+                  f"rechecked={a.get('chain_rechecked')} {r.get('seconds')}s {r.get('error', '')}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    b = commands.add_parser("build")
+    b.add_argument("--graph", type=Path, default=GRAPH)
+    r = commands.add_parser("run")
+    r.add_argument("--graph", type=Path, default=GRAPH)
+    r.add_argument("--url", default="http://127.0.0.1:8080/v1")
+    r.add_argument("--model", default="qwen3.5-4b-q4_k_m")
+    r.add_argument("--label", required=True)
+    r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--split", choices=("test", "demo"))
+    r.add_argument("--demo-runs", type=int, default=3)
+    r.add_argument("--workers", type=int, default=8)
+    r.add_argument("--limit-s", type=float, default=240.0)
+    s = commands.add_parser("score")
+    s.add_argument("paths", type=Path, nargs="+")
+    args = parser.parse_args()
+    if args.command == "build":
+        build(args.graph)
+    elif args.command == "run":
+        run(args)
+    else:
+        score(args.paths)
+
+
+if __name__ == "__main__":
+    main()
