@@ -435,9 +435,19 @@ def run(args) -> None:
 VALUE_KEYS = ("paper_count", "support_count", "citations", "value", "share_delta")
 
 
+#: An answer that tells the reader the data is missing is not right, whatever its step holds. Added after the v4 run,
+#: where four answers counted as right said this.
+DENIES = re.compile(
+    r"INCOMPLETE|(?:results?|data|steps?)[^.]{0,80}(?:do(?:es)? not|did not) (?:contain|include|provide|show|specify|list|identify|say)"
+    r"|not (?:provided|identified|specified|explicitly|available) in the|impossible to determine|cannot be determined"
+    r"|không (?:chứa|cung cấp|có thông tin|thể xác định|bao gồm)", re.I)
+
+
 def correct(case: dict, record: dict) -> bool:
     """The right entity leads a step the answer rests on, with the reference value, and the text names it."""
     answer = record.get("answer") or ""
+    if DENIES.search(answer):
+        return False
     numbers = {float(n.replace(",", "")) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", answer)}
     if not set(map(float, case["parts"])) <= numbers:
         return False
