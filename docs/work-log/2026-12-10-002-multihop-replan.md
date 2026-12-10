@@ -89,4 +89,7 @@ Next: the user decides whether to confirm on a new question set. Ask the user be
   known failures. The front-end type check and browser tests were **not run** (packages not installed). Hosted 9B not tried.
 - Dev, 4B, off -> on: all 0.736 -> 0.869 (40 questions), multi-hop 0.635 -> 0.830 (25); both intervals include zero; two
   questions unfinished. Details: `reports/final-exam/multihop-benchmark-v1/README.md`. Test set not run.
-- Next: the user decides whether to run the test set once.
+- Test, run once (41 questions, two of them finished in a second run): all 0.749 -> 0.754, multi-hop 0.604 -> 0.684, one hop
+  1.000 -> 0.876, three hops 0.700 -> 0.400. No overall gain, so thinking stays off by default.
+- Modal cost of this whole entry: 2.67 USD billed so far on 10 December. No container left.
+- Next: type check and browser test of the new setting; the user decides on merging.

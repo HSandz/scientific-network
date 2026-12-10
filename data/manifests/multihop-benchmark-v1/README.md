@@ -21,7 +21,7 @@ Run and compare: `src/scientific_network/evaluation/multihop_benchmark.py`.
 Limits:
 
 - The scorer reads the rows of the last non-empty step, not the sentences, so it measures finding the right data.
-- The test set was run once with the hosted 9B model in the Plan-on-Graph study. It had not been run with the 4B model.
+- The test set was run once with the hosted 9B model in the Plan-on-Graph study. The 4B model ran it once, on 10 December 2026, so it is no longer untouched.
 - 41 questions show only a gain of about 0.15 or more.
 - Scores measure agreement with the extracted graph, not truth about the literature.
 - Not comparable with the 0.427 of `qa-eval-v1`: other questions, other code, other paper attribution.

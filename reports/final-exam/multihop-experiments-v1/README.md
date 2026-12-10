@@ -46,6 +46,7 @@ Same code (`39f4ac9`), all 193 questions of v1 to v5, reasoning off against on. 
   the slow questions. This is load, not what one user waits; that was not measured.
 - All these questions had been used or seen before. Reasoning was not tuned on them, but a number for the report needs a new set.
 - 4B only. The hosted 9B was not tried.
+- **This gain did not carry over** to the agreed benchmark: overall 0.749 -> 0.754 on its test set ([results](../multihop-benchmark-v1/README.md)).
 
 ## Earlier Plan-on-Graph branch
 
