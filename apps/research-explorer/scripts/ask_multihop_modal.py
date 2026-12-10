@@ -23,7 +23,7 @@ DATA = "https://github.com/HSandz/scientific-network/releases/download/data-v1/r
 # The released file; nodes, edges and affiliations equal those the references were counted from.
 GRAPH_SHA = "445bd8178d3bd5c943c7fe3b3bc582fee174c49988c1bbfe74e3196c1d5f2715"
 PATHS = ["src", "configs", "reports/final-exam/rag-v1", "reports/final-exam/analysis-v2",
-         "data/manifests/multihop-check-v1", "data/manifests/multihop-check-v2", "apps/research-explorer/scripts/ask_multihop_eval.py"]
+         "data/manifests/multihop-check-v1", "data/manifests/multihop-check-v2", "data/manifests/multihop-check-v3", "apps/research-explorer/scripts/ask_multihop_eval.py"]
 SCRIPT = "apps/research-explorer/scripts/ask_multihop_eval.py"
 LIMIT_S = 300
 SLOTS = 16
@@ -83,7 +83,7 @@ def evaluate(model: str, labels: list[str]) -> dict[str, str]:
     left = LIMIT_S - 25 - (time.monotonic() - started)
     runs = [subprocess.Popen(
         ["python3", SCRIPT, "run", "--graph", "/graph.json", "--model", model, "--label", f"{label}-{model[8:10]}",
-         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--limit-s", str(left - 30)],
+         "--out", "/out", "--workers", str(SLOTS // len(labels)), "--demo-runs", "1", "--limit-s", str(left - 30)],
         cwd=f"/{label}", env={**os.environ, "PYTHONPATH": "src"}) for label in labels]
     for process in runs:
         try:
@@ -96,10 +96,10 @@ def evaluate(model: str, labels: list[str]) -> dict[str, str]:
 
 
 @app.local_entrypoint()
-def main(out: str) -> None:
+def main(out: str, models: str = "qwen3.5-4b-q4_k_m") -> None:
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
-    jobs = [evaluate.spawn(model, [label]) for model in MODELS for label in ("base", "new")]
+    jobs = [evaluate.spawn(model, [label]) for model in models.split(",") for label in ("base", "new")]
     for job in jobs:
         try:
             for name, text in job.get().items():
