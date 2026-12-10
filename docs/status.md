@@ -1,6 +1,6 @@
 # Current status
 
-**Updated** 2026-12-09 ([WORK-2026-12-06-003](work-log/2026-12-06-003-ask-improvement.md))
+**Updated** 2026-12-10 ([WORK-2026-12-10-001](work-log/2026-12-10-001-slide-13-figure-options.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -25,11 +25,12 @@
 ## Open items and next step
 
 1. **Ask R29 (D049):** general fixes only, question-tuned prompt lines removed (user constraint). Hosted 9B AI-assessed at `1df1ecd` vs R28: paraphrase subset 12/12 vs 11/12, dev first 15 12/15 vs 13/15, fresh-v1 4/6 vs 4/6 (5/6 at `4ae401e`). Known gaps: "top N universities" sector restriction, "who" read as organizations, multi-entity per-year comparison sometimes merged, Tsinghua∩Microsoft (several Microsoft records), RL-vs-CV themes (community matcher). Next: conversation follow-ups (weakest area).
+   Multi-hop attempt on `feature/multihop-reasoning` did not help (20/53 -> 21/53, 4B) and is not merged ([WORK-2026-12-10-002](work-log/2026-12-10-002-multihop-replan.md)).
 2. **Redesign acceptance checks still failing:** contrast on analysis pages; `/network/release` and Explore-to-Table load 1.9–2.5 s (limit 2 s); first recorded-demo node 1.33–1.41 s (limit 1 s); Enter on citation opens Papers; Paths/Compare/Caveats drop focus on close; clipped phone text; intermittent `explore-mode` (1024 px) and `focus-labels`.
 3. **Prompt files need separate approval to commit.**
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
 5. **S3 core in the app (D050):** the Navigator still reads `analysis-final-exam-v2`; showing the core is open.
-6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer.
+6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer. Slide 13 now has four figure concepts and an insertion-ready chart for the next slide assembly.
 
 ## Local run notes
 

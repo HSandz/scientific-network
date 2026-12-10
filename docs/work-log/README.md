@@ -7,6 +7,8 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-10-001 — Slide 13 Leiden figure options](2026-12-10-001-slide-13-figure-options.md): completed; four ImageGen concepts and a chart verified against the analysis-v2 membership and community files.
+
 - [WORK-2026-12-07-001 — Ask W0/W1 review](2026-12-07-001-ask-w1-review.md): completed; held-out suite has 18 unpassable cases (`is_core`) and full-range year expectations; W1's 0-edge result partly reflects a 1 px metric and a 1.25 px nudge; declared answer steps overridden by recency.
 - [WORK-2026-12-06-003 — Ask improvement implementation](2026-12-06-003-ask-improvement.md) tracks W0–W8. R15's guided retriever led offline. Its retry prose pool awaits Codex workspace credits, and Ask uses `rag-v1`.
 - [WORK-2026-12-06-002 — Ask improvement plan](2026-12-06-002-ask-improvement-plan.md): completed; [detailed plan](../final-exam/ask-improvement-plan.md) with workstreams W0–W8, targets and order of work; proposal for D049, no code changed.
@@ -280,3 +282,5 @@ text into the journal.
 - [WORK-2026-11-25-003 — Enrichment v3](2026-11-25-003-enrichment-v3.md): completed; PART_OF rule and link guard adopted post hoc, single-paper APPLIED_TO adopted on the audit scale, graph `enriched-cb371912e308` loaded on 7690; fresh E4 v3: PART_OF 0.951 (0.78 unclear as incorrect), linking 0.895, APPLIED_TO 0.983, MEMBER_OF ambiguous.
 
 - [WORK-2026-11-25-004 — Loader fix and analysis S1–S3](2026-11-25-004-analysis-s1-s3.md): completed; loader refuses a stale enrichment layer unless `--replace-enrichment` (verified on 7690); small world holds for N1, N2, N4 under the declared rule; PageRank, Leiden communities, groups and trend metrics computed (`reports/final-exam/analysis/`).
+
+- [WORK-2026-12-10-002 — Ask multi-hop replan](2026-12-10-002-multihop-replan.md): partial; chain check and two-hop example gave 20/53 -> 21/53 on Qwen3.5-4B, demo question worse; not adopted.

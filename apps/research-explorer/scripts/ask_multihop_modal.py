@@ -38,11 +38,15 @@ image = (
     .run_commands(
         f"curl -sSL --fail {DATA} | tar xzO research-trend-navigator-data-v1/graph/enriched-graph-v3.public.json.gz "
         f"| gunzip > /graph.json && echo '{GRAPH_SHA}  /graph.json' | sha256sum -c")
-    .pip_install("neo4j", "igraph", "leidenalg", "networkx", "numpy", "pyyaml", "pydantic", "httpx", "openai")
+    .run_commands("ln -sf /usr/bin/python3 /usr/local/bin/python")
 )
 if modal.is_local():
     root = Path(__file__).resolve().parents[3]
     staged = Path(tempfile.mkdtemp())
+    subprocess.run(["uv", "export", "--locked", "--no-dev", "--extra", "api", "--no-emit-project", "--no-hashes", "-q", "-o",
+                    str(staged / "requirements.txt")], cwd=root, check=True, stdout=subprocess.DEVNULL)
+    image = image.add_local_file(staged / "requirements.txt", "/requirements.txt", copy=True).run_commands(
+        "python -m pip install -q --ignore-installed -r /requirements.txt")
     for label, ref, paths in (("new", "HEAD", PATHS), ("base", "main", ["src"])):
         subprocess.run(["git", "archive", "--format=tar", "-o", str(staged / f"{label}.tar"), ref, *paths], cwd=root, check=True)
         image = image.add_local_file(staged / f"{label}.tar", f"/{label}.tar", copy=True)
