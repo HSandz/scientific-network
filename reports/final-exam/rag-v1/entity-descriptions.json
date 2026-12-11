@@ -5846,7 +5846,7 @@
    "id": "method:2ebf0983ede08b6f",
    "label": "Method",
    "name": "adversarial training",
-   "description": "Adversarial training is a robust training method that explicitly uses attacks, such as l_infty-norm bounded perturbation, to generate adversarial examples during model training. This process aims to improve adversarial robustness while enabling desirable properties like invertibility and transferability.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16371",
@@ -5857,7 +5857,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "761a40ef3a676bbffc6d3e85db72297062c6166ad4000d846e3ec9ccfd67839f",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:3b2e71071f7aec8a",
@@ -5955,7 +5957,7 @@
    "id": "method:6185499808f6b198",
    "label": "Method",
    "name": "variational autoencoder",
-   "description": "A deep learning architecture used to learn features directly from pixels in a principled manner without supervision, or to reconstruct ground truth data from associated inputs, which may also be identified as a cause of divergence in previous investigations.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16139",
@@ -5966,7 +5968,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "3f0ea80924ddf7884818b9f851a78d842ccb9de88b73407d18ce13993cdfdb30",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:05b31416190c2a0e",
@@ -6352,7 +6356,7 @@
    "id": "method:72ee952836d4700e",
    "label": "Method",
    "name": "Normalizing Flows",
-   "description": "Normalizing flows are invertible mappings between an arbitrary probability distribution and a standard normal distribution, utilized for density estimation and statistical inference. They are also applied to solve ill-posed mapping problems in image enhancement and to learn dynamic structures for tasks such as land deformation prediction.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:17113",
@@ -6363,7 +6367,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "60e1cfb9a1941640d4c0dafd69cf4cb070ab5c3a1c91b5c14cfd57a0232930ee",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:4ac64c7e8dd0984d",
@@ -6674,7 +6680,7 @@
    "id": "method:b2508ee0d517d074",
    "label": "Method",
    "name": "contrastive loss",
-   "description": "Contrastive loss is a method applied to enlarge the distance between feature representations of confusing classes or to improve robust representations in retrieval tasks, often used alongside sampling strategies or cluster-level memory features.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16333",
@@ -6685,7 +6691,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "f92a690b5196e349a46d14ae43336457ce8feff96a52eaa24ddf2face66e3e42",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:c75582efe5e96f0d",
@@ -7406,7 +7414,7 @@
    "id": "method:76306d98d1600b97",
    "label": "Method",
    "name": "our method",
-   "description": "A method that can be easily extended to handle lookahead items, multi-bin packing, and item re-orienting, produces accurate and well-calibrated posteriors for tasks like estimating the reproduction number, theoretically enables a better upper bound in near optimality, and can be assembled with most temporal GNNs.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16155",
@@ -7417,7 +7425,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "581554b24398f1c872f0fd5d5db1c7ac7dd91a66e42a86c1c540d3c0dc7da5be",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:8d929070c0e72e7f",
@@ -7784,7 +7794,7 @@
    "id": "method:ef8e45d980d0528c",
    "label": "Method",
    "name": "bi-level optimization",
-   "description": "Bi-level optimization is a problem formulation used to iteratively solve inner-loop best response optimization and outer-loop regret minimization, or to simultaneously learn optimal weights and parameters while avoiding over-fitting, by adaptively optimizing models with multiple regulators or enforcing alignment between auxiliary and main learning objectives.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16696",
@@ -7795,7 +7805,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "f2372f3dcb837f24bf04f56361b09b9a2b924d4477432441abf68586c7c24473",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "method:f805d86608e4218e",
@@ -45334,7 +45346,7 @@
    "id": "task:dbe4691e5c878c5f",
    "label": "Task",
    "name": "Sequential Recommendation",
-   "description": "Sequential recommendation is a task that aims to model users' evolving interests from their historical behaviors to make customized time-relevant recommendations or predict the next item to access based on a sequence of interacted items.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16549",
@@ -45345,7 +45357,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "30a96fcacca83d71ffabee6a2424887a11531904b976d71058af722de9edc263",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:57818a3c494e3a6f",
@@ -45419,7 +45433,7 @@
    "id": "task:6ae420e0484daef7",
    "label": "Task",
    "name": "Domain Generalization",
-   "description": "Domain generalization is a task that aims to train a model to perform well in unseen domains under different distributions, typically requiring data from multiple source domains for model learning.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2022:20068",
@@ -45430,7 +45444,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "859ed8322333de9c27b39c1e79f8ebf9622161ea055a5e5716880d9a1674030d",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:7ab28c2569765644",
@@ -46350,7 +46366,7 @@
    "id": "task:5c28e98a65b628fe",
    "label": "Task",
    "name": "image-text retrieval",
-   "description": "Image-text retrieval is a vision-language task that aims to reduce the semantic discrepancy between images and texts, serving as a central role in bridging the two modalities.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2022:19945",
@@ -46361,7 +46377,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "dbf1aa134acfb4fbc11ddada902d39fd9c1aecbc716cea0b409927a7d634f88f",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:7b88fd5b42745a2f",
@@ -46532,7 +46550,7 @@
    "id": "task:48f36594e453e3f6",
    "label": "Task",
    "name": "Partial Label Learning",
-   "description": "Partial Label Learning (PLL) is a research task where each instance is associated with a set of candidate labels, among which only one is the ground-truth, addressing the challenge of annotating samples with a candidate set containing the true label.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2023:25904",
@@ -46543,7 +46561,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "4f94b89f6061213ce7be51227cdb2bffbb6bd71fe780403fa3451022a833c01a",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:4a9f2b83e8aac688",
@@ -46583,7 +46603,7 @@
    "id": "task:61670b4f21518ef9",
    "label": "Task",
    "name": "Multi-Object Tracking",
-   "description": "Multi-Object Tracking (MOT) is a challenging vision task that aims to detect and associate all desired objects across video frames while simultaneously reasoning about detection and association, particularly under significant camera movements and complex scene variations.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2023:25491",
@@ -46594,7 +46614,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "ff642339947b27b88f862971b41be89b867a181a7785a34318cabb507235728b",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:9fdc684020fdb758",
@@ -46641,7 +46663,7 @@
    "id": "task:ab37854079bc8d96",
    "label": "Task",
    "name": "Monocular Depth Estimation",
-   "description": "Monocular depth estimation is the computer vision problem of obtaining a high-quality depth map from a two-dimensional image, a challenging task where deep neural networks have demonstrated significant potential for generalization and self-supervised learning.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2021:16282",
@@ -46652,13 +46674,15 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "d969b2aeb4d3b6f01047574febd4ead7d9ae34302bf89ae8e2410464ca842a85",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:ac307731d5ff880e",
    "label": "Task",
    "name": "Class Incremental Learning",
-   "description": "Class Incremental Learning is a task that aims to train a classification model while the number of classes increases phase-by-phase, utilizing dynamic expansion architectures, exemplar rehearsal with knowledge distillation, and prompt tuning methods to alleviate catastrophic forgetting.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2023:25170",
@@ -46669,7 +46693,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "bde30df69a31d24b4c915347fb1a8325dd110553a15d129016d3e22b1798374f",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:c6b6bdedfd990a80",
@@ -46743,7 +46769,7 @@
    "id": "task:fe9a6b66c82b6e18",
    "label": "Task",
    "name": "Referring Expression Comprehension",
-   "description": "Referring Expression Comprehension is a visual language task that aims to locate specific objects referred to by natural language expressions, distinct from universal object detection, and is frequently evaluated alongside other vision-language tasks such as visual question answering and visual entailment.",
+   "description": null,
    "source_kind": "llm_from_mentions",
    "sample_paper_ids": [
     "paper:aaai:2022:19945",
@@ -46754,7 +46780,9 @@
    ],
    "provenance_label": "AI-generated (LLM) from paper mentions",
    "generation_method": "llm",
-   "model": "qwen3.5-4b-q4_k_m"
+   "model": "qwen3.5-4b-q4_k_m",
+   "description_sha256": "7aa404c61c09e4034dc6c9ee5f57a876fd1301eed7f5144cec601a5bfb41070e",
+   "description_redacted": "generated text quoted an abstract verbatim; not redistributed (docs/source-policy.md)"
   },
   {
    "id": "task:085be0db0949539b",

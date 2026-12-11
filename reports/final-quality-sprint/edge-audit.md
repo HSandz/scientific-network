@@ -61,26 +61,9 @@ not a proven incorrect author and not a reason to merge or rename researchers.
 All raw judgments are preserved. No post-review graph or classifier repair occurred.
 These exposed examples are future development diagnostics, never a new untouched test.
 
-## Optional human packet
+## Human validation status
 
-Each member receives their own `human-member-{1,2}.html` plus matching CSV. Both
-forms retain the same prespecified 20-case pseudorandom draw and six risk
-diagnostics, and add all four IDs from the issue ledger. Three flagged cases
-overlap the random subset, producing 27 unique cards; overlapping tags remain
-visible. Only IDs carrying the `random` tag have probability-based inclusion. The
-conditional probability stays 20/80; marginal population probability for a random
-case is `(8 / relation population) * (20/80)`. Risk and diagnostic-only flagged
-cases are not a probability sample and must not enter the random estimator. Do not
-pool relation strata unweighted.
-
-The form groups the flagged cases in a dedicated section and provides their source
-evidence without showing Luna's concern. Separate member-specific post-blind HTML
-views contain the concerns and source locators; reviewers should export their
-initial decisions before opening those pages. The form retains `correct`,
-`incorrect`, `unverifiable`. Its rubric distinguishes source consistency from
-independent semantic verification; official byline/provider-ID alignment alone
-does not establish researcher identity, and derived claims inherit input identity
-uncertainty. See the [rubric amendment](review-protocol.md#optional-human-packet-rubric-and-allocation-amendment).
-Export original CSVs separately before comparing answers. Member labels do not
-fabricate identities or participation. Human metrics remain unavailable until
-actual submissions exist; no completed human annotations were produced.
+No human annotations were collected for this sprint. The results are AI-assessed,
+reviewer independence is not established, and the small relation-level samples do
+not estimate overall graph accuracy. The audit is a diagnostic supplement to the
+frozen v4 release audit, not a replacement for it.

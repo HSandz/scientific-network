@@ -28,6 +28,10 @@ from scientific_network.quality.provenance import sha256_file
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+requires_frozen_main = pytest.mark.skipif(
+    not (REPO_ROOT / "data/processed/data-quality-phase5-v5/frozen-sample-ids.json").is_file(),
+    reason="requires the local frozen Phase 5 inputs documented in docs/evaluation.md",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -344,6 +348,7 @@ def _make_fake_proc_root(tmp_path: Path, procs: list[tuple[int, int, str, list[s
 # 22 required synthetic tests
 # ---------------------------------------------------------------------------
 
+@requires_frozen_main
 def test_01_627_frozen_items_times_3_queues_and_5_slots(tmp_path: Path):
     """1. Exact 627 frozen items x 3 provider queues, same ID sets, no duplicates/crossover, 5 slots/provider."""
     run_dir = tmp_path / "prep-main-test"
@@ -934,6 +939,7 @@ def test_19_status_reports_vote_histogram_and_refuses_premature_majority(tmp_pat
         p5p.export_majority(run_dir=run_dir)
 
 
+@requires_frozen_main
 def test_20_prepare_status_check_sessions_never_invoke_model_adapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """20. prepare-main, status, check-sessions never invoke model adapters."""
     def _forbid(*_a: Any, **_k: Any) -> Any:
@@ -959,6 +965,7 @@ def test_21_hard_run_gate_refuses_without_flags_and_confirm_id(tmp_path: Path):
     assert rc_bad_id != 0
 
 
+@requires_frozen_main
 def test_22_assignment_replay_deterministic_and_v5_hashes_unchanged(tmp_path: Path):
     """22. Assignment replay is deterministic and canonical v5 sample freeze/protected hashes unchanged."""
     r1 = tmp_path / "rep1"
@@ -1400,6 +1407,7 @@ def test_37_explicit_flag_permits_gemini_and_records_audit_without_mutating_mani
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ):
     """Explicit --accept-unisolated-gemini-risk unblocks Gemini, preserves manifest SHA, records audit event first, and injects packet-only note."""
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
     run_dir = _seed_synthetic_run(tmp_path, n_claims=1, n_papers=1)
     manifest_before = (run_dir / "run-manifest.json").read_bytes()
 
@@ -1514,8 +1522,9 @@ def test_39_gemini_tool_events_recorded_accurately_and_init_tools_allowed(tmp_pa
     assert parsed_tools["tool_invocation_total"] == 3
 
 
-def test_40_gemini_results_include_unisolated_provenance_and_limitation(tmp_path: Path):
+def test_40_gemini_results_include_unisolated_provenance_and_limitation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """Gemini claim/paper results record unisolated_tool_access provenance, tool counts, SQLite tool event, and majority limitation."""
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
     run_dir = _seed_synthetic_run(tmp_path, n_claims=1, n_papers=1)
 
     def _tool_using_gemini_handler(*, provider: str, prompt_stdin: str, attempt_dir: Path, attempt_id: str, item_id: str, stop_event: Any = None) -> dict[str, Any]:
@@ -1598,6 +1607,7 @@ def test_41_resume_requires_explicit_gemini_risk_flag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Resuming a run previously started with --accept-unisolated-gemini-risk still fails closed unless the flag is passed again."""
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
     run_dir = _seed_synthetic_run(tmp_path, n_claims=2, n_papers=0)
     db = p5p.ParallelRunDB(run_dir / "state.sqlite")
     db.record_gemini_unisolated_risk_acceptance("synth-run-v1", is_resume=False)
@@ -1633,8 +1643,9 @@ def test_41_resume_requires_explicit_gemini_risk_flag(
     assert json.loads(rows[1]["detail_json"])["command_mode"] == "resume"
 
 
-def test_42_codex_and_claude_isolation_remain_mandatory(tmp_path: Path):
+def test_42_codex_and_claude_isolation_remain_mandatory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """accept_unisolated_gemini_risk=True never relaxes Codex or Claude isolation or tool-use rejection."""
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
     assert p5p.check_provider_isolation_capability("gpt", accept_unisolated_gemini_risk=True)["supported"] is True
     assert p5p.check_provider_isolation_capability("claude", accept_unisolated_gemini_risk=True)["supported"] is True
 

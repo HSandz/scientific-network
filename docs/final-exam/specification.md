@@ -1,14 +1,16 @@
 # Research Trend Navigator — final exam specification
 
-Working specification for the team and agents. It says what to build, the
-default technical choices and how each part is accepted. The rubric and the
-mapping from rubric items to sections are in [requirements.md](requirements.md).
-Where this document fixes a default (a model, a threshold, a library), it can be
-changed. Record the change in [decisions.md](../decisions.md) under D042 and
-update this file.
+Technical specification and rubric map for the implemented Research Trend
+Navigator. The course requirements and acceptance criteria are in
+[requirements.md](requirements.md). The current deployed application, graph
+snapshot, evaluation results, and known limitations are summarized in the
+[root README](../../README.md).
 
-Status: **draft, 23 November 2026.** Nothing in this document is implemented yet
-unless §3.1 says so.
+This document records the intended product scope, data model, and analysis
+methods. Implementation details may evolve; versioned configurations and the
+current source code are authoritative for executable behaviour.
+
+Status: **implemented project specification, updated 11 December 2026.**
 
 ## 1. Product in one paragraph
 
@@ -69,7 +71,7 @@ Use cases to support end to end:
   ECharts frontend; FastAPI backend over Neo4j and SQLite artifacts; deployed to
   Cloudflare Pages and Azure ([ops/azure/README.md](../../ops/azure/README.md)).
 - An agent evaluation workflow with frozen samples, ledgers and Wilson intervals
-  ([agent-audit-workflow.md](../agent-audit-workflow.md)).
+  ([aggregate enrichment audit](../../reports/enrichment-v3/quality.md)).
 
 ### 3.2 Constraints
 
@@ -132,7 +134,7 @@ deployment and a test suite. New pages are added as routes; existing modes stay.
 | `configs/*-enrichment-v1.yaml`, `configs/rag-v1.yaml` | Versioned configs |
 | `apps/research-explorer/` | New backend routes and frontend pages |
 | `reports/enrichment-v1/`, `reports/final-exam/` | Measured outputs and receipts |
-| `report/arxiv/`, `slides/` | arXiv paper and presentation sources |
+| `report/latex/`, `slides/` | arXiv paper and presentation sources |
 
 ## 4. Data enrichment (E1–E4)
 
@@ -256,7 +258,7 @@ weights, following the v4 edge rules.
 > keep using paper co-occurrence. The PART_OF rule (organization class filter, end dates, direction check) **failed its criterion**
 > (kept precision 0.778, declared 0.85) and v1 `PART_OF` is unchanged; its consortium and association branch passed its own criterion
 > and is added as the separate predicate `MEMBER_OF` (85 edges), so a pair can carry both. The reasons and figures are in
-> `reports/enrichment-v2/`.
+> `the intermediate v2 audit workspace (retained locally)`.
 
 > **Note, 2026-11-25 (enrichment v3, graph `enriched-cb371912e308`; D042 amendment "Enrichment v3").** A reviewer judged the v2 absolute
 > criteria badly chosen. On a **relative, post-hoc** criterion (decided after the v2 development results), the v2 `PART_OF` rule and the
@@ -287,7 +289,7 @@ weights, following the v4 edge rules.
 ### 4.5 Quality evaluation (E4)
 
 Graph quality is measured on four axes. All accuracy figures are **AI-assessed**,
-using the frozen-sample workflow of [agent-audit-workflow.md](../agent-audit-workflow.md).
+using the frozen-sample workflow of [aggregate enrichment audit](../../reports/enrichment-v3/quality.md).
 
 | Axis | Measure | Sample |
 | --- | --- | --- |
@@ -320,7 +322,7 @@ Rules:
 > single paper, all 27 new edges, 26 correct (0.963, Wilson [0.817, 0.993]); `MEMBER_OF`, 30 of 85, 29 of 29 decided with one unclear (0.967
 > with unclear as incorrect). `MEMBER_OF` has no declared target, and its A/B agreement was low (kappa 0.144; most disputes were whether a
 > partner of a consortium node counts as a member), so its figure carries that caveat. Axes whose rule was not adopted (`PART_OF` 0.69,
-> linking 0.80, both below target) keep their v1 figures, labelled as carried over in `reports/enrichment-v2/quality.md`. These are
+> linking 0.80, both below target) keep their v1 figures, labelled as carried over in `the intermediate v2 audit report (retained locally)`. These are
 > AI-assessed figures; the Wilson intervals exclude evaluator error.
 
 > **Note, 2026-11-25 (E4 v3, graph `enriched-cb371912e308`).** Fresh items only (not v1- or v2-audited, not in any development or informational
@@ -405,7 +407,7 @@ measured values and the baselines.
 
 > **Note, 2026-11-25 (presentation rules for groups, analysis config `analysis-final-exam-v1`).** Organizations are rolled up to parents along
 > `PART_OF` only. `MEMBER_OF` is never used for a roll-up: its audit was ambiguous (reviewer A and B disagreed on whether membership of a
-> consortium node is membership, see `reports/enrichment-v2/quality.md`). Parents whose name contains "ministry" are skipped, so a ministry never
+> consortium node is membership, see `the intermediate v2 audit report (retained locally)`). Parents whose name contains "ministry" are skipped, so a ministry never
 > appears as the parent of a university. The reviewer counted 48 such `PART_OF` edges; the name rule reproduces that count, while a rule on the Wikidata
 > class label would flag 78 (it also flags Tsinghua University and US federal departments), so the declared rule is the name rule (a disclosed change
 > made before any roll-up was computed, recorded in the config). Community labels are c-TF-IDF terms only; generated titles stay in M3 (§6.2). The
@@ -493,7 +495,7 @@ and retrieval quality; confirm their IDs and licences at M0.
 
 GraphRAG-style indexing over v5-enriched:
 
-1. **Community hierarchy:** Leiden levels on a weighted co-occurrence **research graph** of `Method`, `Task`, `Dataset`, and `Topic` nodes (2,020 nodes, 16,072 edges; Level 1 at `res = 1.5` → 18 super-communities; recursive Level 0 at `res = 1.2` → 148 nested leaves, 114 with ≥5 members), plus the S3 N1 and N2 headline communities as people and organization communities (see D042 amendment 2026-11-25 in `decisions.md`).
+1. **Community hierarchy:** Leiden levels on a weighted co-occurrence **research graph** of `Method`, `Task`, `Dataset`, and `Topic` nodes (2,020 nodes, 16,072 edges; Level 1 at `res = 1.5` → 18 super-communities; recursive Level 0 at `res = 1.2` → 148 nested leaves, 114 with ≥5 members), plus the S3 N1 and N2 headline communities as people and organization communities.
 2. **Community reports:** for each community at each level, the SLM writes a report
    from structured input only: top entities with metrics, top papers, trend
    figures and member organizations. A report has a title, a summary, key findings
@@ -634,36 +636,31 @@ A benchmark gives K3 measured, not only demonstrated, results:
 
 | Deliverable | Specification |
 | --- | --- |
-| **arXiv report** | LaTeX in `report/arxiv/`, English, arXiv-compatible (standard article class with an arXiv-style template; PDF builds with pdfLaTeX; source tarball accepted by arXiv). Sections: abstract, introduction, related work (scholarly KGs, GraphRAG, SNA of co-authorship), data and enrichment, graph quality, network analysis, application and multi-hop reasoning, evaluation, limitations and ethics, conclusion, plus a reproducibility appendix and links. Suggested category **cs.SI** (cross-list cs.CL or cs.DL) |
-| **Slides** | 20-minute talk of about 18–22 slides, one section per rubric block, real figures from the reports, a demo hand-off slide, backup slides for likely questions (evaluation validity, why ≤9B, small-world baselines, limitations) |
-| **Demo (5 min)** | A script that covers a trend scan, a topic deep-dive, a group profile, one multi-hop Ask question with its trace, and the Network Science page. Cached answers plus a recorded fallback |
-| **Q&A preparation** | A one-page sheet of likely questions with answers and the figures to show |
+| **Course report** | Bilingual LaTeX course-report source in report/latex/. An arXiv-ready paper is a separate deliverable and is not claimed as submitted. |
+| **Slides** | Final 62-slide presentation deck (main talk plus appendix), available as PDF and self-contained HTML under slides-assets/. |
+| **Demo (5 min)** | Demonstrate trend analysis, topic exploration, group/community analysis, and one multi-hop Ask question with its observable execution trace. Recorded examples are distinguished from live model calls. |
+| **Q&A preparation** | Prepare answers on evaluation validity, model-size compliance, graph limitations, and multi-hop evidence. A separate Q&A handout is not claimed as completed. |
 | **GitHub** | Public repository with code, configs, a data release (enrichment layer and analysis outputs, with licences respected) and a README with the system link, report link and quick start |
-| **Submission** | Slides, the system URL, the GitHub URL and the arXiv link, resubmitted before **20 December 2026, 23:59** |
+| **Submission** | Final slides, deployed system URL, public GitHub repository, and course-report materials. An arXiv link is not claimed as submitted. |
 
-## 8. Delivery plan
+## 8. Implementation and submission status
 
-Today is 23 November. arXiv submissions need moderation (often 1–2 working days)
-and, for a first-time submitter, an endorsement. So the paper is submitted by
-**15 December**, leaving a buffer.
+- **Application:** deployed at [scientific-network-explorer.pages.dev](https://scientific-network-explorer.pages.dev/).
+- **Data:** the frozen v4 base graph and enriched application graph are versioned; the data-v1 release contains the distributable graph archive and import manifest.
+- **Analysis:** E1–E4 and S1–S3 outputs are retained as versioned artifacts under reports/.
+- **GraphRAG:** the Ask application supports streaming tool execution, graph evidence, citations, and recorded demonstrations.
+- **Evaluation:** the QA benchmark, Main LLM review benchmark, and existing topic-assignment verification have aggregate reports under reports/.
+- **Presentation:** the final PDF and self-contained HTML deck are under slides-assets/.
+- **Report:** bilingual course-report source is under report/latex/. An arXiv submission and recorded fallback video are not claimed as completed deliverables.
 
-| Milestone | Dates | Exit check |
-| --- | --- | --- |
-| M0 Set-up | 23–25 Nov | D042 recorded; splits frozen; LLM client and runtime working; model selection done (K1) |
-| M1 Enrichment | 25 Nov–3 Dec | Sources fetched (E1); entities and relations extracted and linked (E2, E3); v5-enriched validated and loaded |
-| M2 Quality and SNA | 1–6 Dec | Frozen audit run and scored (E4); small world, ranking, communities and trends computed (S1–S3, §5.4) |
-| M3 Application core | 4–12 Dec | GraphRAG index; multi-hop engine; new backend routes; Trends, Topic, Groups, Communities, Network Science and Ask pages |
-| M4 Evaluation and polish | 10–14 Dec | QA benchmark scored; UI polish and tests; deployment updated |
-| M5 Report and arXiv | 8–15 Dec | Report complete; endorsement arranged; arXiv submission by 15 Dec |
-| M6 Slides and rehearsal | 14–19 Dec | Slides, demo script, recorded fallback, Q&A sheet, two rehearsals |
-| Submit | by 20 Dec 23:59 | Slides and links resubmitted |
-
-Each milestone is a work-log entry and a local commit. Push when the user asks.
+Internal work journals, coding-agent prompts, raw model responses, and operator
+receipts are intentionally excluded from the public submission tree.
 
 ## 9. Acceptance checklist
 
-Ticked 2026-11-26 ([WORK-2026-11-26-001](../work-log/2026-11-26-001-non-report-closeout.md)) only
-where the evidence exists in the repository. All quality figures are AI-assessed.
+Checklist status is based on the source code, deployed application, and
+aggregate artifacts currently present in the repository. All quality figures
+derived from model review are AI-assessed.
 
 - [x] E1 source manifest with counts, licences and selection rules: [`reports/enrichment-v1/sources.json`](../../reports/enrichment-v1/sources.json), [source policy](../source-policy.md#enrichment-sources-d042-final-exam)
 - [x] E2 entity pipeline run; per-type counts; ablation: per-type counts in [`reports/enrichment-v3/graph-summary.json`](../../reports/enrichment-v3/graph-summary.json); ablation (default, encoder-only, SLM-only) in [E4 v1](../../reports/enrichment-v1/quality.md)
@@ -671,28 +668,24 @@ where the evidence exists in the repository. All quality figures are AI-assessed
 - [x] E4 frozen AI-assessed audit with Wilson intervals, recall estimate, linking accuracy, structure and coverage: [E4 v1](../../reports/enrichment-v1/quality.md) (recall, coverage and structure), [E4 v3](../../reports/enrichment-v3/quality.md) (fresh audit; PART_OF fails 0.80 when unclear items count as incorrect)
 - [x] S1 L, C and σ against both baselines for N1, N2 and N4; path-length histogram; evolution by year: [analysis v2](../../reports/final-exam/analysis-v2/README.md), [`smallworld/`](../../reports/final-exam/analysis-v2/smallworld/)
 - [x] S2 PageRank and personalized PageRank tables; correlation with other centralities: [analysis v2 §S2](../../reports/final-exam/analysis-v2/README.md), [`ranking/`](../../reports/final-exam/analysis-v2/ranking/)
-- [x] S3 Leiden partitions with quality and stability; key individuals per community; **network core ("hạt nhân", D050, added 2026-11-30): k-core, strict variant, rich club and community nuclei in [analysis v3](../../reports/final-exam/analysis-v3/README.md#s3-network-core-hạt-nhân-d048), analysis only, not yet in the app**: [analysis v2 §S3](../../reports/final-exam/analysis-v2/README.md), [`communities/`](../../reports/final-exam/analysis-v2/communities/)
-- [x] K1 model comparison table and model card: [K1 report](../../reports/enrichment-v1/k1-model-selection.md) (extraction arm and the 2026-11-26 answer-quality arm, [results](../../reports/final-exam/k1-answer/results.md)); exact IDs, revisions, quantization and hashes in [`ops/llm/`](../../ops/llm/). Team decision (2026-11-26, D042 amendment): keep Qwen3.5-4B (4.66B); Qwen3.5-9B (9.65B, above the 9.0B ceiling) remains the parameter-scale reference only.
+- [x] S3 Leiden partitions with quality and stability; key individuals per community; **network core ("hạt nhân", D050, added 2026-11-30): k-core, strict variant, rich club and community nuclei in [analysis v3](../../reports/final-exam/analysis-v3/README.md#s3-network-core-hạt-nhân-d050), analysis only, not yet in the app**: [analysis v2 §S3](../../reports/final-exam/analysis-v2/README.md), [`communities/`](../../reports/final-exam/analysis-v2/communities/)
+- [x] K1 model comparison table and model card: [K1 report](../../reports/enrichment-v1/k1-model-selection.md) (extraction arm and the 2026-11-26 answer-quality arm, [results](../../reports/final-exam/k1-answer/results.md)); exact IDs, revisions, quantization and hashes in [`ops/llm/`](../../ops/llm/). Coursework model selection favours Qwen3.5-4B (4.66B). The hosted production runtime uses Qwen3.5-9B (9.65B) by an explicit runtime exception and exceeds the 9.0B course ceiling; see the disclosure in the root README.
 - [x] K2 community reports, local and global retrieval, communities visible on the graph: [`reports/final-exam/rag-v1/`](../../reports/final-exam/rag-v1/), Communities page with super-nodes (Navigator Playwright test 5)
 - [x] K3 multi-hop Ask with a visible trace; QA benchmark against three baselines: [qa-eval-v1 results](../../reports/final-exam/qa-eval-v1/results.md), Ask page (Navigator Playwright test 7); specialization works across all subjects via on-demand PPR + RCA fallback and multi-kind linking
-- [ ] Product: all §6.4 pages, tooltips on every metric, deployed URL working. *Partial:* all §6.4 pages and metric tooltips exist, startup warm-up and mode-aware `/api/health` are active, and all Navigator (18/18) and v4 (46/46) Playwright specs pass locally; nothing is deployed yet (awaits approval), and the bilingual UI was not built (optional).
-- [ ] P1–P4 slides, demo script and fallback, arXiv listing, public repository, Q&A sheet. *Partial:* the repository is public with MIT (`LICENSE`) and CC BY 4.0 (`LICENSE-DATA.md`) licences, a demo script draft exists ([draft](demo-script-draft.md)), and the [`data-v1` draft release](https://github.com/HSandz/scientific-network/releases/tag/untagged-f27c9b6883ddafe2147c) is created (`isDraft: true`). Slides, fallback video, arXiv listing and Q&A sheet are not done.
+- [x] **Product and deployment:** the Research Trend Navigator is deployed at [scientific-network-explorer.pages.dev](https://scientific-network-explorer.pages.dev/). The production API health endpoint verifies the enriched graph and reports its active build. The application includes Trends, Topics, Groups, Communities, Network Science, Explore, and Ask.
+- [x] **Presentation and source repository:** the final 62-slide deck is available as [PDF](../../slides-assets/Research-Trend-Navigator-Group-9.pdf) and [self-contained HTML](../../slides-assets/Research-Trend-Navigator-Nhom9.html). The repository includes the bilingual course-report source, MIT code licence, CC BY 4.0 data licence, and versioned data release. An arXiv submission and a recorded fallback video are separate deliverables and are not claimed here.
 
-## 10. Risks and open questions
+## 10. Risks and limitations
 
-| Risk | Mitigation |
+| Limitation | Interpretation |
 | --- | --- |
-| arXiv endorsement or moderation delays, or rejection of a course report | Submit by 15 Dec; arrange an endorser early; write it as a research paper with real evaluation; keep a PDF on GitHub as fallback |
-| GitHub repository is private today | Decide what can be public (source-policy check on abstracts and Wikipedia text) and make it public before submission |
-| Local 8 GB GPU too slow for bulk extraction | Hosted endpoint with the same model; cache all outputs |
-| Hosted model cost or rate limits during the demo | Cached demo answers; local fallback; recorded video |
-| Entity noise (generic terms like "model", "framework") | Stop-list, SLM verification, ≥3-paper threshold, precision audit |
-| Trend artifacts from venue growth or classifier error | Share-based metrics, stated caveats, confidence shown per trend |
-| AI-only evaluation questioned by the instructor | Different evaluator family, A/B κ, exact Cypher-based QA references, clear labelling |
-| Scope too large for four weeks | Order of cuts if late: news source, bilingual UI, ω coefficient, three-hop questions |
+| No independent human validation | Enrichment and LLM-review metrics are AI-assessed; model-majority references are not human gold. |
+| Production model exception | Coursework evaluation selected Qwen3.5-4B (4.66B); hosted production currently uses Qwen3.5-9B (9.65B), above the 9B course ceiling. Do not attribute frozen benchmark results to the hosted runtime. |
+| Affiliation coverage | 73.71% of matched authorship positions in the frozen audit, below the 80% target. |
+| Topic verification scope | Measures precision of existing topic assignments, not topic recall or missing topics. |
+| Network-core integration | k-core and rich-club analysis are available in analysis v3; not all supplementary network-core views are integrated into the application. |
+| Model and source bias | Confidence intervals describe sampling uncertainty, not shared-source bias, model error, or reviewer dependence. |
 
-Open questions for the team:
-
-1. Confirm the reading of "forum icons" as communities (see [requirements.md](requirements.md)).
-2. Which hosted provider and budget to use for the SLM endpoint.
-3. Who can endorse the arXiv submission in cs.SI.
+The final project should present measured results with their denominators and
+limitations, distinguish recorded demonstrations from live model calls, and
+avoid claims of human-verified accuracy where no human annotation was performed.

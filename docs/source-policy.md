@@ -2,7 +2,7 @@
 
 ## Expanded source families (D022 staged collection)
 
-The [2021–2025 scope registry](archive/scope/five-year-scope.md) retains PMLR/OpenReview, CVF/ECVA, ACL
+The [2021–2025 scope registry](final-exam/requirements.md) retains PMLR/OpenReview, CVF/ECVA, ACL
 Anthology, AAAI/IJCAI, ACM/IEEE/SIAM/Springer and dedicated robotics/reasoning
 proceedings. All 170 venue–year candidates require independent edition/track
 verification; registry catalog URLs are leads, not verified edition rosters.
@@ -10,7 +10,7 @@ D022 authorizes staged official source/roster collection under a new executable
 config; it supersedes the D018 execution pause. Verify edition/track IDs, metadata
 routes, rights, quotas and lawful access per family. Catalog access alone is not
 roster verification. Restricted publisher access is recorded as unavailable,
-without bypassing access controls. See [collection workflow](five-year-collection.md).
+without bypassing access controls. See the [historical collection protocol](https://github.com/HSandz/scientific-network/blob/f79c7d882a7c06fc6e38a5a61046d9b73786e450/docs/five-year-collection.md). The submitted corpus is restricted to official AAAI and IJCAI main-track papers from 2021–2025.
 
 The two venue rows below describe the existing pilot; OpenAlex and scholarly
 search services enrich claims and cannot independently define corpus membership.
@@ -19,6 +19,7 @@ search services enrich claims and cannot independently define corpus membership.
 
 | Source | Role | Limitation |
 | --- | --- | --- |
+| [AAAI proceedings](https://ojs.aaai.org/index.php/AAAI/issue/archive) and [IJCAI proceedings](https://www.ijcai.org/proceedings/) | Official main-track rosters, bylines, URLs, and titles for the submitted corpus | Track boundaries follow the official edition rosters |
 | [NeurIPS 2023 proceedings](https://proceedings.neurips.cc/paper/2023) | Acceptance, main-track roster, byline, abstract, PDF | Exclude Datasets and Benchmarks; proceedings co-location is not main-track evidence |
 | [ICML 2023 / PMLR 202](https://proceedings.mlr.press/v202/) | Official ICML roster and records | Exclude non-paper material; preserve official version |
 | [OpenAlex authorships](https://help.openalex.org/data/authorships/) | Work matching, authorship-specific affiliation strings, references | Provider IDs/matches are not ground truth; verify full bylines/truncation |
@@ -62,7 +63,7 @@ Core citation analysis is core → core. Keep unmatched/external references in s
 an optional one-hop context layer is separately labeled and cannot satisfy core size.
 Never recursively acquire external authors/affiliations/references by default.
 
-> **Note (2026-11-26, D042 amendment):** The 50 tracked v1–v4 audit and topic-review files identified in [`reports/final-exam/repo-hygiene-2026-11-26.md`](../reports/final-exam/repo-hygiene-2026-11-26.md) hold abstract text or excerpts of papers whose abstracts are publicly available on the AAAI and IJCAI proceedings sites. They are bound by frozen receipts and are kept as audit evidence without rewriting Git history. **No new** abstract text may be committed going forward, and the public data release (`ops/release/build-data-release.py`) excludes all abstract text.
+> **Submission-tree policy:** raw abstracts and full-text paper content are not included in the public data release. Legacy audit/review material from earlier repository revisions may remain reachable in Git history; it is not part of the curated current submission tree. Do not add new abstract text or full-text excerpts to source control. The [release builder](../ops/release/build-data-release.py) removes restricted abstract text. The public replay fixtures preserve recorded results and traces with matching abstract excerpts omitted.
 
 ## Enrichment sources (D042, final exam)
 

@@ -83,8 +83,7 @@ seen (post hoc) and is reported next to the graph-agreement scores, never in pla
   the listed items in S2 and S4 answers to the hop-1 and hop-2 list questions (`set`,
   `ranked_list`). The item pools held 112 (S2) and 118 (S4) items.
 - **Sample.** 60 items per system, seeded (20261126) and stratified round-robin over questions.
-- **Freeze.** The [manifest](supplementary-precision-manifest.json) (no abstracts) was committed
-  before judging (`dcdfcd8`).
+- **Freeze.** The item manifest was frozen before judging (`dcdfcd8`). The [evaluation guide](../../../docs/evaluation.md#reproduction-boundary) records the original file hash. Item text can quote source abstracts, so the original manifest stays local.
 - **What evaluators saw.** Each item and its question, plus the title and abstract of the papers
   cited on the item's line. For an item with no citation on its line, they saw up to 3 of the
   system's shown papers that mention it, or else the first 3 shown papers. Abstracts appear only in
@@ -97,7 +96,7 @@ seen (post hoc) and is reported next to the graph-agreement scores, never in pla
   family from A but shares B's family (the Gemini CLI still returns code 41, unauthenticated). The
   building session did not judge.
 - **Agreement.** A–B Cohen's κ = 0.708.
-  [Evaluator evidence](supplementary-precision-evidence.json); [per-item results](supplementary-precision.json).
+  [Evaluator evidence](supplementary-precision-evidence.json). The original per-item results stay local with the frozen manifest.
 
 | System | Literature-supported precision (yes / all, Wilson 95%) | Excluding "unclear" | Verdicts yes / no / unclear | Hop 1 | Hop 2 |
 | --- | --- | --- | --- | --- | --- |

@@ -14,6 +14,25 @@ backup, restore and rollback. Local development commands below remain available.
 
 ---
 
+## Navigator runtime and data
+
+Start with the [public graph import and local launch](../../README.md#run-locally).
+The Navigator uses the enriched graph on Bolt port 7690, the checked-in analysis
+tables, and the public recorded Ask cache. Production packages the current demo
+recording with its versioned runtime data. The public fixtures omit restricted
+abstract excerpts and keep question, answer, graph, and trace structure.
+
+- Public Neo4j import supports graph browsing and graph-backed queries. The full
+  v4 evidence ledger and author–paper affiliation index are local artifacts.
+- Live Ask needs an OpenAI-compatible model endpoint. In the ignored `.env`, set
+  `EXPLORER_LLM_BASE_URL` (for example, `http://127.0.0.1:8080/v1`) and
+  `EXPLORER_LLM_MODEL` to its served model ID. For endpoints that require a
+  token, set `EXPLORER_LLM_API_KEY_ENV` to the name of the variable holding it.
+  The [local course model guide](../../ops/llm/README.md) covers Qwen3.5-4B.
+- Abstract-based retrieval requires the matching locally built vector index
+  and embedding model. See [GraphRAG configuration](../../configs/rag-v1.yaml).
+  The public data export excludes the full abstract corpus and text index.
+
 ## 1. Architecture & Technology Stack
 
 ### Frontend (`apps/research-explorer/frontend/`)
@@ -49,10 +68,10 @@ backup, restore and rollback. Local development commands below remain available.
 
 ---
 
-## 3. Prerequisites & Local Launch Commands
+## 3. Local launch for the historical v4-only Explorer
 
 ### 3.1 Verify `neo4j-five-year` is running
-From the repository root (`/home/san/Code/scientific-network`):
+From the repository root with the original v4 database already imported:
 
 ```bash
 docker compose ps neo4j-five-year
@@ -171,7 +190,7 @@ Back to finding returns to the analytical section. Representative maps are bound
 illustrations, not probability samples or complete components.
 
 Frozen full-projection results come from `reports/release-v4/analysis.json`.
-[Explorer extension v1](../../reports/explorer-analysis-release-v1/README.md)
+[current project overview](../../README.md)
 adds deterministic descriptive cohorts, persistence and component representatives
 without changing v4. Historical strict filtering is distinct from the UI's repeated
 collaboration filter: the latter applies support ≥2 to R7/R8 only and preserves
@@ -210,7 +229,7 @@ Unsupported narrowed heterogeneous presets reject requests; selected contextual
 Ego centers may remain with zero matching links. Straight-edge evidence styles use
 color; dash patterns are on parallel lanes. Node-size chooser and sustained
 performance/accessibility certification remain incomplete. See the
-[final integration and release plan](../../reports/explorer-final-integration-2026-11-10.md)
+[final integration and release plan](../../ops/azure/README.md)
 for exact validation, immutable package identities and production limitations.
 
 ## 8. Scrollable dashboard and label policy (11 November)
@@ -277,5 +296,5 @@ cohorts and community portfolios have dedicated layouts. Missing years/ranks and
 bounded paper previews retain explicit meanings. Sticky navigation keeps its
 active section visible on phones. Existing saved-section/filter IDs are unchanged.
 
-See [focus/layout verification](../../reports/explorer-focus-layout-verification-2026-11-11.md)
+See [focus/layout verification](../../README.md)
 for screenshots, regression commands, performance limits and delivery evidence.

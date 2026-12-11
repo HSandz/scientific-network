@@ -30,7 +30,7 @@ node totals. A year/country is a property unless a later analysis justifies a no
 | R9 | RESEARCHES_TOPIC | Researcher → Topic | derived | ≥2 distinct accepted core papers with that leaf topic |
 | R10 | CONTRIBUTES_TO_TOPIC | Organization → Topic | derived | ≥3 distinct accepted core papers with that leaf and paper-specific organization support |
 
-The Venue label applies to all series in [the expanded scope](archive/scope/conference-scope.md),
+The Venue label applies to all series in [the historical scope policy](https://github.com/HSandz/scientific-network/blob/f79c7d882a7c06fc6e38a5a61046d9b73786e450/docs/archive/scope/conference-scope.md),
 not just the two legacy pilot venues. Planned scope is **2021–2025** (D018);
 existing artifacts cover 2023 only. The year remains the conference edition year
 on Paper. No sixth label or extra predicate is introduced. Expanding venue
@@ -64,7 +64,7 @@ classes separately. Reverse copies and source confirmations do not increase size
 
 - R7: each core paper with `k > 1` official byline authors contributes `1/(k-1)`
   to each pair of resolved authors. Unresolved authors remain in the denominator
-  to avoid inflating accepted pairs; see D012 in [decisions](decisions.md).
+  to avoid inflating accepted pairs; the identity-resolution and evidence rules are specified in this document and enforced by the versioned graph build.
   Save distinct shared-paper count and summed fractional weight.
 - R8: enumerate eligible distinct-organization pairs supported by distinct authors.
   A sole author with two affiliations creates none. If the paper supports `q > 0`
@@ -140,7 +140,7 @@ predicate above and the optional edge property `support_rule` on `APPLIED_TO` an
 `two_or_more_papers` (the v1 rule) or `single_paper_same_sentence` (one supporting paper whose two endpoints the extractor found in one
 sentence; `support_count` 1; adopted only for `EVALUATED_ON`). `MEMBER_OF` is **additional**: the v1 `PART_OF` edges are unchanged
 because the PART_OF v2 rule failed its declared criterion, so a pair that is a consortium membership can carry both a `PART_OF` edge
-(known to be weak, see `reports/enrichment-v2/quality.md`) and a `MEMBER_OF` edge. Consumers that roll organizations up to parents should
+(known to be weak, see `the current E4 v3 quality report`) and a `MEMBER_OF` edge. Consumers that roll organizations up to parents should
 prefer `MEMBER_OF` for such pairs and should not treat `PART_OF` targets that are indices or lists as organizations.
 
 **Enrichment v3 (`schema_version: 0.4.0-enrichment`, D042 amendment 2026-11-25, graph `enriched-cb371912e308`).** No new predicate. Three

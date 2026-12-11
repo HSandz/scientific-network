@@ -2,7 +2,7 @@
 
 Every measured figure uses frozen production v4, `release-d3c788c3114a`.
 No graph, classifier, analysis result or evaluation judgment was changed.
-Each measured figure has a PDF and a 250 dpi PNG in both `en/` and `vi/`.
+Each measured figure includes a PDF in both `en/` and `vi/`. Local editorial raster previews are excluded.
 The two complete network PDFs retain vector text and rasterize dense nodes/edges
 at 400 dpi. Ten measured plots plus two shared TikZ diagrams produce twelve
 numbered figures per report.
@@ -97,7 +97,7 @@ TikZ diagram (implementation detail). Original files and provenance remain.
 
 Final page renders, six contact sheets, high-resolution details and typography
 proof are local in `../review/redesign/`. Their inspection is recorded in
-[../REVIEW-BILINGUAL.md](../REVIEW-BILINGUAL.md).
+[../README.md](../README.md).
 
 ## Complete network views (12 November 2026)
 

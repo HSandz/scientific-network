@@ -170,8 +170,8 @@ OpenAlex references within scope, without paper-age or exposure normalization.
 Country unknowns remain unknown. Size gates pass for the corrected graph, but
 size, structure and robustness do not certify scientific accuracy.
 
-Six freshly generated PNG figures, CSV source tables and version-bound captions
-are in [figures-v4](../final-report/figures-v4/captions.md). The paper-topic trend
-and citation content remain unchanged; collaboration and community figures use
-the corrected identities. See the analysis artifact for every numeric denominator
-and the comparison artifact for precise unrounded before/after results.
+The paper-topic trend and citation content remain unchanged; collaboration and
+community figures use the corrected identities. See analysis.json and
+graph-summary.json for the numeric denominators, and analysis-comparison.json
+for the unrounded before/after results. Presentation figures are included in the
+final slide deck under slides-assets/.

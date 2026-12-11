@@ -7954,70 +7954,80 @@
         "name": "Graph Entropy Guided Node Embedding Dimension Selection for Graph Neural Networks",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "Finally, comprehensive experiments with popular Graph Neural Networks (GNNs) on benchmark datasets demonstrate the effectiveness and generalizability of our proposed MinGE."
+        "excerpt": null,
+        "excerpt_sha256": "e30645a053bca9b493146f42660734c2f21dfd9f5a340e59746356d4c0dadb03"
        },
        {
         "id": "paper:aaai:2021:17211",
         "name": "Semi-Supervised Node Classification on Graphs: Markov Random Fields vs. Graph Neural Networks",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "Our evaluation results on various types of graph datasets show that our optimized pMRF-based method consistently outperforms existing graph neural networks in terms of both accuracy and efficiency."
+        "excerpt": null,
+        "excerpt_sha256": "9678b18576b6bde035225cbcf870f5d61c1d4b539dcacb95129ea25b2c9fef43"
        },
        {
         "id": "paper:aaai:2022:20912",
         "name": "Structural Landmarking and Interaction Modelling: A “SLIM” Network for Graph Classification",
         "type": "Paper",
         "year": 2022,
-        "excerpt": "Encouraging results are observed on benchmark datasets for graph classification, demonstrating the value of interaction modelling in the design of graph neural networks."
+        "excerpt": null,
+        "excerpt_sha256": "4d8292a2f390ddbf80cb8286c8ab620f5b8fc5899ded89dca7c388814f8cb703"
        },
        {
         "id": "paper:aaai:2021:16093",
         "name": "SDGNN: Learning Node Representation for Signed Directed Networks",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "Graph Neural Networks (GNNs) have received widespread attention and lead to state-of-the-art performance in learning node representations."
+        "excerpt": null,
+        "excerpt_sha256": "441344a451bdeed76340fc9803b06cdaa76f7126c33550b2b9829b139eab6e4b"
        },
        {
         "id": "paper:ijcai:2022:497",
         "name": "A Simple yet Effective Method for Graph Classification",
         "type": "Paper",
         "year": 2022,
-        "excerpt": "A Simple yet Effective Method for Graph Classification In deep neural networks, better results can often be obtained by increasing the complexity of previously developed basic models."
+        "excerpt": null,
+        "excerpt_sha256": "bc5970cab70edbd5eb2c156780e1dd6ab446b248a22365c1273fc473d4727c1b"
        },
        {
         "id": "paper:aaai:2021:17203",
         "name": "GraphMix: Improved Training of GNNs for Semi-Supervised Learning",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "Further, we provide a theoretical analysis of how GraphMix improves the generalization bounds of the underlying graph neural network, without making any assumptions about the \"aggregation\" layer or the depth of the graph neural networks."
+        "excerpt": null,
+        "excerpt_sha256": "c6edd5d906060ef95e88dd12bc49ae8a072c76a52fb1ff11e98ba667a5e81f0f"
        },
        {
         "id": "paper:aaai:2021:16551",
         "name": "Relative and Absolute Location Embedding for Few-Shot Node Classification on Graph",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "While recent advances in graph neural networks achieve promising performance, they require abundant labeled nodes for training."
+        "excerpt": null,
+        "excerpt_sha256": "51a2617188924f719f22a05262cb0281cda82e983978471019c2095294393627"
        },
        {
         "id": "paper:ijcai:2025:681",
         "name": "What Can We Learn From MIMO Graph Convolutions?",
         "type": "Paper",
         "year": 2025,
-        "excerpt": "Most graph neural networks (GNNs) utilize approximations of the general graph convolution derived in the graph Fourier domain."
+        "excerpt": null,
+        "excerpt_sha256": "db13fa7dc182f265b47aa329de9dd61546e461a945b5dc0be7850e462860cf71"
        },
        {
         "id": "paper:aaai:2021:16514",
         "name": "Beyond Low-frequency Information in Graph Convolutional Networks",
         "type": "Paper",
         "year": 2021,
-        "excerpt": "Beyond Low-frequency Information in Graph Convolutional Networks Graph neural networks (GNNs) have been proven to be effective in various network-related tasks."
+        "excerpt": null,
+        "excerpt_sha256": "2f9996a6d86cd15ed09d947d2be8af36de146565659edb5329a4a57327207b13"
        },
        {
         "id": "paper:ijcai:2022:497",
         "name": "A Simple yet Effective Method for Graph Classification",
         "type": "Paper",
         "year": 2022,
-        "excerpt": "We empirically validate our methods with several graph classification benchmarks and demonstrate that they achieve better performance and lower computational consumption than competing approaches."
+        "excerpt": null,
+        "excerpt_sha256": "bf9c81430adfa3296fe7e37a9134f7bb0c22d534639167a1bff1c9c2f1ee91a4"
        },
        {
         "id": "method:739ff7cc355e398a",

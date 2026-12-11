@@ -3,7 +3,7 @@
 Received 23 November 2026. Deadline: **20 December 2026, 23:59** (slides and system
 links resubmitted; report submitted to arXiv). The chosen application is
 **research-trend analysis of scientific articles**. This replaces the earlier course
-brief in [project-plan.md](../project-plan.md) as the grading target; the earlier
+brief in [original project plan](https://github.com/HSandz/scientific-network/blob/f79c7d882a7c06fc6e38a5a61046d9b73786e450/docs/project-plan.md) as the grading target; the earlier
 minimums (≥2,000 nodes, ≥5,000 edges, ten relationship types) are already met by
 graph v4 and still hold.
 

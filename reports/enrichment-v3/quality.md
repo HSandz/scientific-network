@@ -46,7 +46,7 @@ Kappa is uninformative where one rater has no variation (APPLIED_TO single paper
 
 ## MEMBER_OF in the v2 audit under four readings
 
-The 14 v2 disputes (13 `MEMBER_OF` items) were sent to the same non-Claude adjudicator with the same packet. The original v2 figure is unchanged in `reports/enrichment-v2/quality.md`; here it is the first row. Of the 13 disputed `MEMBER_OF` items the new adjudicator ruled {'correct': 3, 'incorrect': 0, 'unclear': 10}.
+The 14 v2 disputes (13 `MEMBER_OF` items) were sent to the same non-Claude adjudicator with the same packet. The original v2 figure is retained in the local audit workspace; here it is the first row. Of the 13 disputed `MEMBER_OF` items the new adjudicator ruled {'correct': 3, 'incorrect': 0, 'unclear': 10}.
 
 | Reading | Primary | Unclear | Unclear as incorrect |
 |---|---|---|---|

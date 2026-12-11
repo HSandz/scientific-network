@@ -15,8 +15,15 @@ S, N, U = protocol.VERDICTS
 
 
 @pytest.fixture(scope="module")
-def frozen():
-    return protocol.frozen_inputs(ROOT)
+def frozen_checkout():
+    if not (ROOT / protocol.BLIND).is_file():
+        pytest.skip("requires local frozen Topic Verification inputs documented in docs/evaluation.md")
+    return ROOT
+
+
+@pytest.fixture(scope="module")
+def frozen(frozen_checkout):
+    return protocol.frozen_inputs(frozen_checkout)
 
 
 def test_frozen_membership_counts_and_empty_topic_papers(frozen):
@@ -28,16 +35,18 @@ def test_frozen_membership_counts_and_empty_topic_papers(frozen):
     }
     assert distribution == {1: 75, 2: 9, 3: 2}
     assert len(manifest["topics"]) == 16
+    for packet in packets.values():
+        _assert_packet_fields(packet)
     assert {p["paper_id"] for p in packets.values()}.isdisjoint(
         row["paper_id"] for row in manifest["paper_design"] if row["stratum"].endswith("__topic_0")
     )
 
 
-def test_frozen_hash_check_rejects_tampering(monkeypatch):
+def test_frozen_hash_check_rejects_tampering(monkeypatch, frozen_checkout):
     original = protocol.sha256_file
-    monkeypatch.setattr(protocol, "sha256_file", lambda p: "0" * 64 if p == ROOT / protocol.BLIND else original(p))
+    monkeypatch.setattr(protocol, "sha256_file", lambda p: "0" * 64 if p == frozen_checkout / protocol.BLIND else original(p))
     with pytest.raises(ValueError, match="SHA-256 mismatch.*blind_reference_packets"):
-        protocol.frozen_inputs(ROOT)
+        protocol.frozen_inputs(frozen_checkout)
 
 
 @pytest.fixture
@@ -54,11 +63,14 @@ def packet():
     return protocol.make_packet(paper, leaf, parent)
 
 
-def test_packet_is_recursive_allowlist(packet, frozen):
-    for p in [packet, *frozen[1].values()]:
-        assert set(p) == protocol.PACKET_FIELDS
-        assert set(p["candidate_topic"]) == {*protocol.TOPIC_FIELDS, "parent"}
-        assert set(p["candidate_topic"]["parent"]) == {"id", "name"}
+def _assert_packet_fields(packet):
+    assert set(packet) == protocol.PACKET_FIELDS
+    assert set(packet["candidate_topic"]) == {*protocol.TOPIC_FIELDS, "parent"}
+    assert set(packet["candidate_topic"]["parent"]) == {"id", "name"}
+
+
+def test_packet_is_recursive_allowlist(packet):
+    _assert_packet_fields(packet)
     assert "SENTINEL" not in json.dumps(packet)
 
 
