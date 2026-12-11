@@ -7,6 +7,18 @@ agent sessions. It complements [the roadmap](../roadmap.md) and
 
 ## Work history
 
+- [WORK-2026-12-11-003 — Commit and push Phase 5 results and slide assets](2026-12-11-003-commit-phase5-and-slide-outputs.md): committed and pushed the completed Phase 5 Main and topic verification outputs, evaluation code, and final-exam slide assets in separate commits; recorded targeted verification and exclusions.
+
+- [WORK-2026-12-11-002 — Phase 5 topic verification recovery](2026-12-11-002-phase5-topic-retry.md): recovered 17 schema/offset failures and completed all 297 accepted topic-assignment reviews with verified receipts and result hashes.
+
+- [WORK-2026-12-11-001 — Phase 5 topic assignment verification](2026-12-11-001-phase5-topic-verification.md): built and launched the isolated three-reviewer topic verification run for 99 frozen graph assignments.
+
+- [WORK-2026-12-10-010 — Transparent Navigator icon](2026-12-10-010-transparent-navigator-icon.md): removed the dark matte from the shared PNG and verified it in the deck and compiled app.
+
+- [WORK-2026-12-10-009 — Revised slides and Navigator icon](2026-12-10-009-slide-revision-and-app-icon.md): applied existing art to the latest 51-slide export and verified a shared Sunburst mark for the slides and app header and favicon.
+
+- [WORK-2026-12-10-008 — Sunburst artwork for the final-exam deck](2026-12-10-008-slide-sunburst-art.md): generated and embedded a cover and four workflow icons, verified the separate 49-slide HTML and decoded all three QR links.
+
 - [WORK-2026-12-10-007 — Slide artwork review](2026-12-10-007-slide-art-review.md): reviewed 49 slides and prepared a Sunburst brief for the cover and four workflow icons.
 
 - [WORK-2026-12-10-006 — Phase 5.2 evaluation evidence and weighted scoring preparation](2026-12-10-006-phase5-evidence-and-weighted-scoring.md): v3 two-level evidence preparation (328/350 HTTP requests), occurrence-level & design-weighted paper scoring, future contract validators, byte-identical replay, 1,162 offline tests passing; `evaluation_status=NOT_STARTED`.

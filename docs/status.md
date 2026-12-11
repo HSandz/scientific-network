@@ -1,6 +1,6 @@
 # Current status
 
-**Updated** 2026-12-10 ([WORK-2026-12-10-006](work-log/2026-12-10-006-phase5-evidence-and-weighted-scoring.md))
+**Updated** 2026-12-11 ([WORK-2026-12-11-003](work-log/2026-12-11-003-commit-phase5-and-slide-outputs.md))
 **Deadlines:** Track A report submitted 11 Nov 2026 (v4 frozen). Final exam (D042) due 20 Dec 2026.
 
 ## Phase checklist
@@ -36,6 +36,10 @@
 
 - [x] **Data quality Phase 5.1 (D057, preparation only):** evaluation protocol, reconciled scorecard, probability sample freeze (527 claims, 100 papers, 30 pilot), unlabeled packets and metric engine (`evaluation_status=NOT_STARTED`). [Report](../reports/data-quality-phase5-v1/data-quality-report.md)
 
+- [x] **Phase 5 Main LLM evaluation:** 1,881 accepted independent reviewer records across 527 claims and 100 papers; majority-reference scoring and weighted metrics. [Aggregate report](../reports/data-quality-phase5-main-parallel-v1/main-report.md). Reference is model-majority, not human-verified gold.
+
+- [x] **Topic assignment verification:** 99 existing graph assignments reviewed by three model families (297 accepted reviews); majority and unanimous sensitivity, weighted precision, coverage and agreement. [Aggregate report](../reports/data-quality-phase5-topic-verification-v1/topic-verification-report.md). This verifies existing assignments, not topic recall.
+
 ## Open items and next step
 
 1. **Ask R29 (D049):** general fixes only, question-tuned prompt lines removed (user constraint). Hosted 9B AI-assessed at `1df1ecd` vs R28: paraphrase subset 12/12 vs 11/12, dev first 15 12/15 vs 13/15, fresh-v1 4/6 vs 4/6 (5/6 at `4ae401e`). Known gaps: "top N universities" sector restriction, "who" read as organizations, multi-entity per-year comparison sometimes merged, Tsinghua∩Microsoft (several Microsoft records), RL-vs-CV themes (community matcher). Next: conversation follow-ups (weakest area).
@@ -43,8 +47,8 @@
 3. **Prompt files need separate approval to commit.**
 4. **Production model:** OpenRouter `qwen/qwen3.5-9b` exceeds course ≤9B limit (D043); course evidence stays on Qwen3.5-4B.
 5. **S3 core in the app (D050):** the Navigator still reads `analysis-final-exam-v2`; showing the core is open.
-6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer. The draft deck has been reviewed and has a [slide artwork plan](final-exam/slide-art-generation-plan.md) awaiting execution.
-7. **Data quality:** candidate ready for independent staging review using the v3 bundle and retained database. Disabled Ask and unmeasured live answers block full production feature parity. A promotion requires separate authorization.
+6. **M5 & M6:** arXiv endorsement/submission, paper, slides, video, Q&A, Zenodo transfer. The latest 51-slide deck and app share a [transparent Navigator icon](work-log/2026-12-10-010-transparent-navigator-icon.md), verified locally.
+7. **Graph staging/promotion:** separate from the completed Phase 5 LLM evaluations. Candidate remains subject to independent staging review using the v3 bundle and retained database; disabled Ask and unmeasured live answers block full production feature parity. Promotion requires separate authorization.
 
 ## Local run notes
 
