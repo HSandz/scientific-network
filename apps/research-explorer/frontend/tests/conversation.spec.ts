@@ -68,14 +68,14 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("empty state: product and corpus, centred composer, four to six starters from /ask/demos", async ({ page }) => {
+test("empty state: product and corpus, composer and the demo library from /ask/demos", async ({ page }) => {
   await home(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask the AAAI and IJCAI research graph");
   await expect(page.locator(".welcome")).toContainText("2021–2025");
   const starters = page.locator("[data-starter]");
   await expect(starters.first()).toBeVisible();
   expect(await starters.count()).toBeGreaterThanOrEqual(4);
-  expect(await starters.count()).toBeLessThanOrEqual(6);
+  expect(await starters.count()).toBeLessThanOrEqual(7);
   await expect(page.locator(".welcome .composer")).toBeVisible();
   await expect(page.getByTestId("ask-submit")).toBeDisabled();
   await expect(page.locator(".composer button.send")).toHaveCount(1);
@@ -144,6 +144,44 @@ test("a step error is flagged and offers Try again beside the answer", async ({ 
   await expect(page.getByTestId("ask-answer-text")).toContainText("Partial answer.");
   await expect(page.getByTestId("ask-trace").locator('[data-state="error"]').first()).toBeVisible();
   await expect(page.getByTestId("ask-retry")).toBeVisible();
+});
+
+test("the trace exposes reported status, dependencies and intermediate evidence", async ({ page }) => {
+  const steps = [
+    { step: 1, tool: "find", args: { text: "A university" }, status: "ok", rows: [{ name: "A university" }] },
+    { step: 2, tool: "neighbors", args: { node_id: "organization:example", limit: 50 }, status: "empty", rows: [], depends_on: [1] },
+    { step: 3, tool: "aggregate", args: {}, status: "skipped", rows: [], depends_on: [2], note: "Step 2 returned no IDs." },
+    { step: 4, tool: "aggregate", args: {}, status: "error", rows: [], note: "The query could not be run." },
+  ];
+  const final = answer("Results cover part of the question.", {
+    steps, plan: steps.map(({ tool, args }) => ({ tool, args })), outcome: "partial",
+    answer_source: "results", answer_steps: [4], from_cache: true,
+  });
+  await script(page, [reply([["status", { stage: "cached" }], ["final", final]])]);
+  await home(page);
+  await send(page, "A recorded research question");
+  const trace = page.getByTestId("ask-trace");
+  const toggle = trace.getByRole("button", { name: /Execution trace/ });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(trace.locator('[data-state="empty"]')).toContainText("No matching records");
+  await expect(trace.locator('[data-state="skipped"]')).toContainText("Step 2 returned no IDs.");
+  await expect(trace.locator('[data-state="error"]')).toContainText("Failed");
+  await expect(page.getByTestId("ask-partial-answer")).toContainText("Partial answer");
+  await expect(page.getByTestId("ask-run-mode")).toContainText("Recorded demonstration");
+  const empty = trace.locator('[data-state="empty"]');
+  await empty.locator("summary").click();
+  await expect(empty.getByText("organization:example")).toBeVisible();
+  await expect(empty.getByText("50", { exact: true })).toBeVisible();
+  await empty.getByRole("button", { name: "Step 1", exact: true }).click();
+  await expect(trace.locator('[data-kind="find"]')).toBeFocused();
+  await trace.getByRole("button", { name: "View step 1 results" }).click();
+  await expect(page.getByTestId("ask-step-evidence")).toContainText("A university");
+  await page.getByRole("button", { name: "All answer results" }).click();
+  await expect(page.getByTestId("ask-step-evidence")).toHaveCount(0);
+  await toggle.click();
+  await expect(trace.locator(".trace-list")).toBeHidden();
+  await toggle.click();
+  await expect(empty.getByText("organization:example")).toBeVisible();
 });
 
 test("ambiguous names are choices; each choice is sent with the ones before it", async ({ page }) => {

@@ -15,6 +15,7 @@ export interface TurnView {
   linked: LinkedEntity[];
   plan: Array<{ tool: string; args: Record<string, any>; purpose?: string }> | null;
   planArrived: boolean;
+  parsedArrived?: boolean;
   steps: TraceStep[];
   subgraph: SubgraphData | null;
   answer: string;
@@ -41,7 +42,7 @@ export function emptyTurn(id: string, question: string, mode: AskMode): TurnView
     question,
     mode,
     status: "running",
-    stage: "parsing",
+    stage: null,
     fromCache: false,
     linked: [],
     plan: null,
@@ -103,6 +104,8 @@ export function applyEvent(t: TurnView, ev: QueuedEvent): TurnView {
       return { ...t, stage: String(d.stage || t.stage), fromCache: t.fromCache || d.stage === "cached" };
     case "understood":
       return { ...t, readAs: d.read_as || t.readAs };
+    case "parsed":
+      return { ...t, parsedArrived: true, fromCache: t.fromCache || t.stage === "fallback", linked: Array.isArray(d.linked) ? d.linked : t.linked };
     case "usage":
       return { ...t, tokens: Math.max(t.tokens || 0, Number(d.question_tokens) || 0) };
     case "plan":
@@ -263,6 +266,7 @@ export function startRun(
         onStatus: (d) => enqueue("status", d),
         onUnderstood: (d) => enqueue("understood", d),
         onUsage: (d) => enqueue("usage", d),
+        onParsed: (d) => enqueue("parsed", d),
         onPlan: (d) => enqueue("plan", d),
         onStep: (d) => enqueue("step", d),
         onSubgraph: (d) => enqueue("subgraph", d),

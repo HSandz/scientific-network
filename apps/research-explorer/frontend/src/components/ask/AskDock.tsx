@@ -93,9 +93,9 @@ export const AskDock: React.FC = () => {
         <Conversation
           placement="dock"
           onCollapse={collapse}
-          onOpenEvidence={(turnId, footnote) => {
+          onOpenEvidence={(turnId, footnote, step) => {
             const session = useAskSession.getState();
-            session.showEvidence(turnId, footnote == null ? undefined : "Papers", footnote);
+            session.showEvidence(turnId, step != null ? "Table" : footnote == null ? undefined : "Papers", footnote, step);
             navigate(pathFor("ask", session.threadId));
           }}
         />

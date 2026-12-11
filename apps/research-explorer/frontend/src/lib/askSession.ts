@@ -63,6 +63,7 @@ interface AskOptions {
   readAs?: string;
   /** A question the app wrote itself, such as a suggested follow-up: it needs no history. */
   standalone?: boolean;
+  useCache?: boolean;
 }
 
 interface AskSession {
@@ -75,6 +76,7 @@ interface AskSession {
   /** Which answer the evidence views show, and how. */
   selectedTurnId: string | null;
   tab: EvidenceTab;
+  evidenceStep: number | null;
   tabTouched: boolean;
   flash: { footnote: number; nonce: number } | null;
   /** The person's last choice for the docked conversation on analysis pages. */
@@ -99,7 +101,8 @@ interface AskSession {
   setUseCache: (useCache: boolean) => void;
   selectTurn: (id: string) => void;
   setTab: (tab: EvidenceTab, byPerson?: boolean) => void;
-  showEvidence: (turnId: string, tab?: EvidenceTab, footnote?: number) => void;
+  showEvidence: (turnId: string, tab?: EvidenceTab, footnote?: number, step?: number) => void;
+  clearEvidenceStep: () => void;
   setDockPref: (pref: "open" | "closed") => void;
   setExploreDockOpen: (open: boolean) => void;
   setWantsFocus: (wants: boolean) => void;
@@ -128,6 +131,7 @@ export const useAskSession = create<AskSession>((set, get) => {
     useCache: true,
     selectedTurnId: null,
     tab: "Graph",
+    evidenceStep: null,
     tabTouched: false,
     flash: null,
     dockPref: readDockPref(),
@@ -143,7 +147,7 @@ export const useAskSession = create<AskSession>((set, get) => {
 
     openThread: (id) => {
       if (id === get().threadId) return;
-      set({ threadId: id, selectedTurnId: null, tabTouched: false, flash: null, cite: null, marks: null });
+      set({ threadId: id, selectedTurnId: null, tabTouched: false, evidenceStep: null, flash: null, cite: null, marks: null });
     },
 
     ask: (question, options = {}) => {
@@ -166,11 +170,11 @@ export const useAskSession = create<AskSession>((set, get) => {
         counted = used;
       };
       // A new question opens on the canvas, where its walk will grow.
-      set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tab: "Graph", tabTouched: false, flash: null, cite: null, marks: null });
+      set({ threadId, live: turn, liveThreadId: threadId, selectedTurnId: turn.id, tab: "Graph", tabTouched: false, evidenceStep: null, flash: null, cite: null, marks: null });
       // A chosen candidate changes the question's meaning, so it never replays a recording.
       run = startRun(
         turn,
-        options.overrides ? false : get().useCache,
+        options.overrides ? false : options.useCache ?? get().useCache,
         { history, tokensUsed: earlier?.tokensUsed || 0 },
         (live) => {
           charge(live);
@@ -189,14 +193,16 @@ export const useAskSession = create<AskSession>((set, get) => {
     setMode: (mode) => set({ mode }),
     setUseCache: (useCache) => set({ useCache }),
     selectTurn: (id) => {
-      if (id !== get().selectedTurnId) set({ selectedTurnId: id, tabTouched: false, flash: null, marks: null });
+      if (id !== get().selectedTurnId) set({ selectedTurnId: id, tabTouched: false, evidenceStep: null, flash: null, marks: null });
     },
     setTab: (tab, byPerson = true) => set(byPerson ? { tab, tabTouched: true } : { tab }),
-    showEvidence: (turnId, tab, footnote) =>
+    clearEvidenceStep: () => set({ evidenceStep: null }),
+    showEvidence: (turnId, tab, footnote, step) =>
       set((s) => ({
         selectedTurnId: turnId,
         tab: tab || s.tab,
         tabTouched: !!tab,
+        evidenceStep: step ?? null,
         flash: footnote == null ? null : { footnote, nonce: (s.flash?.nonce || 0) + 1 },
       })),
     setDockPref: (dockPref) => {

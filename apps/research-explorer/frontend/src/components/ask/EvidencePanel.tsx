@@ -34,6 +34,8 @@ const unitFormat = (u: string) => (v: number) =>
 
 export const EvidencePanel: React.FC<{
   data: EvidenceData | null;
+  stepTable?: StepTable;
+  onClearStep?: () => void;
   tab: EvidenceTab;
   onTab: (t: EvidenceTab) => void;
   flash: { footnote: number; nonce: number } | null;
@@ -42,7 +44,7 @@ export const EvidencePanel: React.FC<{
   overlay?: React.ReactNode;
   /** Why there is no evidence, when that is a property of the selected turn. Replaces the overview. */
   emptyText?: string;
-}> = ({ data, tab, onTab, flash, canvas, overlay, emptyText }) => {
+}> = ({ data, stepTable, onClearStep, tab, onTab, flash, canvas, overlay, emptyText }) => {
   const health = useHealth();
   /** The side canvas exists only on wide screens; narrower ones skip the overview. */
   const wide = useMediaQuery("(min-width: 1001px)");
@@ -86,7 +88,7 @@ export const EvidencePanel: React.FC<{
   const counts: Record<EvidenceTab, string> = {
     Graph: data?.graph ? String(data.graph.nodes.length) : "",
     Chart: "",
-    Table: data ? String(data.tables.reduce((a, t) => a + t.rows.length, 0) || "") : "",
+    Table: data ? String((stepTable?.rows.length ?? data.tables.reduce((a, t) => a + t.rows.length, 0)) || "") : "",
     Papers: data ? String(new Set([...data.citedPaperIds, ...data.resultPaperIds]).size || "") : "",
     Excerpts: "",
   };
@@ -173,6 +175,17 @@ export const EvidencePanel: React.FC<{
             )
           ) : tab === "Chart" ? (
             <EvidenceChart spec={data.chart} showOnGraph={showOnGraph} />
+          ) : tab === "Table" && stepTable ? (
+            <div data-testid="ask-step-evidence">
+              <div className="step-evidence-head">
+                <h3>Step {stepTable.step} results</h3>
+                <button type="button" className="btn btn-secondary" onClick={() => {
+                  onClearStep?.();
+                  document.getElementById("ev-body")?.focus();
+                }}>All answer results</button>
+              </div>
+              <ResultTable key={stepTable.step} table={stepTable} showOnGraph={showOnGraph} />
+            </div>
           ) : tab === "Table" ? (
             <>
               <EvidenceTables tables={data.tables} showOnGraph={showOnGraph} />

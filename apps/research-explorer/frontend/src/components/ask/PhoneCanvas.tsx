@@ -56,7 +56,7 @@ export const GraphStrip: React.FC<{ turn: TurnView; data: EvidenceData; status: 
       : turn.status === "ambiguous"
         ? status
         : data.graph
-          ? "Complete walk"
+          ? turn.result?.outcome === "partial" ? "Evidence for the partial answer" : "Complete walk"
           : "Evidence for this answer";
   return (
     <button type="button" className="graph-strip" onClick={onOpen} aria-haspopup="dialog" data-testid="graph-strip">

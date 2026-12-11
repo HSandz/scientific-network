@@ -12,7 +12,7 @@ import { useThread } from "./useThread";
 
 const WIDTH_KEY = "rtn-ask-width";
 const MIN_WIDTH = 380;
-const DEFAULT_WIDTH = 480;
+const DEFAULT_WIDTH = 520;
 /** The pane never grows past this, and always leaves the evidence side this much room. */
 const MAX_WIDTH = 720;
 const MIN_CANVAS = 480;
@@ -83,6 +83,8 @@ export const AskWorkspace: React.FC = () => {
   const { turns, models, selectedIndex } = useThread();
   const tab = useAskSession((s) => s.tab);
   const tabTouched = useAskSession((s) => s.tabTouched);
+  const evidenceStep = useAskSession((s) => s.evidenceStep);
+  const clearEvidenceStep = useAskSession((s) => s.clearEvidenceStep);
   const flash = useAskSession((s) => s.flash);
   const setTab = useAskSession((s) => s.setTab);
   const showEvidence = useAskSession((s) => s.showEvidence);
@@ -162,10 +164,13 @@ export const AskWorkspace: React.FC = () => {
   }, [!!evidence?.graph, evidence?.chart.kind, evidence?.tables.length, evidence?.primary, evidence?.excerpts.length, tabTouched, selected?.id, working]);
 
   const openEvidence = useCallback(
-    (turnId: string, footnote?: number) => {
-      showEvidence(turnId, footnote == null ? undefined : "Papers", footnote);
+    (turnId: string, footnote?: number, step?: number) => {
+      showEvidence(turnId, step != null ? "Table" : footnote == null ? undefined : "Papers", footnote, step);
       if (window.matchMedia(PHONE).matches) setSheetWanted(true);
-      else if (window.matchMedia("(max-width: 1000px)").matches) evidenceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      else if (window.matchMedia("(max-width: 1000px)").matches) evidenceRef.current?.scrollIntoView({ block: "start" });
+      if (step != null && !window.matchMedia(PHONE).matches) {
+        requestAnimationFrame(() => evidenceRef.current?.querySelector<HTMLElement>("#ev-body")?.focus());
+      }
     },
     [showEvidence],
   );
@@ -180,6 +185,8 @@ export const AskWorkspace: React.FC = () => {
     <div ref={evidenceRef} className="evidence-wrap">
       <EvidencePanel
         data={evidence}
+        stepTable={evidenceStep == null ? undefined : models[selectedIndex]?.stepTables.find((table) => table.step === evidenceStep)}
+        onClearStep={clearEvidenceStep}
         emptyText={selected?.chat ? "This reply does not use the graph, so there is nothing to show for it. Pick an earlier answer to see its evidence." : undefined}
         tab={tab}
         onTab={setTab}

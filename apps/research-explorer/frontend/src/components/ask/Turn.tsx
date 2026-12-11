@@ -5,19 +5,22 @@ import { orgName } from "../../lib/names";
 import { AskMethodNote } from "../navigator/methodNotes";
 import { Icon } from "../shell/icons";
 import { MethodDrawer } from "../ui/primitives";
+import { ExecutionTrace } from "./ExecutionTrace";
 import { INTERRUPTED, STOPPED, type TurnView } from "./askRun";
 
 type Marks = { blocks: number[]; nonce: number } | null;
 
-/** How the answer under it was written, said for that answer. */
-function answerNote(result: { answer_source?: string; faithfulness?: { passed: boolean } } | null): { warn: boolean; text: string } {
+/** Describe verification only when the server reports it. */
+function answerNote(result: TurnView["result"]): { warn: boolean; label: string; text: string } | null {
   if (result?.answer_source === "results")
-    return { warn: false, text: "Written from the query results: no model wrote the names or numbers. A model read the question and planned the queries." };
+    return { warn: false, label: "From query results", text: "The answer takes its names and numbers directly from the result rows." };
   if (result?.answer_source === "fallback")
-    return { warn: true, text: "The model’s summary did not pass the checks against the graph, so the retrieved items are listed instead." };
-  if (result?.faithfulness?.passed)
-    return { warn: false, text: "Written by a language model from the graph. Its numbers and names were checked against the retrieved data; the check cannot prove every sentence." };
-  return { warn: true, text: "Some statements could not be matched to the retrieved data, so read this answer against the Table tab." };
+    return { warn: true, label: "Summary replaced", text: "The model summary failed evidence checks. The answer lists retrieved results." };
+  if (result?.faithfulness?.passed === true)
+    return { warn: false, label: "Checked against retrieved evidence", text: "The evidence check matched names and numbers against the results." };
+  if (result?.faithfulness?.passed === false)
+    return { warn: true, label: "Evidence check failed", text: "Some claims could not be matched to the retrieved results." };
+  return null;
 }
 
 /** Short wording for a failed turn. Raw server detail goes to the console only. */
@@ -94,22 +97,14 @@ const AnswerBlocks: React.FC<{ blocks: Block[]; streaming: boolean; onFootnote: 
   );
 };
 
-/** Seconds since the question was sent, ticking while it runs. */
-const Elapsed: React.FC<{ since: number }> = ({ since }) => {
-  const [now, setNow] = useState(() => performance.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(performance.now()), 100);
-    return () => window.clearInterval(id);
-  }, []);
-  return <>{`${Math.max(0, (now - since) / 1000).toFixed(1)} s`}</>;
-};
-
 export interface TurnProps {
   turn: TurnView;
   model: TurnPresentation;
   idPrefix: string;
   selected: boolean;
   latency: number | null;
+  selectedStep: number | null;
+  onStepEvidence: (step: number) => void;
   onSelect: () => void;
   onFootnote: (n: number) => void;
   /** A citation is pointed at or focused (null when it is left). */
@@ -134,7 +129,7 @@ export interface TurnProps {
 /** Marks a button that starts another question: using it must not select the turn it sits under. */
 const ASKS = { "data-asks": "" };
 
-export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, onSelect, onFootnote, onCite, marks, canAsk, examples, onExample, onAskAsTyped, onAsk, onChoose, onRetry, evidenceAction }) => {
+export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, selectedStep, onStepEvidence, onSelect, onFootnote, onCite, marks, canAsk, examples, onExample, onAskAsTyped, onAsk, onChoose, onRetry, evidenceAction }) => {
   /**
    * Pointing at a turn shows its evidence. A button that asks something new is left out: it
    * selects the new turn, and its focus or click reaching this one would select this one again.
@@ -146,23 +141,15 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
   const running = turn.status === "running";
   const stepFailed = turn.steps.some((s) => s.error || s.status === "error");
   const incomplete = turn.result?.outcome === "partial";
-  /** Nothing was searched or written from data, so there is nothing to vouch for. */
-  const unanswered = turn.result?.outcome === "unsupported" && !turn.steps.length ? true : turn.result?.outcome === "not_found" && !turn.steps.length;
-  // Open while it runs, folded once answered, unless the person has chosen.
-  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
-  const open = chosenOpen ?? (running || stepFailed || incomplete);
-  const visibleSteps = model.plainSteps.filter((s) => s.state !== "pending");
-  const note = answerNote(turn.result);
+  const note = turn.steps.length > 0 ? answerNote(turn.result) : null;
   const errors = turn.result?.faithfulness?.errors || [];
   const kindChoices = turn.linked.filter((l) => Array.isArray(l.kind_choices) && l.kind_choices.length);
   const ambiguous = turn.result?.ambiguous || [];
   const shownLatency = latency ?? turn.elapsedSeconds;
-  const summary =
-    turn.status === "ambiguous"
-      ? "needs a choice"
-      : turn.status === "error"
-        ? "not finished"
-        : `${model.plainSteps.length} steps, ${model.plainSteps.every((s) => s.state === "done") ? "all done" : "finished with a warning"}`;
+  const runMode = turn.fromCache ? "Recorded demonstration"
+    : turn.result?.outcome === "model_unavailable" || turn.stage === "fallback" ? "Model unavailable"
+    : running && turn.stage === "parsing" ? "Reading question"
+    : turn.planArrived || turn.steps.length || turn.answer ? "Live execution" : running ? "Starting" : null;
 
   const retry = (
     <button type="button" className="btn btn-secondary retry-btn" onClick={onRetry} disabled={!canAsk} data-testid="ask-retry">
@@ -184,34 +171,10 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </p>
       )}
 
-      {!chat && (turn.status !== "error" || visibleSteps.length > 1) ? (
-        <div className={`plan ${open ? "" : "collapsed"}`} data-testid="ask-trace">
-          <button type="button" className="plan-title" aria-expanded={open} onClick={() => setChosenOpen(!open)}>
-            <span>Plan</span>
-            <span className="elapsed">{running ? <Elapsed since={turn.startedAt} /> : summary}</span>
-            <Icon name="chevronDown" size={16} strokeWidth={2} className="chev" />
-          </button>
-          {open && (
-            <ol>
-              {visibleSteps.map((s) => (
-                <li key={s.key} id={s.stepNumber ? `${idPrefix}-step-${turn.id}-${s.stepNumber}` : undefined} data-state={s.state} tabIndex={-1}>
-                  {s.state === "active" && running ? (
-                    <span className="st spin" role="img" aria-label="Working" />
-                  ) : s.state === "error" || s.state === "active" ? (
-                    <Icon name="warning" size={18} className="st st-warn" title="Needs attention" />
-                  ) : (
-                    <Icon name="check" size={18} strokeWidth={2.2} className="st" title="Done" />
-                  )}
-                  <div>
-                    <div className="t">{s.title}</div>
-                    {s.result && <div className="res">{s.result}</div>}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-      ) : null}
+      {!chat && runMode && <div className="ask-run-mode" data-testid="ask-run-mode">
+        <span>{runMode}</span>{!running && shownLatency != null && <span>{shownLatency.toFixed(1)} s {turn.fromCache ? "original run" : "elapsed"}</span>}
+      </div>}
+      {!chat && <ExecutionTrace turn={turn} model={model} idPrefix={idPrefix} selectedStep={selectedStep} onStepEvidence={onStepEvidence} />}
 
       {turn.status === "ambiguous" && ambiguous.length > 0 && (
         <div className="choice" role="group" aria-label="Which one did you mean?" data-testid="ask-ambiguous">
@@ -234,7 +197,17 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </div>
       )}
 
-      {turn.answer && turn.status !== "ambiguous" && <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} onCite={onCite} marks={marks} />}
+      {turn.answer && turn.status !== "ambiguous" && (
+        <div className="ask-answer-section">
+          {!chat && <h2>Answer</h2>}
+          {!chat && (incomplete || stepFailed) && <p className="answer-partial" data-testid="ask-partial-answer">
+            <Icon name="warning" size={16} />
+            <span><strong>{incomplete ? "Partial answer" : "Query failed"}</strong>
+              {incomplete ? " The result covers part of the question. See the trace for each query’s outcome." : " See the failed step in the execution trace."}</span>
+          </p>}
+          <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} onCite={onCite} marks={marks} />
+        </div>
+      )}
 
       {turn.status === "error" && (
         <>
@@ -266,13 +239,11 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
 
       {!chat && turn.result && turn.status === "done" && (
         <>
-          {unanswered ? null : (
-            <div className={`checkline ${note.warn ? "is-warn" : ""}`} data-testid="faithfulness-badge" data-passed={String(!note.warn)} data-source={turn.result.answer_source || "recorded"} role={note.warn ? "alert" : undefined}>
+          {note && (
+            <div className={`checkline ${note.warn ? "is-warn" : ""}`} data-testid="faithfulness-badge" data-passed={String(!note.warn)} data-source={turn.result.answer_source || "model"} role={note.warn ? "alert" : undefined}>
               <Icon name={note.warn ? "warning" : "shield"} size={18} strokeWidth={2} />
               <span>
-                {note.text}
-                {shownLatency != null ? ` ${shownLatency.toFixed(1)} s.` : ""}
-                {turn.fromCache ? " This is a recorded answer." : ""}
+                <strong>{note.label}</strong> {note.text}
                 {note.warn && errors.length > 0 && (
                   <details>
                     <summary>What did not match</summary>
@@ -288,7 +259,6 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
           )}
           {(stepFailed || incomplete) && (
             <div className="turn-actions">
-              <span className="small-note">{stepFailed ? "One step failed, so this answer may be incomplete." : "Part of this question could not be answered; the plan shows which step."}</span>
               {retry}
             </div>
           )}

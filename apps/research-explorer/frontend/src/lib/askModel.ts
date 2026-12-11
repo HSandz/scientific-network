@@ -231,7 +231,9 @@ export interface PlainStep {
   key: string;
   title: string;
   result?: string;
-  state: "pending" | "active" | "done" | "error";
+  state: "pending" | "active" | "done" | "empty" | "error" | "skipped" | "unsupported";
+  call?: { tool: string; args?: Row; purpose?: string };
+  execution?: TraceStep;
   stepNumber?: number;
 }
 
@@ -290,10 +292,10 @@ export function describeStep(tool: string, args: Record<string, any> = {}, idx: 
 export function describeResult(step: TraceStep): string {
   const n = step.row_count ?? step.rows.length;
   const total = step.total_count ?? null;
-  if (step.status === "skipped") return "Not run, because an earlier step had no result";
+  if (step.status === "skipped") return step.note || "The query was skipped";
   if (step.status === "unsupported") return step.note || "The graph tools cannot answer this part";
   if (step.status === "error" || step.error) return "This query failed to run";
-  if (step.empty || n === 0) return "No matching records";
+  if (step.status === "empty" || step.empty || n === 0) return "No matching records";
   if (step.tool === "find") return plural(n, "match", "matches");
   if (step.result_kind === "path") return `Connected in ${plural(n, "link")}`;
   const noun: [string, string] = step.result_kind === "findings" || step.result_kind === "report" ? ["finding", "findings"] : ["row", "rows"];
@@ -306,7 +308,7 @@ export function recognisedText(linked: LinkedEntity[]): string {
     .filter((l) => l.id)
     .map((l) => `${displayName(l.name || l.text || "", l.entity_type)} (${(l.entity_type || "name").toLowerCase()})`);
   const parts = names;
-  return parts.length ? `Recognised ${parts.join(", ")}` : "No specific names; answering from the whole graph";
+  return parts.join(", ");
 }
 
 /* ---------------------------------------------------------------------------------------- */
@@ -1227,6 +1229,8 @@ export interface AskTurnLike {
   linked: LinkedEntity[];
   plan: Array<{ tool: string; args: Record<string, unknown>; purpose?: string }> | null;
   planArrived: boolean;
+  parsedArrived?: boolean;
+  fromCache?: boolean;
   steps: TraceStep[];
   subgraph: SubgraphData | null;
   answer: string;
@@ -1236,6 +1240,7 @@ export interface AskTurnLike {
 
 export interface TurnPresentation {
   plainSteps: PlainStep[];
+  stepTables: StepTable[];
   executedCount: number;
   blocks: Block[];
   follow: string[];
@@ -1269,71 +1274,62 @@ export function primaryEvidenceTab(evidence: TurnPresentation["evidence"]) {
 
 export function buildTurnModel(t: AskTurnLike): TurnPresentation {
   const idx = buildNameIndex(t.linked, t.steps, t.subgraph);
-  const planned = t.plan?.length
-    ? t.plan.map((p, i) => ({ tool: p.tool, args: p.args || {}, step: i + 1 }))
-    : t.steps.map((s) => ({ tool: s.tool, args: s.args || {}, step: s.step }));
+  const running = t.status === "running";
   const plainSteps: PlainStep[] = [];
-  const understood = t.planArrived || t.steps.length > 0 || t.status !== "running";
-  plainSteps.push({
-    key: "read",
-    title: "Read the question and find the names it mentions",
-    result: understood ? recognisedText(t.linked) : undefined,
-    state: understood ? "done" : "active",
-  });
-  let prevDone = understood;
-  for (const p of planned) {
-    const ex = t.steps.find((s) => s.step === p.step);
-    const state: PlainStep["state"] = ex
-      ? ex.error || ex.status === "error" || ex.status === "unsupported"
-        ? "error"
-        : "done"
-      : prevDone && t.status === "running"
-        ? "active"
-        : "pending";
-    plainSteps.push({
-      key: `s${p.step}`,
-      title: describeStep(p.tool, p.args, idx),
-      result: ex ? describeResult(ex) : undefined,
-      state,
-      stepNumber: p.step,
-    });
-    prevDone = !!ex;
+  const understood = t.parsedArrived || t.planArrived || !!t.steps.length || !!t.readAs || t.status === "ambiguous";
+  if (understood || (running && t.stage === "parsing")) {
+    plainSteps.push({ key: "read", title: "Understand the question", state: understood ? "done" : "active" });
   }
-  if (t.status !== "ambiguous") {
-    const source = t.result?.answer_source;
-    const passed = t.result?.faithfulness?.passed;
-    // Results recorded before D046 do not say how they were written: the model wrote them.
-    const checked = source === "results" ? true : source === "fallback" ? false : passed;
+  if (t.status === "ambiguous" || t.linked.some((entity) => entity.id)) {
     plainSteps.push({
-      key: "write",
-      title:
-        source === "results"
-          ? "Write the answer from the query results"
-          : source
-            ? "Summarise the results and check the summary against them"
-            : t.result
-              ? "Write the answer and check every number against the results"
-              : "Write the answer",
-      result: t.result
-        ? source === "results"
-          ? "Names and numbers taken directly from the rows; no model wrote them"
-          : source === "fallback"
-            ? "The summary did not pass the checks, so the retrieved items are listed instead"
-            : passed
-              ? "All numbers and names matched"
-              : "Some statements did not match the data"
-        : undefined,
-      state: t.result
-        ? checked
-          ? "done"
-          : "error"
-        : prevDone &&
-            t.status === "running" &&
-            (planned.length > 0 || t.steps.length > 0)
-          ? "active"
-          : t.status === "error"
-            ? "error"
-            : "pending",
+      key: "resolve", title: t.status === "ambiguous" ? "Resolve researcher identity" : "Identify query entities",
+      state: t.status === "ambiguous" ? "pending" : "done",
+      result: t.status === "ambiguous" ? "Choose which researcher you meant" : recognisedText(t.linked),
+    });
+  }
+  if (t.plan?.length) {
+    plainSteps.push({ key: "plan", title: "Plan the queries", state: "done" });
+  }
+
+  const calls = new Map(t.plan?.map((p, i) => [i + 1, p]));
+  const executions = new Map(t.steps.map((step) => [step.step, step]));
+  const numbers = [...new Set([...calls.keys(), ...executions.keys()])].sort((a, b) => a - b);
+  const next = numbers.find((number) => !executions.has(number));
+  for (const number of numbers) {
+    const ex = executions.get(number);
+    const call = ex || calls.get(number)!;
+    const state: PlainStep["state"] = ex
+      ? ex.status === "skipped" || ex.status === "unsupported" ? ex.status
+        : ex.error || ex.status === "error" ? "error"
+        : ex.status === "empty" || ex.empty || (ex.row_count ?? ex.rows.length) === 0 ? "empty"
+        : "done"
+      // Live plans list calls as they return. A replay can point to the next recorded step.
+      : running && t.fromCache && number === next ? "active" : "pending";
+    plainSteps.push({
+      key: `s${number}`,
+      title: describeStep(call.tool, call.args, idx),
+      result: ex ? describeResult(ex) : !running ? "No result was received for this planned step" : undefined,
+      state, stepNumber: number, call, execution: ex,
+    });
+  }
+  if (running && !t.fromCache && t.stage === "retrieving") {
+    plainSteps.push({ key: "retrieve", title: "Retrieve evidence", state: "active" });
+  }
+  const source = t.result?.answer_source;
+  const check = t.result?.faithfulness;
+  const writing = running && (t.stage === "synthesizing" || t.stage === "writing") && (t.steps.length > 0 || t.planArrived);
+  if (writing || (t.answer && (source || check) && t.steps.length > 0)) {
+    plainSteps.push({
+      key: "write", title: source === "results" ? "Build the answer from result rows" : "Prepare the answer",
+      state: writing ? "active" : "done",
+    });
+  }
+  if (t.steps.length && (source === "fallback" || (source !== "results" && typeof check?.passed === "boolean"))) {
+    const passed = source !== "fallback" && check?.passed === true;
+    plainSteps.push({
+      key: "verify", title: "Check the model summary", state: passed ? "done" : "error",
+      result: passed ? "Names and numbers matched the retrieved evidence"
+        : source === "fallback" ? "The summary failed checks. The answer lists retrieved results." : "Some claims did not match the retrieved evidence",
     });
   }
   const tables = buildTables(t.steps, idx);
@@ -1375,6 +1371,7 @@ export function buildTurnModel(t: AskTurnLike): TurnPresentation {
   const graphEmptyReason = graphEmptyText(t);
   return {
     plainSteps,
+    stepTables: tables,
     executedCount: t.steps.length,
     blocks,
     follow: t.status === "done" ? followUps(t.readAs || t.question, t.linked, t.steps, t.result?.context) : [],
