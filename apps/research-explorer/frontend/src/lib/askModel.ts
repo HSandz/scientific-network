@@ -1328,7 +1328,7 @@ export function buildTurnModel(t: AskTurnLike): TurnPresentation {
     const passed = source !== "fallback" && check?.passed === true;
     plainSteps.push({
       key: "verify", title: "Check the model summary", state: passed ? "done" : "error",
-      result: passed ? "Names and numbers matched the retrieved evidence"
+      result: passed ? "The API reported a pass for the automated evidence check"
         : source === "fallback" ? "The summary failed checks. The answer lists retrieved results." : "Some claims did not match the retrieved evidence",
     });
   }

@@ -17,7 +17,7 @@ function answerNote(result: TurnView["result"]): { warn: boolean; label: string;
   if (result?.answer_source === "fallback")
     return { warn: true, label: "Summary replaced", text: "The model summary failed evidence checks. The answer lists retrieved results." };
   if (result?.faithfulness?.passed === true)
-    return { warn: false, label: "Checked against retrieved evidence", text: "The evidence check matched names and numbers against the results." };
+    return { warn: false, label: "Automated evidence check passed", text: "Use the cited results to check which entities the reported values belong to." };
   if (result?.faithfulness?.passed === false)
     return { warn: true, label: "Evidence check failed", text: "Some claims could not be matched to the retrieved results." };
   return null;
