@@ -3,7 +3,7 @@
  * chart description and node roles. Checked on invented results, without a browser or API.
  */
 import { expect, test } from "@playwright/test";
-import { answerSteps, buildGraph, buildNameIndex, buildTables, buildTurnModel, chooseChart, edgeKind, graphEmptyText, primaryEvidenceTab, trimGraph, type GNode, type GraphModel, type SubgraphData, type TraceStep } from "../src/lib/askModel";
+import { answerSteps, buildGraph, buildNameIndex, buildTables, buildTurnModel, chooseChart, edgeKind, formatCell, graphEmptyText, primaryEvidenceTab, trimGraph, type GNode, type GraphModel, type SubgraphData, type TraceStep } from "../src/lib/askModel";
 import { sortedOrder, tableCsv } from "../src/lib/tableData";
 
 import { inspectWalk, layoutWalk, type WalkLayout } from "../src/lib/walkLayout";
@@ -173,6 +173,17 @@ test("a table uses the result's columns, sorts on raw values and exports safely"
   expect(csv).toContain('"Quoted ""Org"", Ltd"');
   expect(csv).toContain("Part of the answer");
   expect(csv.split("\r\n")[1].endsWith(",no")).toBe(true);
+});
+
+test("yearly paper counts stay readable in the table and CSV", () => {
+  const steps = [ranking({
+    columns: [{ key: "papers_by_year", label: "Papers by year", format: "text" }],
+    rows: [row(1, 8, { papers_by_year: { 2021: 4, 2022: 0, 2025: 4 } })],
+    context_rows: [],
+  })];
+  const table = buildTables(steps, index(steps))[0];
+  expect(formatCell(table.rows[0].papers_by_year, table.columns[0].format)).toBe("2021: 4, 2022: 0, 2025: 4");
+  expect(tableCsv(table, [0])).toBe('Papers by year\r\n"2021: 4, 2022: 0, 2025: 4"\r\n');
 });
 
 test("a result saved without columns or a chart still has a table", () => {

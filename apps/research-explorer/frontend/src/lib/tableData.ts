@@ -18,7 +18,7 @@ export function sortedOrder(table: StepTable, sort: SortState): number[] {
   const valueOf = (i: number): number | string | null => {
     const raw = table.rows[i][column.key];
     if (raw == null || raw === "") return null;
-    return column.numeric ? numberOf(raw) : String(raw);
+    return column.numeric ? numberOf(raw) : formatCell(raw, "text");
   };
   return order.sort((a, b) => {
     const x = valueOf(a);

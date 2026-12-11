@@ -232,7 +232,6 @@ for (const [demo, question] of [
     if (question !== demo) expect(recorded.question).toBe(question);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/?q=${encodeURIComponent(recorded.question)}`);
-    await expect(page.getByTestId("ask-run-mode")).toContainText("Recorded demonstration", { timeout: 40_000 });
     await expect(page.getByTestId("faithfulness-badge")).toBeVisible({ timeout: 40_000 });
     await expect(status(page)).toContainText("Walk complete");
     expect(await nodes(page).count()).toBeGreaterThan(2);

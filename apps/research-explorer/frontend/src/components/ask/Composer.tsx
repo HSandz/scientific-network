@@ -42,10 +42,10 @@ const AnswerSettings: React.FC<{ idPrefix: string }> = ({ idPrefix }) => {
             <p className="small-note">Auto picks for you. Local follows links from the names in the question. Global reads summaries of whole research communities.</p>
           </fieldset>
           <div className="toggle-row">
-            <label htmlFor={`${idPrefix}-cache`}>Use recorded answers when available</label>
+            <label htmlFor={`${idPrefix}-cache`}>Reuse saved results</label>
             <input id={`${idPrefix}-cache`} type="checkbox" checked={useCache} onChange={(e) => setUseCache(e.target.checked)} data-testid="ask-use-cache" />
           </div>
-          <p className="small-note">Plays recorded runs of the starter questions, so they work without the language model.</p>
+          <p className="small-note">Use existing results for matching questions when available.</p>
         </div>
       )}
     </div>

@@ -68,10 +68,11 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("empty state: product and corpus, composer and the demo library from /ask/demos", async ({ page }) => {
+test("empty state: product and corpus, composer and suggested questions from /ask/demos", async ({ page }) => {
   await home(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask the AAAI and IJCAI research graph");
   await expect(page.locator(".welcome")).toContainText("2021–2025");
+  await expect(page.getByRole("heading", { name: "Suggested questions" })).toBeVisible();
   const starters = page.locator("[data-starter]");
   await expect(starters.first()).toBeVisible();
   expect(await starters.count()).toBeGreaterThanOrEqual(4);
@@ -85,7 +86,7 @@ test("settings popover sends the chosen mode and cache setting; Escape closes it
   const sent = await script(page, [reply([["final", answer("Done.")]])]);
   await home(page);
   await page.getByTestId("ask-settings").click();
-  await expect(page.getByRole("group", { name: "Answer settings" })).toContainText("Use recorded answers when available");
+  await expect(page.getByRole("group", { name: "Answer settings" })).toContainText("Reuse saved results");
   await page.getByRole("radiogroup", { name: "How to search" }).getByText("Global").click();
   await page.getByTestId("ask-use-cache").uncheck();
   await page.keyboard.press("Escape");
@@ -166,8 +167,8 @@ test("the trace exposes reported status, dependencies and intermediate evidence"
   await expect(trace.locator('[data-state="empty"]')).toContainText("No matching records");
   await expect(trace.locator('[data-state="skipped"]')).toContainText("Step 2 returned no IDs.");
   await expect(trace.locator('[data-state="error"]')).toContainText("Failed");
-  await expect(page.getByTestId("ask-partial-answer")).toContainText("Partial answer");
-  await expect(page.getByTestId("ask-run-mode")).toContainText("Recorded demonstration");
+  await expect(page.getByTestId("ask-partial-answer")).toContainText("Limited evidence");
+  await expect(toggle).toContainText("Limited evidence");
   const empty = trace.locator('[data-state="empty"]');
   await empty.locator("summary").click();
   await expect(empty.getByText("organization:example")).toBeVisible();

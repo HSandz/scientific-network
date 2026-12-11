@@ -102,7 +102,6 @@ export interface TurnProps {
   model: TurnPresentation;
   idPrefix: string;
   selected: boolean;
-  latency: number | null;
   selectedStep: number | null;
   onStepEvidence: (step: number) => void;
   onSelect: () => void;
@@ -129,7 +128,7 @@ export interface TurnProps {
 /** Marks a button that starts another question: using it must not select the turn it sits under. */
 const ASKS = { "data-asks": "" };
 
-export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, latency, selectedStep, onStepEvidence, onSelect, onFootnote, onCite, marks, canAsk, examples, onExample, onAskAsTyped, onAsk, onChoose, onRetry, evidenceAction }) => {
+export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, selectedStep, onStepEvidence, onSelect, onFootnote, onCite, marks, canAsk, examples, onExample, onAskAsTyped, onAsk, onChoose, onRetry, evidenceAction }) => {
   /**
    * Pointing at a turn shows its evidence. A button that asks something new is left out: it
    * selects the new turn, and its focus or click reaching this one would select this one again.
@@ -145,12 +144,6 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
   const errors = turn.result?.faithfulness?.errors || [];
   const kindChoices = turn.linked.filter((l) => Array.isArray(l.kind_choices) && l.kind_choices.length);
   const ambiguous = turn.result?.ambiguous || [];
-  const shownLatency = latency ?? turn.elapsedSeconds;
-  const runMode = turn.fromCache ? "Recorded demonstration"
-    : turn.result?.outcome === "model_unavailable" || turn.stage === "fallback" ? "Model unavailable"
-    : running && turn.stage === "parsing" ? "Reading question"
-    : turn.planArrived || turn.steps.length || turn.answer ? "Live execution" : running ? "Starting" : null;
-
   const retry = (
     <button type="button" className="btn btn-secondary retry-btn" onClick={onRetry} disabled={!canAsk} data-testid="ask-retry">
       Try again
@@ -171,9 +164,6 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
         </p>
       )}
 
-      {!chat && runMode && <div className="ask-run-mode" data-testid="ask-run-mode">
-        <span>{runMode}</span>{!running && shownLatency != null && <span>{shownLatency.toFixed(1)} s {turn.fromCache ? "original run" : "elapsed"}</span>}
-      </div>}
       {!chat && <ExecutionTrace turn={turn} model={model} idPrefix={idPrefix} selectedStep={selectedStep} onStepEvidence={onStepEvidence} />}
 
       {turn.status === "ambiguous" && ambiguous.length > 0 && (
@@ -202,8 +192,8 @@ export const Turn: React.FC<TurnProps> = ({ turn, model, idPrefix, selected, lat
           {!chat && <h2>Answer</h2>}
           {!chat && (incomplete || stepFailed) && <p className="answer-partial" data-testid="ask-partial-answer">
             <Icon name="warning" size={16} />
-            <span><strong>{incomplete ? "Partial answer" : "Query failed"}</strong>
-              {incomplete ? " The result covers part of the question. See the trace for each query’s outcome." : " See the failed step in the execution trace."}</span>
+            <span><strong>{incomplete ? "Limited evidence" : "Query failed"}</strong>
+              {incomplete ? " The results cover only part of the question." : " See the failed step in the execution trace."}</span>
           </p>}
           <AnswerBlocks blocks={model.blocks} streaming={!turn.answerDone} onFootnote={onFootnote} onCite={onCite} marks={marks} />
         </div>

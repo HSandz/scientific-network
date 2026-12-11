@@ -360,7 +360,11 @@ export function formatCell(v: unknown, f: CellFormat): string {
     case "score":
       return n == null ? str(v) : formatScore(n);
     default:
-      return Array.isArray(v) ? v.map(str).join(", ") : str(v);
+      if (Array.isArray(v)) return v.map((value) => formatCell(value, "text")).join(", ");
+      if (v && typeof v === "object") {
+        return Object.entries(v).map(([key, value]) => `${key}: ${formatCell(value, "text")}`).join(", ");
+      }
+      return str(v);
   }
 }
 

@@ -158,12 +158,6 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
     scrollToEnd();
   };
 
-  const latencyFor = (question: string, fromCache: boolean, elapsed: number | null, recorded?: number | null) => {
-    if (!fromCache) return elapsed;
-    const demo = demos.find((d) => d.question.trim().toLowerCase() === question.trim().toLowerCase());
-    return demo?.latency_seconds ?? recorded ?? null;
-  };
-
   const limits = demosQuery.data?.limits || DEFAULT_LIMITS;
   const used = conversation?.tokensUsed || 0;
   const full = isFull(used, limits);
@@ -227,20 +221,14 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
             {demosQuery.isLoading ? (
               <p className="loading-line">
                 <span className="spin" aria-hidden="true" />
-                Loading starter questions…
+                Loading suggested questions…
               </p>
             ) : (
               <section className="demo-launcher" aria-labelledby={`${idPrefix}-demo-title`}>
-                <h2 id={`${idPrefix}-demo-title`}>{demos.length ? "Demo library" : "Example questions"}</h2>
+                <h2 id={`${idPrefix}-demo-title`}>Suggested questions</h2>
                 <ul className="starters">
                   {choices.map((s) => {
                     const detail = DEMO_DETAILS[s.key];
-                    const recording = s.demo?.cached ? s.demo.result : null;
-                    const steps = recording?.steps?.length;
-                    const outcome = recording?.outcome;
-                    const caveat = outcome === "partial" ? "Partial answer" : outcome === "ambiguous" ? "Needs a choice"
-                      : outcome === "empty" || outcome === "not_found" ? "No results"
-                      : outcome === "unsupported" ? "Unsupported" : outcome === "error" ? "Query failed" : null;
                     return (
                       <li key={s.key}>
                         <button type="button" onClick={() => launch(s)} data-testid={`demo-btn-${s.key}`} data-starter="true" className="demo-item">
@@ -249,11 +237,6 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
                             {(detail?.title || s.demo?.title) && <strong>{detail?.title || s.demo?.title}</strong>}
                             <span className="demo-question">{s.question}</span>
                             {detail && <span className="demo-description">{detail.description}</span>}
-                            <span className="demo-meta">
-                              <span>{s.demo?.cached ? "Recorded" : "Live"}</span>
-                              {steps != null && <span>{steps} {steps === 1 ? "step" : "steps"}</span>}
-                              {caveat && <span className="demo-caveat">{caveat}</span>}
-                            </span>
                           </span>
                           <Icon name="send" className="demo-send" size={16} />
                         </button>
@@ -273,7 +256,6 @@ export const Conversation: React.FC<ConversationProps> = ({ placement, onCollaps
               model={models[i]}
               selectedStep={i === selectedIndex ? evidenceStep : null}
               selected={!docked && i === selectedIndex && turns.length > 1}
-              latency={latencyFor(t.question, t.fromCache, t.elapsedSeconds, (t.result as any)?.latency_s)}
               onSelect={() => selectTurn(t.id)}
               onFootnote={(n) => onOpenEvidence(t.id, n)}
               onStepEvidence={(step) => onOpenEvidence(t.id, undefined, step)}

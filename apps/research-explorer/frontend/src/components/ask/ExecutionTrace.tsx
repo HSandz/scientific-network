@@ -25,7 +25,7 @@ export const ExecutionTrace: React.FC<{
   const running = turn.status === "running";
   const outcome = turn.result?.outcome;
   const settled = turn.status === "ambiguous" ? "Needs a choice"
-    : outcome === "partial" ? "Partial answer"
+    : outcome === "partial" ? "Limited evidence"
     : turn.status === "error" ? "Interrupted"
     : outcome === "error" ? "Query failed"
     : outcome === "model_unavailable" ? "Model unavailable"
@@ -44,7 +44,7 @@ export const ExecutionTrace: React.FC<{
       <button type="button" className="plan-title" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
         <Icon name="network" size={18} />
         <span className="trace-heading">Execution trace</span>
-        <span className="elapsed">{running ? turn.fromCache ? "Replaying" : "In progress" : settled}</span>
+        <span className="elapsed">{running ? "In progress" : settled}</span>
         <Icon name="chevronDown" size={16} strokeWidth={2} className="chev" />
       </button>
       <ol id={listId} className="trace-list" hidden={!open}>
@@ -57,7 +57,7 @@ export const ExecutionTrace: React.FC<{
           const dependencies = ex?.depends_on;
           const hasRows = n != null && model.stepTables.some((table) => table.step === n);
           const label = step.key === "resolve" && turn.status === "ambiguous" ? "Needs a choice"
-            : step.state === "active" && turn.fromCache ? "Replaying"
+            : step.state === "active" && turn.fromCache ? "Loading"
             : step.state === "pending" && !running ? "Unreported" : LABEL[step.state];
 
           return (
