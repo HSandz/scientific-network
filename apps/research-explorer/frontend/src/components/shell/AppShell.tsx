@@ -41,6 +41,7 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, candidate,
   const moreRef = useRef<HTMLDivElement>(null);
 
   const active: PageKey = route.page;
+  const brandName = candidate ? "Candidate staging" : "Research Network Explorer";
 
   useEffect(() => {
     setOverflowOpen(false);
@@ -102,9 +103,9 @@ export const AppShell: React.FC<AppShellProps> = ({ route, fullBleed, candidate,
       </a>
 
       <header className="topbar">
-        <a className="brand" href="/" onClick={(e) => linkClick(e, "/")} data-testid="brand-home">
+        <a className="brand" href="/" onClick={(e) => linkClick(e, "/")} data-testid="brand-home" aria-label={`${brandName} home`}>
           <BrandMark size={20} />
-          <span className="brand-name">{candidate ? "Candidate staging" : "Research Network Explorer"}</span>
+          <span className="brand-name">{brandName}</span>
         </a>
 
         <nav className="topnav" aria-label="Main">

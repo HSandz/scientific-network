@@ -179,14 +179,5 @@ export const Icon: React.FC<{ name: IconName; className?: string; size?: number;
 );
 
 export const BrandMark: React.FC<{ size?: number }> = ({ size = 22 }) => (
-  <span
-    aria-hidden="true"
-    className="inline-block shrink-0"
-    style={{
-      width: size,
-      height: size,
-      borderRadius: size / 4.4,
-      background: "linear-gradient(90deg, var(--cool) 0 33%, var(--neutral) 33% 66%, var(--heat) 66%)",
-    }}
-  />
+  <img src="/navigator-icon.png" alt="" className="shrink-0" width={size} height={size} />
 );
