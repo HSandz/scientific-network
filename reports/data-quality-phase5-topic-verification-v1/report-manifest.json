@@ -1,0 +1,34 @@
+{
+  "assignment_manifest_sha256": "3aaf3554dd96a5da6746911b8c0f07dd7dcdc25f064063ff33a2a812820b3a9c",
+  "input_sha256": {
+    "configs/evaluation-phase5-v5.yaml": "a362645595b098854039449e460a1b7769063aadfe8e10ba5285115e69605b61",
+    "configs/topics-release-v1.yaml": "7df4f6ad223a777be91db05f3567eaac904b0deba36d84dcaac08cff5d725ee4",
+    "data/processed/data-quality-phase5-v5/frozen-sample-ids.json": "a8058afd2381f6405e4e9d79904572ff97f1b7c72b7657f158111c89bc811e9f",
+    "data/processed/data-quality-phase5-v5/packets/paper_reference/blind_reference_packets.jsonl": "8dc7b8c72d0b927151093880e083ff5603ee0adc4b94cd703d8fd37463c097d1",
+    "data/processed/data-quality-phase5-v5/packets/paper_reference/prediction_comparator_inputs.jsonl": "da5ccf32bdd7e73da5e8615642a8e6902afeca555907c4df55c66c77f84b3445",
+    "data/processed/enriched-graph-phase3-v1-candidate/graph.json": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648",
+    "reports/data-quality-phase5-main-parallel-v1/main-summary.json": "56aaca3df70b6cec14b57c879191522e73a6fb0916aa31a5bc3b4f32a39296ce",
+    "reports/data-quality-phase5-main-parallel-v1/report-manifest.json": "4250b046180c82a10bed91a31e693eb1297d8940df14ee6f047db783df0662f6",
+    "reports/data-quality-phase5-v5/artifact-manifest.json": "59d9dcc2c020d2459ab9409da98c60173f0d866c31f0ead365e5b699528c058d",
+    "reports/data-quality-phase5-v5/sample-manifest.json": "80ad849099fa25f83faa6b4be593f2336aa3677332b15b7e46c1a5ebceb9d224",
+    "reports/runs/phase5-main-parallel-v1/run-manifest.json": "b399d38c18288acd94b04e0297b0ebd2f5e3afb13d005cd7750a7b24cc7c32e8",
+    "src/scientific_network/evaluation/phase5_metrics.py": "6a340ab8d2ba2f22062539ef8a476a8f0bbc2b8e0f890e7546ed6cc905445eaa",
+    "src/scientific_network/evaluation/phase5_parallel.py": "dd6f8287195a757a1587a8ad263641ea302ec43898d39c725ddc3f512f410d61",
+    "src/scientific_network/evaluation/phase5_pilot.py": "3240714efa6f3b3c28360eb96cc6e5a049b3192469b7dc93d96ca8dd51220c57",
+    "src/scientific_network/evaluation/phase5_topic_protocol.py": "adb4de2bd3529b01b2b82b63f59c01fd2f65c78bc0a5ee41be7d9583c2435327",
+    "src/scientific_network/evaluation/phase5_topic_scoring.py": "4c880f42fe680cedcebbd507af14a349ea02ec9067bda903e5b43857d3b173d5",
+    "src/scientific_network/evaluation/phase5_topic_verification.py": "e59de501c63ba110bef67661a3e85dc02a760d6644c74d76c8dcd1408b71db20",
+    "uv.lock": "5cb7fdeaae840cfb737eb046a03af324a711cbf8b8656f17bc1ccf76e4a227f8"
+  },
+  "output_sha256": {
+    "topic-verification-report.md": "046113e03936ae0535826871b97696c5a0557f734cb43308d8be6dda310db029",
+    "topic-verification-summary.json": "bc661b360ea24b617c6fa05aceb7ac04af94c9dee89d34934df5fc7e66ca8139"
+  },
+  "prompt_sha256": "04ae257bb1f982844ab0bfa6162a7864d1b5f94d2f1eefee9b856afa0867cad0",
+  "run_id": "phase5-topic-assignment-verification-v1",
+  "run_manifest_sha256": "f59c7bf886c42ee3121e54d67ff9e0f2ec59df5aa42537062cf875afcad6accc",
+  "schema_sha256": "0eaaff828579e8d720e5f5f0adcce93ba00ff83982dd0c66c78cfa6b53bbf7fa",
+  "scored_at_utc": "2026-12-11T03:21:28.601964+00:00",
+  "verified_accepted_review_count": 297,
+  "verified_accepted_snapshot_sha256": "5255d8bcf624a9faf35d4dc89033fe84a7c8b397c068bdeb2a2c0c1a561761c3"
+}

@@ -635,8 +635,8 @@ def test_10_external_sessions_reserve_capacity_and_ignore_override_auditable(tmp
     assert 5001 in pids
 
 
-def test_11_hard_quota_global_pause_and_explicit_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """11. Hard quota from one provider -> global pause across all providers; resume requires explicit command."""
+def test_11_hard_quota_provider_pause_and_explicit_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """11. Hard quota pauses only that provider; other providers finish; explicit resume required."""
     run_dir = _seed_synthetic_run(tmp_path, n_claims=3, n_papers=0)
     monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
 
@@ -665,7 +665,10 @@ def test_11_hard_quota_global_pause_and_explicit_resume(tmp_path: Path, monkeypa
     )
     sched = p5p.ParallelScheduler(opts, adapter=adapter, quota_probe_fn=lambda f: {"provider": f, "status": "ok"})
     st = sched.run()
-    assert st["global_state"] == "PAUSED_QUOTA"
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["claude"]["provider_status"] == "PAUSED_QUOTA"
+    assert st["providers"]["gpt"]["completed"] == 3
+    assert st["providers"]["gemini"]["completed"] == 3
 
     # Attempting to start without explicit resume must fail
     with pytest.raises(RuntimeError, match="globally paused"):
@@ -712,7 +715,7 @@ def test_12_429_transient_rate_limit_backoff_per_provider(tmp_path: Path, monkey
 
 
 def test_13_401_403_auth_blocked_no_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """13. 401/403 -> auth blocked + global pause, no login or fallback."""
+    """13. 401/403 -> only affected provider paused, no login or fallback."""
     run_dir = _seed_synthetic_run(tmp_path, n_claims=2, n_papers=0)
     monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
 
@@ -740,7 +743,10 @@ def test_13_401_403_auth_blocked_no_fallback(tmp_path: Path, monkeypatch: pytest
         allow_unproven_isolation_for_tests=True,
     )
     st = p5p.ParallelScheduler(opts, adapter=adapter, quota_probe_fn=lambda f: {"provider": f, "status": "ok"}).run()
-    assert st["global_state"] == "PAUSED_AUTH"
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["gemini"]["provider_status"] == "PAUSED_AUTH"
+    assert st["providers"]["gpt"]["completed"] == 2
+    assert st["providers"]["claude"]["completed"] == 2
     assert st["providers"]["gemini"]["auth_blocked"] >= 1
 
 
@@ -1685,3 +1691,223 @@ def test_44_agy_structured_quota_checks_gemini_group(monkeypatch):
         return p5p.probe_provider_quota("gemini")["status"]
     assert fake_usage(0, 1) == "exhausted"
     assert fake_usage(0.5, 0) == "ok"
+
+
+def test_45_structured_claude_quota_ignores_uuid_and_retains_reset():
+    now = datetime(2026, 12, 10, 16, 1, 5, tzinfo=timezone.utc)
+    response = {
+        "type": "result", "is_error": True, "api_error_status": 429,
+        "api_error_type": "rate_limit_error", "terminal_reason": "api_error",
+        "uuid": "test-403-401-random", "duration_ms": 403,
+        "result": "You've hit your 5-hour limit · resets 1:50am (Asia/Ho_Chi_Minh)",
+    }
+    category, detail, _ = p5p.classify_error(
+        exit_code=1, stdout_text=json.dumps(response), stderr_text="", timed_out=False, now_dt=now,
+    )
+    assert category == "HARD_QUOTA_EXHAUSTED"
+    assert detail.endswith("reset_at_utc=2026-12-10T18:50:00+00:00")
+    response["result"] = "Too many requests, retry-after: 12"
+    assert p5p.classify_error(exit_code=1, stdout_text=json.dumps(response), stderr_text="", timed_out=False) == (
+        "TRANSIENT_RATE_LIMIT", "rate_limited_429", 12,
+    )
+    response.update(api_error_status=403, api_error_type="permission_error", result="Forbidden")
+    assert p5p.classify_error(exit_code=1, stdout_text=json.dumps(response), stderr_text="", timed_out=False)[0] == "AUTH_OR_BILLING_BLOCKED"
+    good = {"type": "result", "is_error": False, "result": "Evidence 403 429 quota exhausted", "uuid": "401"}
+    assert p5p.classify_error(exit_code=0, stdout_text=json.dumps(good), stderr_text="", timed_out=False, parse_or_schema_error="invalid evidence") == (
+        "INVALID_SCHEMA", "invalid evidence", None,
+    )
+
+
+def test_46_resume_does_not_release_known_future_quota(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    run_dir = _seed_synthetic_run(tmp_path, n_claims=3, n_papers=0)
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
+    now = datetime(2026, 12, 10, 16, 1, tzinfo=timezone.utc)
+    reset = "2026-12-10T18:50:00+00:00"
+    def handler(**kw: Any) -> dict[str, Any]:
+        if kw["provider"] == "claude":
+            raw = json.dumps({
+                "type": "result", "is_error": True, "api_error_status": 429,
+                "api_error_type": "rate_limit_error",
+                "result": "You've hit your 5-hour limit · resets 1:50am (Asia/Ho_Chi_Minh)",
+            })
+            path = kw["attempt_dir"] / f"{kw['attempt_id']}.stdout.raw"
+            p5p.atomic_write_private_text(path, raw)
+            return {
+                "provider": "claude", "exit_code": 1, "timed_out": False, "terminated_by_stop": False,
+                "started_at_utc": p5p._utc_iso(now), "finished_at_utc": p5p._utc_iso(now),
+                "raw_stdout_path": str(path), "raw_stdout_sha256": sha256_file(path),
+                "raw_stderr_path": None, "stdout_text": raw, "stderr_text": "",
+                "model_id": "opus", "reported_models": ["opus"], "session_id": None,
+                "token_usage": None, "tool_use_detected": False, "tool_events": [], "output_text": "",
+            }
+        return _ok_handler(**kw, delay=0.01)
+    opts = SchedulerOptions(run_dir=run_dir, repo_root=tmp_path, execute_main_benchmark=True,
+                            confirm_run_id="synth-run-v1", target_slots_per_provider=1,
+                            proc_root=_make_fake_proc_root(tmp_path, []), allow_unproven_isolation_for_tests=True)
+    adapter = _FakeAdapter(handler)
+    st = p5p.ParallelScheduler(opts, adapter=adapter, quota_probe_fn=lambda f: {"provider": f, "status": "ok"}, clock_fn=lambda: now).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["claude"]["quota_reset_at_utc"] == reset
+    assert st["providers"]["claude"]["completed"] == 0
+    assert st["providers"]["gpt"]["completed"] == 3 and st["providers"]["gemini"]["completed"] == 3
+    opts.resume = True
+    before_adapter = _FakeAdapter(_ok_handler)
+    st = p5p.ParallelScheduler(opts, adapter=before_adapter, quota_probe_fn=lambda f: {"provider": f, "status": "unknown"}, clock_fn=lambda: now).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS" and not before_adapter.calls
+    assert st["providers"]["claude"]["quota_reset_at_utc"] == reset
+    after_adapter = _FakeAdapter(_ok_handler)
+    after = datetime(2026, 12, 10, 18, 51, tzinfo=timezone.utc)
+    st = p5p.ParallelScheduler(opts, adapter=after_adapter, quota_probe_fn=lambda f: {"provider": f, "status": "ok"}, clock_fn=lambda: after).run()
+    assert st["global_state"] == "COMPLETED"
+    assert len(after_adapter.calls) == 3
+
+
+def test_47_exhausted_preflight_probe_only_blocks_affected_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    run_dir = _seed_synthetic_run(tmp_path, n_claims=2, n_papers=0)
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
+    opts = SchedulerOptions(run_dir=run_dir, repo_root=tmp_path, execute_main_benchmark=True,
+                            confirm_run_id="synth-run-v1", proc_root=_make_fake_proc_root(tmp_path, []),
+                            allow_unproven_isolation_for_tests=True)
+    adapter = _FakeAdapter(_ok_handler)
+    st = p5p.ParallelScheduler(opts, adapter=adapter, quota_probe_fn=lambda f: {"provider": f, "status": "exhausted" if f == "claude" else "ok"}).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["claude"]["provider_status"] == "PAUSED_QUOTA"
+    assert st["providers"]["claude"]["pending"] == 2
+    assert st["providers"]["gpt"]["completed"] == 2 and st["providers"]["gemini"]["completed"] == 2
+    assert len(adapter.calls) == 4
+
+
+def test_48_permanent_failure_stops_only_affected_provider_with_pending_items(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    run_dir = _seed_synthetic_run(tmp_path, n_claims=3, n_papers=0)
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
+    class Adapter(_FakeAdapter):
+        def __init__(self):
+            super().__init__(_ok_handler)
+
+        def invoke_streaming(self, **kw: Any) -> dict[str, Any]:
+            if kw["provider"] == "gpt":
+                raise FileNotFoundError("missing fake binary")
+            return super().invoke_streaming(**kw)
+    opts = SchedulerOptions(run_dir=run_dir, repo_root=tmp_path, execute_main_benchmark=True,
+                            confirm_run_id="synth-run-v1", target_slots_per_provider=1,
+                            proc_root=_make_fake_proc_root(tmp_path, []), allow_unproven_isolation_for_tests=True)
+    st = p5p.ParallelScheduler(opts, adapter=Adapter(), quota_probe_fn=lambda f: {"provider": f, "status": "ok"}).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["gpt"]["provider_status"] == "PAUSED_ERROR"
+    assert st["providers"]["gpt"]["permanent_failure"] == 1
+    assert st["providers"]["gpt"]["pending"] == 2
+    assert st["providers"]["claude"]["completed"] == 3 and st["providers"]["gemini"]["completed"] == 3
+
+
+def test_49_unresolved_unknown_outcome_holds_only_affected_provider_across_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    run_dir = _seed_synthetic_run(tmp_path, n_claims=3, n_papers=0)
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
+    def handler(**kw: Any) -> dict[str, Any]:
+        if kw["provider"] == "gpt":
+            path = kw["attempt_dir"] / f"{kw['attempt_id']}.stdout.raw"
+            p5p.atomic_write_private_text(path, "")
+            return {
+                "provider": "gpt", "exit_code": -9, "timed_out": True, "terminated_by_stop": False,
+                "started_at_utc": p5p._utc_iso(), "finished_at_utc": p5p._utc_iso(),
+                "raw_stdout_path": str(path), "raw_stdout_sha256": sha256_file(path),
+                "raw_stderr_path": None, "stdout_text": "", "stderr_text": "",
+                "model_id": "gpt-6.2-sol", "reported_models": [], "session_id": None,
+                "token_usage": None, "tool_use_detected": False, "tool_events": [], "output_text": "",
+            }
+        return _ok_handler(**kw, delay=0.01)
+    opts = SchedulerOptions(run_dir=run_dir, repo_root=tmp_path, execute_main_benchmark=True,
+                            confirm_run_id="synth-run-v1", target_slots_per_provider=1,
+                            proc_root=_make_fake_proc_root(tmp_path, []), allow_unproven_isolation_for_tests=True)
+    adapter = _FakeAdapter(handler)
+    st = p5p.ParallelScheduler(opts, adapter=adapter, quota_probe_fn=lambda f: {"provider": f, "status": "ok"}).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert st["providers"]["gpt"]["unknown_outcome"] == 1
+    assert st["providers"]["gpt"]["pending"] == 2
+    assert st["providers"]["gpt"]["provider_status"] == "PAUSED_ERROR"
+    assert st["providers"]["claude"]["completed"] == 3 and st["providers"]["gemini"]["completed"] == 3
+    opts.resume = True
+    adapter2 = _FakeAdapter(_ok_handler)
+    st = p5p.ParallelScheduler(opts, adapter=adapter2, quota_probe_fn=lambda f: {"provider": f, "status": "ok"}).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert not adapter2.calls
+
+
+def test_50_late_transient_error_cannot_override_hard_quota_hold(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    run_dir = _seed_synthetic_run(tmp_path, n_claims=3, n_papers=0)
+    monkeypatch.setattr(p5p, "verify_canonical_v5_strict", lambda *_a, **_k: {})
+    barrier = threading.Barrier(2)
+    lock = threading.Lock()
+    claude_calls = []
+    def handler(**kw: Any) -> dict[str, Any]:
+        if kw["provider"] != "claude":
+            return _ok_handler(**kw, delay=0.01)
+        with lock:
+            claude_calls.append(kw["item_id"])
+            n = len(claude_calls)
+        barrier.wait(timeout=4)
+        if n == 1:
+            raw = json.dumps({"type": "result", "is_error": True, "api_error_status": 429,
+                "api_error_type": "rate_limit_error", "result": "You've hit your 5-hour limit · resets 1:50am (Asia/Ho_Chi_Minh)"})
+        else:
+            time.sleep(0.15)
+            raw = json.dumps({"type": "result", "is_error": True, "api_error_status": 429,
+                "api_error_type": "rate_limit_error", "result": "Too many requests", "retry_after": 1})
+        path = kw["attempt_dir"] / f"{kw['attempt_id']}.stdout.raw"
+        p5p.atomic_write_private_text(path, raw)
+        return {
+            "provider": "claude", "exit_code": 1, "timed_out": False, "terminated_by_stop": False,
+            "started_at_utc": p5p._utc_iso(), "finished_at_utc": p5p._utc_iso(),
+            "raw_stdout_path": str(path), "raw_stdout_sha256": sha256_file(path),
+            "raw_stderr_path": None, "stdout_text": raw, "stderr_text": "",
+            "model_id": "opus", "reported_models": ["opus"], "session_id": None,
+            "token_usage": None, "tool_use_detected": False, "tool_events": [], "output_text": "",
+        }
+    now = datetime(2026, 12, 10, 16, 1, tzinfo=timezone.utc)
+    opts = SchedulerOptions(run_dir=run_dir, repo_root=tmp_path, execute_main_benchmark=True,
+                            confirm_run_id="synth-run-v1", target_slots_per_provider=2,
+                            proc_root=_make_fake_proc_root(tmp_path, []), allow_unproven_isolation_for_tests=True)
+    st = p5p.ParallelScheduler(opts, adapter=_FakeAdapter(handler),
+                              quota_probe_fn=lambda f: {"provider": f, "status": "ok"},
+                              clock_fn=lambda: now).run()
+    assert st["global_state"] == "PAUSED_PROVIDERS"
+    assert len(claude_calls) == 2
+    assert st["providers"]["claude"]["provider_status"] == "PAUSED_QUOTA"
+    assert st["providers"]["claude"]["quota_reset_at_utc"] == "2026-12-10T18:50:00+00:00"
+    assert st["providers"]["claude"]["quota_paused"] == 1
+    assert st["providers"]["claude"]["retryable"] == 1
+    assert st["providers"]["claude"]["pending"] == 1
+    assert st["providers"]["gpt"]["completed"] == 3 and st["providers"]["gemini"]["completed"] == 3
+
+
+def test_51_agy_individual_quota_rejection_parses_relative_reset_from_attempt_finish():
+    finished = datetime(2026, 12, 10, 16, 51, 36, 660681, tzinfo=timezone.utc)
+    stdout = json.dumps({
+        "event": "result",
+        "result": {
+            "conversation_id": "synthetic-gemini-quota-session",
+            "status": "ERROR",
+            "response": "",
+            "error": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1h2m41s.",
+            "duration_seconds": 0,
+            "num_turns": 1,
+            "usage": {"input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "cache_read_tokens": 0, "total_tokens": 0},
+            "finished_reason": "error",
+        },
+    })
+    category, detail, retry_after = p5p.classify_error(
+        exit_code=3, stdout_text=stdout, stderr_text="", timed_out=False, now_dt=finished,
+    )
+    assert category == "HARD_QUOTA_EXHAUSTED"
+    assert detail.endswith("reset_at_utc=2026-12-10T17:54:17.660681+00:00")
+    assert retry_after is None
+
+
+def test_52_gemini_quota_probe_ignores_exhausted_unrelated_provider_group(monkeypatch: pytest.MonkeyPatch):
+    import subprocess
+    payload = {"command": {"data": {"groups": [
+        {"name": "Gemini Models", "buckets": [{"id": "gemini-5h", "remaining_fraction": 0.4, "status": "available"}]},
+        {"name": "Claude and GPT models", "buckets": [{"id": "third-party-5h", "remaining_fraction": 0.0, "status": "exhausted"}]},
+    ]}}}
+    monkeypatch.setattr(p5p.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps(payload), ""))
+    result = p5p.probe_provider_quota("gemini")
+    assert result["status"] == "ok"

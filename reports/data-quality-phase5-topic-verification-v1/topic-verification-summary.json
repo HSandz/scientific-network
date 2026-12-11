@@ -1,0 +1,3049 @@
+{
+  "accepted_reviews": 297,
+  "agreement": {
+    "complete_triplets": 99,
+    "fleiss_expected_agreement": 0.5534696006076477,
+    "fleiss_kappa": 0.7436275007616532,
+    "fleiss_observed_agreement": 0.8855218855218855,
+    "fleiss_withheld_reason": null,
+    "pairwise": {
+      "claude/gemini": {
+        "cohens_kappa": 0.8240000000000001,
+        "observed_agreement": 0.9191919191919192,
+        "paired_n": 99,
+        "withheld_reason": null
+      },
+      "gpt/claude": {
+        "cohens_kappa": 0.7432814710042431,
+        "observed_agreement": 0.8888888888888888,
+        "paired_n": 99,
+        "withheld_reason": null
+      },
+      "gpt/gemini": {
+        "cohens_kappa": 0.6644067796610169,
+        "observed_agreement": 0.8484848484848485,
+        "paired_n": 99,
+        "withheld_reason": null
+      }
+    },
+    "reviewers": {
+      "claude": {
+        "NOT_SUPPORTED": 31,
+        "SUPPORTED": 67,
+        "UNVERIFIABLE": 1
+      },
+      "gemini": {
+        "NOT_SUPPORTED": 37,
+        "SUPPORTED": 62,
+        "UNVERIFIABLE": 0
+      },
+      "gpt": {
+        "NOT_SUPPORTED": 28,
+        "SUPPORTED": 70,
+        "UNVERIFIABLE": 1
+      }
+    },
+    "unanimity_rate": 0.8282828282828283,
+    "unanimous_n": 82
+  },
+  "counts": {
+    "assignments": 99,
+    "assignments_per_paper": {
+      "0": 14,
+      "1": 75,
+      "2": 9,
+      "3": 2
+    },
+    "papers": 100,
+    "papers_with_topics": 86,
+    "papers_without_topics": 14,
+    "taxonomy_leaves": 16
+  },
+  "effort": "low",
+  "graph_version": "enriched-eb4276f1526b",
+  "model_pins": {
+    "claude": "claude-opus-5-5",
+    "gemini": "gemini-4-neon-low",
+    "gpt": "gpt-6.2-sol"
+  },
+  "planned_reviews": 297,
+  "provenance_limits": {
+    "gemini": "Tool isolation is unguaranteed. Detected tool activity is rejected.",
+    "gpt": "The CLI may expose only the configured alias."
+  },
+  "run_id": "phase5-topic-assignment-verification-v1",
+  "scored_at_utc": "2026-12-11T03:21:28.601964+00:00",
+  "sensitivity": {
+    "majority_2_of_3": {
+      "overall": {
+        "counts": {
+          "DECIDED": 98,
+          "NOT_SUPPORTED": 31,
+          "PENDING": 0,
+          "SUPPORTED": 67,
+          "TOTAL": 99,
+          "UNRESOLVED": 0,
+          "UNVERIFIABLE": 1
+        },
+        "unweighted": {
+          "conditional_verified_precision": {
+            "denominator": 98,
+            "estimate": 0.6836734693877551,
+            "numerator": 67,
+            "withheld_reason": null
+          },
+          "confirmed_support_rate": {
+            "denominator": 99,
+            "estimate": 0.6767676767676768,
+            "numerator": 67,
+            "withheld_reason": null
+          },
+          "unresolved_rate": {
+            "denominator": 99,
+            "estimate": 0.0,
+            "numerator": 0,
+            "withheld_reason": null
+          },
+          "unverifiable_rate": {
+            "denominator": 99,
+            "estimate": 0.010101010101010102,
+            "numerator": 1,
+            "withheld_reason": null
+          },
+          "verification_coverage": {
+            "denominator": 99,
+            "estimate": 0.98989898989899,
+            "numerator": 98,
+            "withheld_reason": null
+          }
+        },
+        "weighted": {
+          "conditional_verified_precision": {
+            "ci_95": [
+              0.5903027906865542,
+              0.8006386978320778
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.695470744259316,
+            "se": 0.053658105150050296,
+            "singleton_noncensus_strata": []
+          },
+          "confirmed_support_rate": {
+            "ci_95": [
+              0.5851837134985437,
+              0.7932369915759191
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.6892103525372314,
+            "se": 0.05307579111618199,
+            "singleton_noncensus_strata": []
+          },
+          "unresolved_rate": {
+            "ci_95": null,
+            "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+            "estimate": 0.0,
+            "se": 0.0,
+            "singleton_noncensus_strata": []
+          },
+          "unverifiable_rate": {
+            "ci_95": [
+              0.0,
+              0.0266132808848243
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.009001660779781737,
+            "se": 0.008985685575837503,
+            "singleton_noncensus_strata": []
+          },
+          "verification_coverage": {
+            "ci_95": [
+              0.9733867191151758,
+              1.0
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.9909983392202184,
+            "se": 0.008985685575837501,
+            "singleton_noncensus_strata": []
+          }
+        }
+      },
+      "per_topic": {
+        "topic:causal-inference": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 1,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Causal inference",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5,
+              "se": 0.37983836688695577,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5,
+              "se": 0.37983836688695577,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:computer-vision": {
+          "counts": {
+            "DECIDED": 4,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 4,
+            "TOTAL": 4,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Computer vision",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:efficient-systems": {
+          "counts": {
+            "DECIDED": 7,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 7,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Efficient machine learning systems",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 1.0,
+              "numerator": 7,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.35798493234380047,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082801995019682,
+              "se": 0.17872535920111396,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.35798493234380047,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082801995019682,
+              "se": 0.17872535920111396,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:generative-modeling": {
+          "counts": {
+            "DECIDED": 7,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 7,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Generative modeling",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 1.0,
+              "numerator": 7,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.5158653126601613,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7901268576924694,
+              "se": 0.13993193099243056,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.5158653126601613,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7901268576924694,
+              "se": 0.13993193099243056,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:graph-ml": {
+          "counts": {
+            "DECIDED": 6,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 6,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Graph machine learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 6,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 6,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 6,
+              "estimate": 1.0,
+              "numerator": 6,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.6876614188803882,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.892667149163791,
+              "se": 0.10459668233725815,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.6876614188803882,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.892667149163791,
+              "se": 0.10459668233725815,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:multi-agent": {
+          "counts": {
+            "DECIDED": 3,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 3,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Multi-agent systems",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 3,
+              "estimate": 0.6666666666666666,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 3,
+              "estimate": 0.6666666666666666,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 3,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 3,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 3,
+              "estimate": 1.0,
+              "numerator": 3,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.33138570893545655,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7655982383166137,
+              "se": 0.22154107565555806,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.33138570893545655,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7655982383166137,
+              "se": 0.22154107565555806,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:multimodal": {
+          "counts": {
+            "DECIDED": 6,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 7,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 1
+          },
+          "name": "Multimodal learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.14285714285714285,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 0.8571428571428571,
+              "numerator": 6,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.4110791923547903,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7831813836839996,
+              "se": 0.18985154536731488,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.30762558156193154,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6772962018115395,
+              "se": 0.18861092508103347,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": [
+                0.0,
+                0.3816133203860289
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.1351987982329046,
+              "se": 0.12572400518418228,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.6183866796139711,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8648012017670954,
+              "se": 0.12572400518418228,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:nlp-language-models": {
+          "counts": {
+            "DECIDED": 4,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 3,
+            "TOTAL": 4,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Natural language processing and language models",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.24577265078669758,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082627426303305,
+              "se": 0.23596866855294066,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.24577265078669758,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082627426303305,
+              "se": 0.23596866855294066,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:optimization-theory": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Optimization and learning theory",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:planning-reasoning": {
+          "counts": {
+            "DECIDED": 5,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 4,
+            "TOTAL": 5,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Planning and reasoning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 5,
+              "estimate": 0.8,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 5,
+              "estimate": 0.8,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 5,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 5,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 5,
+              "estimate": 1.0,
+              "numerator": 5,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.5133581927670868,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8285417130970953,
+              "se": 0.1608108734732556,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.5133581927670868,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8285417130970953,
+              "se": 0.1608108734732556,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:probabilistic-bayesian": {
+          "counts": {
+            "DECIDED": 4,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 4,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Probabilistic and Bayesian learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 4,
+              "estimate": 0.5,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 0.5,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.05476199594073511,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5469062827724283,
+              "se": 0.2510986378901166,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.05476199594073511,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5469062827724283,
+              "se": 0.2510986378901166,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:reinforcement-learning": {
+          "counts": {
+            "DECIDED": 8,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 7,
+            "TOTAL": 8,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Reinforcement learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 8,
+              "estimate": 0.875,
+              "numerator": 7,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 8,
+              "estimate": 0.875,
+              "numerator": 7,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 8,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 8,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 8,
+              "estimate": 1.0,
+              "numerator": 8,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.5339984174452558,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8331576460324961,
+              "se": 0.15263506418840864,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.5339984174452558,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8331576460324961,
+              "se": 0.15263506418840864,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:representation-learning": {
+          "counts": {
+            "DECIDED": 29,
+            "NOT_SUPPORTED": 17,
+            "PENDING": 0,
+            "SUPPORTED": 12,
+            "TOTAL": 29,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Representation learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 29,
+              "estimate": 0.41379310344827586,
+              "numerator": 12,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 29,
+              "estimate": 0.41379310344827586,
+              "numerator": 12,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 29,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 29,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 29,
+              "estimate": 1.0,
+              "numerator": 29,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.2313528100214347,
+                0.6092887883378953
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.42032079917966503,
+              "se": 0.09641401099652122,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.2313528100214347,
+                0.6092887883378953
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.42032079917966503,
+              "se": 0.09641401099652122,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:retrieval-recommendation": {
+          "counts": {
+            "DECIDED": 0,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 0,
+            "TOTAL": 0,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Information retrieval and recommendation",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "confirmed_support_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "unresolved_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "unverifiable_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "verification_coverage": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            }
+          }
+        },
+        "topic:robotics-embodied": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 1,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Robotics and embodied AI",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.47893607601403126,
+              "se": 0.35191304086081926,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.47893607601403126,
+              "se": 0.35191304086081926,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:trustworthy-ml": {
+          "counts": {
+            "DECIDED": 9,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 9,
+            "TOTAL": 9,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Trustworthy machine learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 9,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 9,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        }
+      }
+    },
+    "unanimous_3_of_3": {
+      "overall": {
+        "counts": {
+          "DECIDED": 82,
+          "NOT_SUPPORTED": 24,
+          "PENDING": 0,
+          "SUPPORTED": 58,
+          "TOTAL": 99,
+          "UNRESOLVED": 17,
+          "UNVERIFIABLE": 0
+        },
+        "unweighted": {
+          "conditional_verified_precision": {
+            "denominator": 82,
+            "estimate": 0.7073170731707317,
+            "numerator": 58,
+            "withheld_reason": null
+          },
+          "confirmed_support_rate": {
+            "denominator": 99,
+            "estimate": 0.5858585858585859,
+            "numerator": 58,
+            "withheld_reason": null
+          },
+          "unresolved_rate": {
+            "denominator": 99,
+            "estimate": 0.1717171717171717,
+            "numerator": 17,
+            "withheld_reason": null
+          },
+          "unverifiable_rate": {
+            "denominator": 99,
+            "estimate": 0.0,
+            "numerator": 0,
+            "withheld_reason": null
+          },
+          "verification_coverage": {
+            "denominator": 99,
+            "estimate": 0.8282828282828283,
+            "numerator": 82,
+            "withheld_reason": null
+          }
+        },
+        "weighted": {
+          "conditional_verified_precision": {
+            "ci_95": [
+              0.5941088354665587,
+              0.8313983507362954
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.712753593101427,
+            "se": 0.06053415193887392,
+            "singleton_noncensus_strata": []
+          },
+          "confirmed_support_rate": {
+            "ci_95": [
+              0.4849307314029794,
+              0.7033321682254847
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.594131449814232,
+            "se": 0.05571567603926095,
+            "singleton_noncensus_strata": []
+          },
+          "unresolved_rate": {
+            "ci_95": [
+              0.08196328422525531,
+              0.2508926829289214
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.16642798357708838,
+            "se": 0.04309502624440033,
+            "singleton_noncensus_strata": []
+          },
+          "unverifiable_rate": {
+            "ci_95": null,
+            "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+            "estimate": 0.0,
+            "se": 0.0,
+            "singleton_noncensus_strata": []
+          },
+          "verification_coverage": {
+            "ci_95": [
+              0.7491073170710786,
+              0.9180367157747448
+            ],
+            "ci_withheld_reason": null,
+            "estimate": 0.8335720164229117,
+            "se": 0.04309502624440033,
+            "singleton_noncensus_strata": []
+          }
+        }
+      },
+      "per_topic": {
+        "topic:causal-inference": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 1,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Causal inference",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5,
+              "se": 0.37983836688695577,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5,
+              "se": 0.37983836688695577,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:computer-vision": {
+          "counts": {
+            "DECIDED": 3,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 3,
+            "TOTAL": 4,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Computer vision",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 3,
+              "estimate": 1.0,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.25,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.20906187046855762,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6930771854041151,
+              "se": 0.24695112703774588,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.7909381295314425
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.306922814595885,
+              "se": 0.24695112703774588,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.20906187046855762,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6930771854041151,
+              "se": 0.24695112703774588,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:efficient-systems": {
+          "counts": {
+            "DECIDED": 5,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 3,
+            "TOTAL": 7,
+            "UNRESOLVED": 2,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Efficient machine learning systems",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 5,
+              "estimate": 0.6,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.42857142857142855,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.2857142857142857,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.12190115648556599,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5772608501243608,
+              "se": 0.23233064343560086,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.019052332711794184,
+                0.7776489904712699
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.39835066159153204,
+              "se": 0.19352311158347535,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.6771706376723643
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.30992953791043626,
+              "se": 0.187371351034345,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.3228293623276357,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6900704620895637,
+              "se": 0.187371351034345,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:generative-modeling": {
+          "counts": {
+            "DECIDED": 6,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 4,
+            "TOTAL": 7,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Generative modeling",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 6,
+              "estimate": 0.6666666666666666,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.5714285714285714,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.14285714285714285,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 0.8571428571428571,
+              "numerator": 6,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.45974941614623016,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7619514158462508,
+              "se": 0.15418752695649077,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.3628564118641829,
+                0.9806772075253873
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6717668096947851,
+              "se": 0.15761024195712167,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.3416418333706716
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.11836004799768415,
+              "se": 0.11392137158346057,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.6583581666293283,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8816399520023158,
+              "se": 0.11392137158346057,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:graph-ml": {
+          "counts": {
+            "DECIDED": 5,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 6,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Graph machine learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 5,
+              "estimate": 1.0,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 6,
+              "estimate": 0.16666666666666666,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 6,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.6876614188803882,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.892667149163791,
+              "se": 0.10459668233725815,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.3123385811196119
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.10733285083620914,
+              "se": 0.10459668233725813,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.6876614188803882,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.892667149163791,
+              "se": 0.10459668233725815,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:multi-agent": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 3,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Multi-agent systems",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 3,
+              "estimate": 0.6666666666666666,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 3,
+              "estimate": 0.3333333333333333,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 3,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 3,
+              "estimate": 0.6666666666666666,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.33138570893545655,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7655982383166137,
+              "se": 0.22154107565555806,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.6686142910645434
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.23440176168338633,
+              "se": 0.22154107565555806,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.33138570893545655,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7655982383166137,
+              "se": 0.22154107565555806,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:multimodal": {
+          "counts": {
+            "DECIDED": 6,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 5,
+            "TOTAL": 7,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Multimodal learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 6,
+              "estimate": 0.8333333333333334,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 7,
+              "estimate": 0.7142857142857143,
+              "numerator": 5,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 7,
+              "estimate": 0.14285714285714285,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 7,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 7,
+              "estimate": 0.8571428571428571,
+              "numerator": 6,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.4110791923547903,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7831813836839996,
+              "se": 0.18985154536731488,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.30762558156193154,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6772962018115395,
+              "se": 0.18861092508103347,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.3816133203860289
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.1351987982329046,
+              "se": 0.12572400518418228,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.6183866796139711,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8648012017670954,
+              "se": 0.12572400518418228,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:nlp-language-models": {
+          "counts": {
+            "DECIDED": 4,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 3,
+            "TOTAL": 4,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Natural language processing and language models",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 0.75,
+              "numerator": 3,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.24577265078669758,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082627426303305,
+              "se": 0.23596866855294066,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.24577265078669758,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7082627426303305,
+              "se": 0.23596866855294066,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:optimization-theory": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Optimization and learning theory",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:planning-reasoning": {
+          "counts": {
+            "DECIDED": 5,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 4,
+            "TOTAL": 5,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Planning and reasoning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 5,
+              "estimate": 0.8,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 5,
+              "estimate": 0.8,
+              "numerator": 4,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 5,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 5,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 5,
+              "estimate": 1.0,
+              "numerator": 5,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.5133581927670868,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8285417130970953,
+              "se": 0.1608108734732556,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.5133581927670868,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8285417130970953,
+              "se": 0.1608108734732556,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:probabilistic-bayesian": {
+          "counts": {
+            "DECIDED": 4,
+            "NOT_SUPPORTED": 2,
+            "PENDING": 0,
+            "SUPPORTED": 2,
+            "TOTAL": 4,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Probabilistic and Bayesian learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 4,
+              "estimate": 0.5,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 4,
+              "estimate": 0.5,
+              "numerator": 2,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 4,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 4,
+              "estimate": 1.0,
+              "numerator": 4,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.05476199594073511,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5469062827724283,
+              "se": 0.2510986378901166,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.05476199594073511,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.5469062827724283,
+              "se": 0.2510986378901166,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:reinforcement-learning": {
+          "counts": {
+            "DECIDED": 7,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 6,
+            "TOTAL": 8,
+            "UNRESOLVED": 1,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Reinforcement learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 7,
+              "estimate": 0.8571428571428571,
+              "numerator": 6,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 8,
+              "estimate": 0.75,
+              "numerator": 6,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 8,
+              "estimate": 0.125,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 8,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 8,
+              "estimate": 0.875,
+              "numerator": 7,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.4538308829797182,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7997469569390515,
+              "se": 0.17649103590059573,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.307241777335793,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.6663152920649922,
+              "se": 0.18320413924007037,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.0,
+                0.4660015825547442
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.1668423539675039,
+              "se": 0.15263506418840864,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.5339984174452558,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.8331576460324961,
+              "se": 0.15263506418840864,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:representation-learning": {
+          "counts": {
+            "DECIDED": 20,
+            "NOT_SUPPORTED": 12,
+            "PENDING": 0,
+            "SUPPORTED": 8,
+            "TOTAL": 29,
+            "UNRESOLVED": 9,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Representation learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 20,
+              "estimate": 0.4,
+              "numerator": 8,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 29,
+              "estimate": 0.27586206896551724,
+              "numerator": 8,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 29,
+              "estimate": 0.3103448275862069,
+              "numerator": 9,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 29,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 29,
+              "estimate": 0.6896551724137931,
+              "numerator": 20,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.1959412081764606,
+                0.6451688486544878
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.42055502841547415,
+              "se": 0.11460099369719991,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.12335503129833131,
+                0.4707453335825325
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.2970501824404319,
+              "se": 0.08862160351526141,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": [
+                0.11936769482509307,
+                0.46797444891467704
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.29367107186988506,
+              "se": 0.08893192855566469,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": [
+                0.5320255510853229,
+                0.880632305174907
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.7063289281301149,
+              "se": 0.08893192855566469,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:retrieval-recommendation": {
+          "counts": {
+            "DECIDED": 0,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 0,
+            "TOTAL": 0,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Information retrieval and recommendation",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "confirmed_support_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "unresolved_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "unverifiable_rate": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            },
+            "verification_coverage": {
+              "denominator": 0,
+              "estimate": null,
+              "numerator": 0,
+              "withheld_reason": "zero_candidate_assignments"
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_candidate_assignments",
+              "estimate": null,
+              "se": null
+            }
+          }
+        },
+        "topic:robotics-embodied": {
+          "counts": {
+            "DECIDED": 2,
+            "NOT_SUPPORTED": 1,
+            "PENDING": 0,
+            "SUPPORTED": 1,
+            "TOTAL": 2,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Robotics and embodied AI",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 2,
+              "estimate": 0.5,
+              "numerator": 1,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 2,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 2,
+              "estimate": 1.0,
+              "numerator": 2,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.47893607601403126,
+              "se": 0.35191304086081926,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": [
+                0.0,
+                1.0
+              ],
+              "ci_withheld_reason": null,
+              "estimate": 0.47893607601403126,
+              "se": 0.35191304086081926,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        },
+        "topic:trustworthy-ml": {
+          "counts": {
+            "DECIDED": 9,
+            "NOT_SUPPORTED": 0,
+            "PENDING": 0,
+            "SUPPORTED": 9,
+            "TOTAL": 9,
+            "UNRESOLVED": 0,
+            "UNVERIFIABLE": 0
+          },
+          "name": "Trustworthy machine learning",
+          "unweighted": {
+            "conditional_verified_precision": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            },
+            "confirmed_support_rate": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            },
+            "unresolved_rate": {
+              "denominator": 9,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "unverifiable_rate": {
+              "denominator": 9,
+              "estimate": 0.0,
+              "numerator": 0,
+              "withheld_reason": null
+            },
+            "verification_coverage": {
+              "denominator": 9,
+              "estimate": 1.0,
+              "numerator": 9,
+              "withheld_reason": null
+            }
+          },
+          "weighted": {
+            "conditional_verified_precision": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "confirmed_support_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unresolved_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "unverifiable_rate": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 0.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            },
+            "verification_coverage": {
+              "ci_95": null,
+              "ci_withheld_reason": "zero_observed_linearized_variance_in_noncensus_design",
+              "estimate": 1.0,
+              "se": 0.0,
+              "singleton_noncensus_strata": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "taxonomy_version": "taxonomy-release-v1",
+  "text_scope": "title_and_approved_abstract"
+}

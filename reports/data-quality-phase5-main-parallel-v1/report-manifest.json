@@ -1,0 +1,23 @@
+{
+  "input_sha256": {
+    "data/processed/data-quality-phase5-v5/frozen-sample-ids.json": "a8058afd2381f6405e4e9d79904572ff97f1b7c72b7657f158111c89bc811e9f",
+    "data/processed/data-quality-phase5-v5/packets/paper_reference/blind_reference_packets.jsonl": "8dc7b8c72d0b927151093880e083ff5603ee0adc4b94cd703d8fd37463c097d1",
+    "data/processed/data-quality-phase5-v5/packets/paper_reference/prediction_comparator_inputs.jsonl": "da5ccf32bdd7e73da5e8615642a8e6902afeca555907c4df55c66c77f84b3445",
+    "reports/data-quality-phase5-v5/artifact-manifest.json": "59d9dcc2c020d2459ab9409da98c60173f0d866c31f0ead365e5b699528c058d",
+    "reports/data-quality-phase5-v5/scorecard.json": "59cf2a34dd22e46435940316a8023bdd860cb240dd7ba34926439e8f1c4df3e3",
+    "reports/runs/phase5-main-parallel-v1/majority/claims_majority.json": "42678c5e731bd771af2ba63c5e61dc8d6461e53bcc2cc92f293d83c7272e285a",
+    "reports/runs/phase5-main-parallel-v1/majority/papers_majority.json": "be82ee245dd6da1bc4d09d913a46f785f2880e59dcf5b4bf91a75c3489f36cdd",
+    "reports/runs/phase5-main-parallel-v1/run-manifest.json": "b399d38c18288acd94b04e0297b0ebd2f5e3afb13d005cd7750a7b24cc7c32e8",
+    "reports/runs/phase5-main-parallel-v1/scoring/accepted-hash-index.json": "37fffd9665db2c7b2b86f34904dc5a9de9c8b94e1e86c94339f657261ee71c5a",
+    "reports/runs/phase5-main-parallel-v1/scoring/claim-majority-reference-with-evidence.json": "0d60ad46f4a7d35944a0aef9a94e90ac2757e5eddd278b525c2ff39cbccd8213",
+    "reports/runs/phase5-main-parallel-v1/scoring/paper-majority-reference-with-support.json": "5d508b5fbbd023e258c57ab9dce8a3dc20bd4bc52a514962081cb032361afcd7",
+    "scripts/phase5_score_main.py": "fc04daa6798c033044ec1f84c8c404db9f152ac48092500db088c79300dabb80",
+    "src/scientific_network/evaluation/phase5_metrics.py": "6a340ab8d2ba2f22062539ef8a476a8f0bbc2b8e0f890e7546ed6cc905445eaa"
+  },
+  "new_model_calls": 0,
+  "output_sha256": {
+    "main-report.md": "a41640f8313eda36264f3a23b8a3cc14c35a81e66871899eb593a50762b332c1",
+    "main-summary.json": "56aaca3df70b6cec14b57c879191522e73a6fb0916aa31a5bc3b4f32a39296ce"
+  },
+  "run_id": "phase5-main-parallel-v1"
+}

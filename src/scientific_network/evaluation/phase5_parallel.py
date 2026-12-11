@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
@@ -1454,10 +1455,13 @@ class ParallelRunDB:
                 self._conn.execute(
                     """
                     UPDATE provider_state
-                    SET quota_status = ?, quota_detail = ?, updated_at_utc = ?
+                    SET quota_status = ?, quota_detail = ?, updated_at_utc = ?,
+                        status = CASE WHEN ? = 'exhausted' THEN 'PAUSED_QUOTA' ELSE status END,
+                        pause_reason = CASE WHEN ? = 'exhausted' THEN 'quota_probe_exhausted' ELSE pause_reason END
                     WHERE run_id = ? AND reviewer_family = ?
+                      AND status NOT IN ('PAUSED_QUOTA', 'PAUSED_AUTH')
                     """,
-                    (quota_status, quota_detail, now, run_id, reviewer_family),
+                    (quota_status, quota_detail, now, quota_status, quota_status, run_id, reviewer_family),
                 )
                 self._conn.execute("COMMIT")
             except BaseException:
@@ -1516,6 +1520,14 @@ class ParallelRunDB:
                     (run_id, reviewer_family),
                 ).fetchone()
                 if pstate is None or pstate["status"] in {"PAUSED_QUOTA", "PAUSED_AUTH"}:
+                    self._conn.execute("ROLLBACK")
+                    return None
+                fatal = self._conn.execute(
+                    "SELECT 1 FROM provider_items WHERE run_id = ? AND reviewer_family = ? "
+                    "AND state IN ('UNKNOWN_OUTCOME', 'PERMANENT_FAILURE') LIMIT 1",
+                    (run_id, reviewer_family),
+                ).fetchone()
+                if fatal is not None:
                     self._conn.execute("ROLLBACK")
                     return None
                 if pstate["status"] == "PAUSED_RATE_LIMIT":
@@ -1954,14 +1966,21 @@ class ParallelRunDB:
                     self._conn.execute(
                         """
                         UPDATE provider_state
-                        SET status = ?, quota_status = ?, quota_detail = ?, updated_at_utc = ?
+                        SET status = ?, quota_status = ?, quota_detail = ?,
+                            pause_reason = ?, updated_at_utc = ?, circuit_open_until_utc = NULL,
+                            backoff_until_utc = CASE
+                                WHEN ? IS NULL THEN backoff_until_utc
+                                WHEN backoff_until_utc IS NULL OR backoff_until_utc < ? THEN ?
+                                ELSE backoff_until_utc END
                         WHERE run_id = ? AND reviewer_family = ?
                         """,
                         (
                             provider_pause_status,
                             "exhausted" if error_category == "HARD_QUOTA_EXHAUSTED" else "auth_blocked",
                             error_detail[:300],
+                            error_category,
                             now,
+                            provider_backoff_until_utc, provider_backoff_until_utc, provider_backoff_until_utc,
                             run_id,
                             reviewer_family,
                         ),
@@ -1970,14 +1989,19 @@ class ParallelRunDB:
                     self._conn.execute(
                         """
                         UPDATE provider_state
-                        SET backoff_until_utc = ?, consecutive_rate_limits = consecutive_rate_limits + 1, updated_at_utc = ?
+                        SET backoff_until_utc = CASE
+                              WHEN backoff_until_utc IS NULL OR backoff_until_utc < ? THEN ?
+                              ELSE backoff_until_utc END,
+                            consecutive_rate_limits = consecutive_rate_limits + 1, updated_at_utc = ?
                         WHERE run_id = ? AND reviewer_family = ?
+                          AND status NOT IN ('PAUSED_QUOTA', 'PAUSED_AUTH')
                         """,
-                        (provider_backoff_until_utc, now, run_id, reviewer_family),
+                        (provider_backoff_until_utc, provider_backoff_until_utc, now, run_id, reviewer_family),
                     )
                     if circuit_breaker_threshold is not None and circuit_open_until_utc is not None:
                         ps_row = self._conn.execute(
-                            "SELECT consecutive_rate_limits FROM provider_state WHERE run_id = ? AND reviewer_family = ?",
+                            "SELECT consecutive_rate_limits FROM provider_state WHERE run_id = ? AND reviewer_family = ? "
+                            "AND status NOT IN ('PAUSED_QUOTA', 'PAUSED_AUTH')",
                             (run_id, reviewer_family),
                         ).fetchone()
                         if ps_row is not None and int(ps_row["consecutive_rate_limits"]) >= circuit_breaker_threshold:
@@ -1985,12 +2009,14 @@ class ParallelRunDB:
                                 """
                                 UPDATE provider_state
                                 SET status = 'PAUSED_RATE_LIMIT',
-                                    circuit_open_until_utc = ?,
+                                    circuit_open_until_utc = CASE
+                                      WHEN circuit_open_until_utc IS NULL OR circuit_open_until_utc < ? THEN ?
+                                      ELSE circuit_open_until_utc END,
                                     pause_reason = 'rate_limit_circuit_breaker',
                                     updated_at_utc = ?
                                 WHERE run_id = ? AND reviewer_family = ?
                                 """,
-                                (circuit_open_until_utc, now, run_id, reviewer_family),
+                                (circuit_open_until_utc, circuit_open_until_utc, now, run_id, reviewer_family),
                             )
                             self._log_event(
                                 run_id,
@@ -2163,8 +2189,15 @@ class ParallelRunDB:
                 self._conn.execute("ROLLBACK")
                 raise
 
-    def clear_pause_for_resume(self, run_id: str) -> None:
-        now = _utc_iso()
+    def clear_pause_for_resume(self, run_id: str, *, now_dt: datetime | None = None) -> None:
+        """Explicit resume releases only expired/manual provider holds.
+
+        A known future quota reset is a not-before time, not permission to
+        retry early. Other providers retain their own backoff and can run.
+        UNKNOWN_OUTCOME and permanent failures are never reset here.
+        """
+        now_d = now_dt or _utc_now()
+        now = _utc_iso(now_d)
         with self._lock:
             self._begin_immediate()
             try:
@@ -2176,22 +2209,38 @@ class ParallelRunDB:
                     """,
                     (now, run_id),
                 )
-                self._conn.execute(
-                    """
-                    UPDATE provider_state
-                    SET status = 'READY', backoff_until_utc = NULL, circuit_open_until_utc = NULL, pause_reason = NULL, updated_at_utc = ?
-                    WHERE run_id = ?
-                    """,
-                    (now, run_id),
-                )
-                self._conn.execute(
-                    """
-                    UPDATE provider_items
-                    SET state = 'PENDING', next_eligible_at_utc = NULL, updated_at_utc = ?
-                    WHERE run_id = ? AND state IN ('QUOTA_PAUSED', 'AUTH_BLOCKED')
-                    """,
-                    (now, run_id),
-                )
+                held = self._conn.execute(
+                    "SELECT reviewer_family, status, backoff_until_utc FROM provider_state "
+                    "WHERE run_id = ? AND status IN ('PAUSED_QUOTA', 'PAUSED_AUTH')",
+                    (run_id,),
+                ).fetchall()
+                for row in held:
+                    family = row["reviewer_family"]
+                    until = row["backoff_until_utc"]
+                    if until and _parse_iso(until) > now_d:
+                        self._log_event(run_id, "PROVIDER_HOLD_RETAINED", reviewer_family=family,
+                                        detail={"status": row["status"], "not_before_utc": until}, now_utc=now)
+                        continue
+                    self._conn.execute(
+                        """
+                        UPDATE provider_state
+                        SET status = 'READY', quota_status = 'unknown', quota_detail = NULL,
+                            backoff_until_utc = NULL, circuit_open_until_utc = NULL,
+                            pause_reason = NULL, consecutive_rate_limits = 0, updated_at_utc = ?
+                        WHERE run_id = ? AND reviewer_family = ?
+                        """,
+                        (now, run_id, family),
+                    )
+                    self._conn.execute(
+                        """
+                        UPDATE provider_items
+                        SET state = 'PENDING', next_eligible_at_utc = NULL, updated_at_utc = ?
+                        WHERE run_id = ? AND reviewer_family = ? AND state IN ('QUOTA_PAUSED', 'AUTH_BLOCKED')
+                        """,
+                        (now, run_id, family),
+                    )
+                    self._log_event(run_id, "PROVIDER_HOLD_RELEASED", reviewer_family=family,
+                                    detail={"previous_status": row["status"]}, now_utc=now)
                 self._log_event(run_id, "RUN_RESUMED", now_utc=now)
                 self._conn.execute("COMMIT")
             except BaseException:
@@ -2599,41 +2648,174 @@ def probe_provider_quota(
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {"provider": provider, "status": "unknown", "reason": f"probe_unavailable:{type(exc).__name__}"}
 
-    combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    combined = (proc.stdout or "") + "\\n" + (proc.stderr or "")
     low = combined.lower()
-    if any(tok in low for tok in ("exhausted", "quota exceeded", "usage limit reached", "0% remaining")):
-        return {"provider": provider, "status": "exhausted", "reason": "agy_usage_reported_exhausted"}
     if proc.returncode == 0 and proc.stdout.strip():
         try:
             payload = json.loads(proc.stdout)
-            if isinstance(payload, dict):
-                # AGY usage JSON includes command.data.groups[].buckets[].remaining_fraction.
-                # Check only the Gemini Models group; a depleted unrelated group must not block Gemini.
-                command = payload.get("command")
-                data = command.get("data") if isinstance(command, dict) else None
-                groups = data.get("groups") if isinstance(data, dict) else None
-                if isinstance(groups, list):
-                    gemini_groups = [
-                        g for g in groups if isinstance(g, dict)
-                        and str(g.get("name", "")).strip().casefold() == "gemini models"
-                    ]
-                    for group in gemini_groups:
-                        for bucket in group.get("buckets") or []:
-                            if not isinstance(bucket, dict):
-                                continue
-                            fraction = bucket.get("remaining_fraction")
-                            if isinstance(fraction, (int, float)) and not isinstance(fraction, bool) and fraction <= 0:
-                                return {"provider": provider, "status": "exhausted", "reason": "agy_gemini_bucket_empty"}
-                # Redact any account/email/token fields
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            # AGY usage JSON can include unrelated Claude/GPT provider groups.
+            # Only the Gemini Models group is relevant to this reviewer queue.
+            command = payload.get("command")
+            data = command.get("data") if isinstance(command, dict) else None
+            groups = data.get("groups") if isinstance(data, dict) else None
+            if isinstance(groups, list):
+                gemini_groups = [
+                    g for g in groups if isinstance(g, dict)
+                    and str(g.get("name", "")).strip().casefold() == "gemini models"
+                ]
+                if not gemini_groups:
+                    return {"provider": provider, "status": "unknown", "reason": "gemini_models_group_missing"}
+                gemini_text = json.dumps(gemini_groups).lower()
+                if any(tok in gemini_text for tok in ("exhausted", "quota exceeded", "usage limit reached", "0% remaining")):
+                    return {"provider": provider, "status": "exhausted", "reason": "agy_gemini_usage_reported_exhausted"}
+                for group in gemini_groups:
+                    for bucket in group.get("buckets") or []:
+                        if not isinstance(bucket, dict):
+                            continue
+                        fraction = bucket.get("remaining_fraction")
+                        if isinstance(fraction, (int, float)) and not isinstance(fraction, bool) and fraction <= 0:
+                            return {"provider": provider, "status": "exhausted", "reason": "agy_gemini_bucket_empty"}
                 safe_summary = {
                     k: v for k, v in payload.items()
                     if k.lower() not in {"account", "email", "token", "access_token", "refresh_token", "user", "user_id"}
                 }
                 return {"provider": provider, "status": "ok", "redacted_summary": safe_summary}
-        except json.JSONDecodeError:
-            pass
-        return {"provider": provider, "status": "ok", "reason": "agy_usage_ok"}
+            # Unknown JSON schema: do not infer quota from unrelated groups.
+            return {"provider": provider, "status": "unknown", "reason": "agy_usage_schema_unrecognized"}
+        # Non-JSON CLI output: fall back to explicit textual quota diagnostics.
+        if any(tok in low for tok in ("exhausted", "quota exceeded", "usage limit reached", "0% remaining")):
+            return {"provider": provider, "status": "exhausted", "reason": "agy_usage_text_reported_exhausted"}
+        return {"provider": provider, "status": "unknown", "reason": "agy_usage_non_json"}
+    if any(tok in low for tok in ("exhausted", "quota exceeded", "usage limit reached", "0% remaining")):
+        return {"provider": provider, "status": "exhausted", "reason": "agy_usage_reported_exhausted"}
     return {"provider": provider, "status": "unknown", "reason": f"agy_usage_rc_{proc.returncode}"}
+
+
+def _cli_error_diagnostics(
+    stdout_text: str, stderr_text: str,
+) -> tuple[list[str], set[int], set[str], bool]:
+    """Extract diagnostics from explicit CLI error envelopes and plain error text.
+
+    Claude JSON includes random UUIDs and token/timing fields; Codex and AGY
+    use event streams. Only inspect whitelisted diagnostic fields of an
+    actual error event, never arbitrary serialized values or answer text.
+    """
+    messages: list[str] = []
+    statuses: set[int] = set()
+    types: set[str] = set()
+    structured_error = False
+    status_keys = ("api_error_status", "status_code", "http_status", "http_status_code", "status")
+    type_keys = ("api_error_type", "error_type", "code", "type")
+    error_names = {"error", "api_error", "turn.failed", "turn.error", "error_result", "failed", "failure"}
+    def status_value(value: Any) -> int | None:
+        if isinstance(value, int) and not isinstance(value, bool) and 400 <= value <= 599:
+            return value
+        if isinstance(value, str) and re.fullmatch(r"[45]\d{2}", value.strip()):
+            return int(value.strip())
+        return None
+    def read_fields(obj: dict[str, Any], depth: int = 0) -> None:
+        if depth > 3:
+            return
+        for key in status_keys:
+            code = status_value(obj.get(key))
+            if code is not None:
+                statuses.add(code)
+        for key in type_keys:
+            value = obj.get(key)
+            if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", value):
+                types.add(value.lower())
+                code = status_value(value)
+                if code is not None:
+                    statuses.add(code)
+        for key in ("message", "detail", "error_description", "result", "response", "error", "api_error"):
+            value = obj.get(key)
+            if isinstance(value, str):
+                messages.append(value)
+            elif isinstance(value, dict):
+                read_fields(value, depth + 1)
+        for key in ("retry_after", "retry_after_seconds"):
+            value = obj.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0:
+                messages.append(f"Retry-After: {int(value)}")
+        headers = obj.get("headers")
+        if isinstance(headers, dict):
+            for key, value in headers.items():
+                if str(key).lower() == "retry-after" and re.fullmatch(r"\d+", str(value)):
+                    messages.append(f"Retry-After: {value}")
+    def inspect(obj: Any) -> None:
+        nonlocal structured_error
+        if not isinstance(obj, dict):
+            return
+        event = str(obj.get("event") or obj.get("type") or "").lower()
+        result = obj.get("result")
+        result_status = str(result.get("status", "")).lower() if isinstance(result, dict) else ""
+        if (
+            obj.get("is_error") is True
+            or event in error_names
+            or any(status_value(obj.get(k)) is not None for k in status_keys)
+            or (event == "result" and result_status in {"error", "failed", "failure", "cancelled"})
+        ):
+            structured_error = True
+            read_fields(obj)
+    for text in (stdout_text, stderr_text):
+        if not text.strip():
+            continue
+        try:
+            inspect(json.loads(text))
+        except (ValueError, TypeError):
+            for line in text.splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    inspect(json.loads(line))
+                except (ValueError, TypeError):
+                    messages.append(line)
+    # Plain-text HTTP codes must be in explicit status/error context.
+    for message in messages:
+        for match in re.finditer(
+            r"(?i)\b(?:http(?:/[\d.]+)?|status(?:[_ ]code)?|error(?: code)?|api(?: error)?(?: status)?)\s*[:=]?\s*([45]\d{2})\b|^\s*(?:error:\s*)?([45]\d{2})\b",
+            message,
+        ):
+            statuses.add(int(match.group(1) or match.group(2)))
+    return messages, statuses, types, structured_error
+
+
+def _quota_reset_at(message: str, now_dt: datetime) -> str | None:
+    """Parse an explicit relative duration or local clock time with IANA timezone."""
+    relative = re.search(
+        r"\bresets?\s+in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?",
+        message, re.IGNORECASE,
+    )
+    if relative and any(relative.groups()):
+        hours, minutes, seconds = (int(x or 0) for x in relative.groups())
+        if hours > 0 or minutes > 0 or seconds > 0:
+            return _utc_iso(now_dt.astimezone(timezone.utc) + timedelta(
+                hours=hours, minutes=minutes, seconds=seconds
+            ))
+    match = re.search(
+        r"\bresets?\s+(?:at\s+)?(\d{1,2}):(\d{2})\s*(am|pm)?\s*\(([A-Za-z0-9_+\-/]+)\)",
+        message, re.IGNORECASE,
+    )
+    if not match:
+        return None
+    hour, minute, suffix, zone = match.groups()
+    try:
+        tz = ZoneInfo(zone)
+        h, m = int(hour), int(minute)
+        if suffix:
+            if not 1 <= h <= 12:
+                return None
+            h = h % 12 + (12 if suffix.lower() == "pm" else 0)
+        local_now = now_dt.astimezone(tz)
+        reset = local_now.replace(hour=h, minute=m, second=0, microsecond=0)
+        if reset <= local_now:
+            reset += timedelta(days=1)
+        return _utc_iso(reset.astimezone(timezone.utc))
+    except (ValueError, ZoneInfoNotFoundError):
+        return None
 
 
 def classify_error(
@@ -2644,37 +2826,61 @@ def classify_error(
     timed_out: bool,
     parse_or_schema_error: str | None = None,
     tool_use_detected: bool = False,
+    now_dt: datetime | None = None,
 ) -> tuple[str, str, int | None]:
-    """Conservatively classify an invocation failure into (category, detail, retry_after_seconds)."""
-    combined = f"{stdout_text}\n{stderr_text}"
-    low = combined.lower()
-
+    """Classify genuine CLI diagnostics, with hard quota before transient 429s."""
     if tool_use_detected:
         return ("PERMANENT_FAILURE", "tool_use_or_workdir_leakage_detected", None)
 
-    if any(tok in low for tok in (
-        "weekly limit", "daily limit", "monthly limit", "quota exhausted", "quota exceeded",
-        "usage limit reached", "insufficient_quota", "credits exhausted", "out of credits",
-    )):
-        return ("HARD_QUOTA_EXHAUSTED", "hard_quota_or_usage_limit_detected", None)
+    messages, statuses, types, structured_error = _cli_error_diagnostics(stdout_text, stderr_text)
+    diagnostic = "\n".join(messages)
+    low = diagnostic.lower()
+    # A successful CLI answer rejected by the schema is not a provider error.
+    if parse_or_schema_error is not None and exit_code == 0 and not structured_error:
+        return ("INVALID_SCHEMA", parse_or_schema_error, None)
 
-    if any(tok in low for tok in (
-        "401", "403", "unauthorized", "authentication failed", "login required",
-        "please login", "invalid api key", "billing", "permission_error", "account suspended",
-    )):
+    # Explicit HTTP auth status takes precedence over unrelated text.
+    if statuses & {401, 403} and 429 not in statuses:
+        return ("AUTH_OR_BILLING_BLOCKED", "structured_or_explicit_auth_status", None)
+
+    hard_quota = (
+        bool(types & {"insufficient_quota", "quota_exhausted", "usage_limit_reached"})
+        or bool(re.search(r"\b(?:\d+[\s-]*hour|five[\s-]*hour|weekly|daily|monthly)\s+(?:usage\s+)?limit\b", low))
+        or any(tok in low for tok in (
+            "quota exhausted", "quota exceeded", "quota reached", "usage limit reached",
+            "insufficient_quota", "credits exhausted", "out of credits",
+        ))
+    )
+    if hard_quota:
+        reset = _quota_reset_at(diagnostic, now_dt or _utc_now())
+        detail = "hard_quota_or_usage_limit_detected"
+        if reset:
+            detail += f";reset_at_utc={reset}"
+        return ("HARD_QUOTA_EXHAUSTED", detail, None)
+
+    if (
+        429 not in statuses
+        and (types & {"authentication_error", "permission_error", "billing_error", "invalid_api_key", "unauthorized"}
+             or any(tok in low for tok in (
+                 "unauthorized", "authentication failed", "login required", "please login",
+                 "invalid api key", "billing error", "billing blocked", "account suspended",
+             )))
+    ):
         return ("AUTH_OR_BILLING_BLOCKED", "auth_or_billing_error_detected", None)
 
-    if any(tok in low for tok in ("429", "rate limit", "rate_limit", "too many requests", "retry-after")):
-        m = re.search(r"retry[-_ ]after\s*[:=]\s*(\d+)", combined, re.IGNORECASE)
-        retry_after = int(m.group(1)) if m else None
+    if 429 in statuses or types & {"rate_limit_error", "rate_limit_exceeded", "too_many_requests"} or any(
+        tok in low for tok in ("rate limit", "rate_limit", "too many requests", "retry-after")
+    ):
+        match = re.search(r"retry[-_ ]after\s*[:=]\s*(\d+)", diagnostic, re.IGNORECASE)
+        retry_after = int(match.group(1)) if match else None
         return ("TRANSIENT_RATE_LIMIT", "rate_limited_429", retry_after)
 
     if timed_out or (exit_code is not None and exit_code < 0):
         return ("UNKNOWN_OUTCOME", "process_timed_out_or_signaled_after_request_started", None)
 
-    if any(tok in low for tok in (
+    if statuses & {502, 503, 504} or any(tok in low for tok in (
         "connection reset", "connection refused", "timed out", "econnreset",
-        "econnrefused", "temporary failure in name resolution", "502", "503", "504",
+        "econnrefused", "temporary failure in name resolution",
         "network error", "socket hang up",
     )):
         return ("NETWORK_TRANSIENT", "transient_network_or_5xx_error", None)
@@ -3841,6 +4047,13 @@ def get_run_status(
 
         inv_p = inventory["providers"][fam]
         ps = pstates.get(fam, {})
+        blocked_items = counts[ITEM_STATE_UNKNOWN_OUTCOME] + counts[ITEM_STATE_PERMANENT_FAILURE]
+        provider_status = ps.get("status", "UNKNOWN")
+        provider_pause_reason = ps.get("pause_reason")
+        if blocked_items and provider_status not in {"PAUSED_QUOTA", "PAUSED_AUTH"}:
+            provider_status = "PAUSED_ERROR"
+            provider_pause_reason = "unresolved_unknown_outcome_or_permanent_failure"
+        held = provider_status in {"PAUSED_QUOTA", "PAUSED_AUTH", "PAUSED_ERROR"}
         by_provider[fam] = {
             "completed": counts[ITEM_STATE_COMPLETED],
             "pending": counts[ITEM_STATE_PENDING],
@@ -3852,10 +4065,17 @@ def get_run_status(
             "permanent_failure": counts[ITEM_STATE_PERMANENT_FAILURE],
             "active_owned_slots": len(active_slots[fam]),
             "external_reserved_slots": inv_p["reserved_external"],
-            "launchable_slots": inv_p["launchable_slots"],
+            "launchable_slots": 0 if held else inv_p["launchable_slots"],
             "heartbeat_ages_seconds": slot_ages,
             "quota_status": ps.get("quota_status", "unknown"),
-            "provider_status": ps.get("status", "UNKNOWN"),
+            "provider_status": provider_status,
+            "provider_pause_reason": provider_pause_reason,
+            "quota_reset_at_utc": (
+                ps["quota_detail"].split(";reset_at_utc=", 1)[1].split(";", 1)[0]
+                if ps.get("status") == "PAUSED_QUOTA" and ";reset_at_utc=" in (ps.get("quota_detail") or "")
+                else None
+            ),
+            "provider_backoff_until_utc": ps.get("backoff_until_utc"),
             "tokens_reported_items": tok_reported,
             "reported_input_tokens": tok_in if tok_reported > 0 else None,
             "reported_output_tokens": tok_out if tok_reported > 0 else None,
@@ -4667,22 +4887,18 @@ class ParallelScheduler:
 
         verify_canonical_v5_strict(self.opts.repo_root, load_parallel_config(self.opts.repo_root / manifest["config_path"]))
         run_row = db.get_run_row(run_id)
-        if run_row["global_state"] in {"PAUSED_QUOTA", "PAUSED_AUTH"}:
-            raise RuntimeError(f"Run is globally paused ({run_row['global_state']}: {run_row['pause_reason']}); use resume after resolving.")
+        if run_row["global_state"] in {"PAUSED_QUOTA", "PAUSED_AUTH", "PAUSED_PROVIDERS"} and not self.opts.resume:
+            raise RuntimeError(f"Run is globally paused ({run_row['global_state']}: {run_row['pause_reason']}); use explicit resume.")
 
-        with db._lock:
-            unk_n = db._conn.execute(
-                "SELECT COUNT(*) FROM provider_items WHERE run_id = ? AND state = 'UNKNOWN_OUTCOME'",
-                (run_id,),
-            ).fetchone()[0]
-        if unk_n > 0:
-            raise RuntimeError(f"Refusing to start: {unk_n} unresolved UNKNOWN_OUTCOME item(s); run reconcile first.")
-
+        if self.opts.resume:
+            db.clear_pause_for_resume(run_id, now_dt=self.clock_fn())
+        states = db.get_provider_states(run_id)
         for fam in REVIEWER_FAMILIES:
+            # Do not overwrite a known quota hold with an unavailable probe.
+            if states[fam]["status"] in {"PAUSED_QUOTA", "PAUSED_AUTH"}:
+                continue
             probe = self.quota_probe_fn(fam)
             db.update_provider_quota_probe(run_id, fam, probe["status"], probe.get("reason"))
-            if probe["status"] == "exhausted":
-                raise RuntimeError(f"Provider {fam} quota probe reported exhausted: {probe}")
 
     def _run_one_worker(
         self,
@@ -4776,13 +4992,17 @@ class ParallelScheduler:
             )
 
             allow_unisolated_gemini = fam == "gemini" and self.opts.accept_unisolated_gemini_risk
-            if res["timed_out"] or res["terminated_by_stop"] or (res["tool_use_detected"] and not allow_unisolated_gemini) or res["exit_code"] != 0:
+            if (res["timed_out"] or res["terminated_by_stop"]
+                    or (res["tool_use_detected"] and not allow_unisolated_gemini)
+                    or res["exit_code"] != 0
+                    or _cli_error_diagnostics(res["stdout_text"], res["stderr_text"])[3]):
                 cat, detail, retry_after = classify_error(
                     exit_code=res["exit_code"],
                     stdout_text=res["stdout_text"],
                     stderr_text=res["stderr_text"],
                     timed_out=res["timed_out"] or res["terminated_by_stop"],
                     tool_use_detected=res["tool_use_detected"] and not allow_unisolated_gemini,
+                    now_dt=self.clock_fn(),
                 )
                 self._handle_classified_failure(db, manifest, claimed, res, cat, detail, retry_after)
                 return
@@ -4821,6 +5041,7 @@ class ParallelScheduler:
                     stderr_text=res["stderr_text"],
                     timed_out=False,
                     parse_or_schema_error=str(exc),
+                    now_dt=self.clock_fn(),
                 )
                 self._handle_classified_failure(db, manifest, claimed, res, cat, detail, retry_after)
                 return
@@ -4948,13 +5169,15 @@ class ParallelScheduler:
         now_d = self.clock_fn()
 
         if category == "HARD_QUOTA_EXHAUSTED":
+            reset = detail.split(";reset_at_utc=", 1)[1] if ";reset_at_utc=" in detail else None
             db.record_failure(
                 run_id=run_id, reviewer_family=fam, item_id=item_id, attempt_id=attempt_id, worker_id=worker_id,
                 new_item_state=ITEM_STATE_QUOTA_PAUSED, error_category=category, error_detail=detail,
                 exit_code=res.get("exit_code"), raw_stdout_path=res.get("raw_stdout_path"),
                 raw_stdout_sha256=res.get("raw_stdout_sha256"), raw_stderr_path=res.get("raw_stderr_path"),
                 session_id=res.get("session_id"), model_id=res.get("model_id"),
-                global_pause_state="PAUSED_QUOTA", provider_pause_status="PAUSED_QUOTA", now_dt=now_d,
+                provider_pause_status="PAUSED_QUOTA", provider_backoff_until_utc=reset,
+                next_eligible_at_utc=reset, now_dt=now_d,
             )
             return
 
@@ -4965,7 +5188,7 @@ class ParallelScheduler:
                 exit_code=res.get("exit_code"), raw_stdout_path=res.get("raw_stdout_path"),
                 raw_stdout_sha256=res.get("raw_stdout_sha256"), raw_stderr_path=res.get("raw_stderr_path"),
                 session_id=res.get("session_id"), model_id=res.get("model_id"),
-                global_pause_state="PAUSED_AUTH", provider_pause_status="PAUSED_AUTH", now_dt=now_d,
+                provider_pause_status="PAUSED_AUTH", now_dt=now_d,
             )
             return
 
@@ -5102,23 +5325,6 @@ class ParallelScheduler:
 
                 db.recover_stale_workers(run_id, proc_root=self.opts.proc_root, only_expired=False)
 
-                if self.opts.resume:
-                    with db._lock:
-                        unk_n = db._conn.execute(
-                            "SELECT COUNT(*) FROM provider_items WHERE run_id = ? AND state = 'UNKNOWN_OUTCOME'",
-                            (run_id,),
-                        ).fetchone()[0]
-                    if unk_n > 0:
-                        raise RuntimeError(
-                            f"Cannot resume with {unk_n} unresolved UNKNOWN_OUTCOME item(s); run reconcile first."
-                        )
-                    for fam in REVIEWER_FAMILIES:
-                        probe = self.quota_probe_fn(fam)
-                        db.update_provider_quota_probe(run_id, fam, probe["status"], probe.get("reason"))
-                        if probe["status"] == "exhausted":
-                            raise RuntimeError(f"Cannot resume: provider {fam} quota probe reported exhausted")
-                    db.clear_pause_for_resume(run_id)
-
                 self._preflight_gate(db, manifest)
                 if self.opts.accept_unisolated_gemini_risk:
                     db.record_gemini_unisolated_risk_acceptance(
@@ -5161,8 +5367,16 @@ class ParallelScheduler:
                     with db._lock:
                         dispatchable_n = db._conn.execute(
                             """
-                            SELECT COUNT(*) FROM provider_items
-                            WHERE run_id = ? AND state IN ('PENDING', 'RETRYABLE_FAILURE', 'RATE_LIMITED', 'INVALID_OUTPUT')
+                            SELECT COUNT(*) FROM provider_items pi
+                            JOIN provider_state ps ON ps.run_id = pi.run_id AND ps.reviewer_family = pi.reviewer_family
+                            WHERE pi.run_id = ?
+                              AND pi.state IN ('PENDING', 'RETRYABLE_FAILURE', 'RATE_LIMITED', 'INVALID_OUTPUT')
+                              AND ps.status NOT IN ('PAUSED_QUOTA', 'PAUSED_AUTH')
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM provider_items blocked
+                                  WHERE blocked.run_id = pi.run_id AND blocked.reviewer_family = pi.reviewer_family
+                                    AND blocked.state IN ('UNKNOWN_OUTCOME', 'PERMANENT_FAILURE')
+                              )
                             """,
                             (run_id,),
                         ).fetchone()[0]
@@ -5284,6 +5498,10 @@ class ParallelScheduler:
                         db.set_run_flags(run_id, global_state="COMPLETED", event_type="RUN_COMPLETED")
                     elif self._stop_event.is_set() or run_row["pause_requested"] or run_row["stop_requested"]:
                         db.set_run_flags(run_id, global_state="PAUSED", pause_reason="operator_or_signal_pause", event_type="RUN_PAUSED")
+                    else:
+                        db.set_run_flags(run_id, global_state="PAUSED_PROVIDERS",
+                                         pause_reason="remaining_providers_held_or_unresolved",
+                                         event_type="RUN_PAUSED_PROVIDERS")
             finally:
                 if threading.current_thread() is threading.main_thread():
                     signal.signal(signal.SIGINT, prev_sigint)

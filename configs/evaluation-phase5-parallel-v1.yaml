@@ -35,8 +35,10 @@ retry_and_failure:
   backoff_max_seconds: 300.0
   max_schema_repair_retries: 1
   auto_retry_unknown_outcome: false
-  hard_quota_global_pause: true
-  auth_error_global_pause: true
+  hard_quota_global_pause: false
+  auth_error_global_pause: false
+  hard_quota_resume_requires_explicit_resume: true
+  fatal_error_provider_pause: true
 
 providers:
   gpt:
