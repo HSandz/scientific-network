@@ -61,8 +61,7 @@ Set `NEO4J_PASSWORD` in `.env`. Use the production-compatible bundle below to ru
 
 ```bash
 curl -fLO https://github.com/HSandz/scientific-network/releases/download/data-v2/research-trend-navigator-data-v2.tar.gz
-curl -fLO https://github.com/HSandz/scientific-network/releases/download/data-v2/SHA256SUMS.txt
-sha256sum -c --ignore-missing SHA256SUMS.txt
+echo 'e08acc2a9cf58d0bf7fb1c02c2834984d21df06c967970ee5d564391620e4a62  research-trend-navigator-data-v2.tar.gz' | sha256sum -c -
 tar -xzf research-trend-navigator-data-v2.tar.gz
 docker compose up -d --wait neo4j-enriched
 BUNDLE="$PWD/research-trend-navigator-data-v2"
