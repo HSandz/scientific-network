@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the versioned Research Trend Navigator data release bundle (local only; never publishes).
+"""Build the versioned Research Trend Navigator data release bundle locally.
 
 Packs the enriched graph v3 (with abstract-sentence evidence excerpts removed), the enrichment,
 quality and analysis outputs, the QA benchmark questions and references, the community reports and
@@ -13,25 +13,32 @@ remaining match.
 Usage (from the repository root):
   uv run python ops/release/build-data-release.py \
       --out-dir reports/runs/WORK-2026-11-26-001/data-release
-Publishing (GitHub release or Zenodo) is a separate, manual step that needs the user's approval.
+Pass --config ops/release/data-v2.json to build the two data-v2 archives.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+from collections import Counter
+from datetime import datetime, timezone
 import gzip
 import hashlib
+from io import TextIOWrapper
 import json
 from pathlib import Path
 import re
 import shutil
 import subprocess
 import tarfile
+from tempfile import TemporaryDirectory
 import time
 from typing import Any, Iterator, TextIO
+from xml.etree import ElementTree
 
-from scientific_network.enrich.graph5 import split_layers, v4_layer_sha256
+from scientific_network.enrich.graph5 import split_layers, v4_layer_sha256, validate_enriched
+from scientific_network.enrich.public_graph import PublicGraphArtifact, read_public_graph
+from scientific_network.graph.validate import validate_graph
 
 RELEASE_ID = "research-trend-navigator-data-v1"
 PUBLIC_GRAPH_PATH = "graph/enriched-graph-v3.public.json.gz"
@@ -160,13 +167,14 @@ def _windows(words: list[str], window: int) -> Iterator[str]:
         yield " ".join(words[i:i + window])
 
 
-def abstract_scan_inputs(window: int = 10) -> tuple[set[str], set[str]]:
+def abstract_scan_inputs(window: int = 10, *, works_path: Path | None = None) -> tuple[set[str], set[str]]:
     """Collect overlapping corpus windows, excluding windows from the same paper's title."""
-    if not WORKS_JSONL.exists():
-        raise SystemExit(f"{WORKS_JSONL} is required for the abstract scan")
+    works_path = works_path or WORKS_JSONL
+    if not works_path.is_file():
+        raise SystemExit(f"{works_path} is required for the abstract scan")
     shingles: set[str] = set()
     titles: set[str] = set()
-    with WORKS_JSONL.open(encoding="utf-8") as fh:
+    with works_path.open(encoding="utf-8") as fh:
         for line in fh:
             o = json.loads(line)
             oa = o.get("openalex") or {}
@@ -235,7 +243,8 @@ def _text_fields(stream: TextIO, suffix: str) -> Iterator[tuple[str, bool]]:
         yield from ((line, False) for line in stream)
 
 
-def abstract_scan(bundle: Path, shingles: set[str], titles: set[str], window: int = 10) -> dict[str, Any]:
+def abstract_scan(bundle: Path, shingles: set[str], titles: set[str], window: int = 10,
+                  *, check_privacy: bool = False) -> dict[str, Any]:
     """Count matches in logical text fields, exempting verified bibliographic titles."""
     hits: dict[str, int] = {}
     for path in sorted(bundle.rglob("*")):
@@ -246,7 +255,12 @@ def abstract_scan(bundle: Path, shingles: set[str], titles: set[str], window: in
         suffix = path.with_suffix("").suffix if compressed else path.suffix
         n = 0
         with opener(path, "rt", encoding="utf-8") as fh:  # type: ignore[operator]
-            for field, is_title in _text_fields(fh, suffix):
+            fields = _text_fields(fh, suffix)
+            if check_privacy and suffix == ".svg":
+                fields = ((s, False) for s in ElementTree.parse(fh).getroot().itertext())
+            for field, is_title in fields:
+                if check_privacy and PRIVATE_TEXT.search(field):
+                    raise ValueError(f"possible private credential or local user path in {path.relative_to(bundle)}")
                 if len(field) < 2 * window - 1:
                     continue
                 words = _TOK.findall(field.lower())
@@ -257,6 +271,276 @@ def abstract_scan(bundle: Path, shingles: set[str], titles: set[str], window: in
             hits[str(path.relative_to(bundle))] = n
     return {"status": "run", "window_words": window, "window_stride_words": 1,
             "abstract_shingles": len(shingles), "files_with_hits": hits}
+
+
+PRIVATE_TEXT = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{25,}|github_pat_[A-Za-z0-9_]{25,}|"
+    r"sk-(?:proj-)?[A-Za-z0-9_-]{25,}|AIza[A-Za-z0-9_-]{30,})\b|"
+    r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?<![\w./])/(?:home|Users)/[\w.-]+/|"
+    r"^(?:session_id|access_token|api_key|authorization|raw_response|system_prompt)$",
+)
+
+
+def redact_replay_excerpts(value: Any) -> int:
+    if isinstance(value, dict):
+        count = sum(redact_replay_excerpts(child) for child in value.values())
+        if excerpt := value.get("excerpt"):
+            value["excerpt"] = None
+            value["excerpt_sha256"] = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
+            return count + 1
+        return count
+    if isinstance(value, list):
+        return sum(redact_replay_excerpts(child) for child in value)
+    return 0
+
+
+def public_graph_v2(spec: dict, dest: Path, release_id: str, titles: set[str]) -> dict:
+    source, base_source = map(Path, (spec["source"], spec["base_source"]))
+    if sha256_file(source) != spec["sha256"] or sha256_file(base_source) != spec["base_sha256"]:
+        raise ValueError(f"source graph SHA-256 mismatch for {release_id}")
+    graph = json.loads(source.read_bytes())
+    base = json.loads(base_source.read_bytes())
+    if (graph["graph_version"] != spec["version"] or graph["base_graph_version"] != spec["base_version"]
+            or graph["base_graph_file_sha256"] != spec["base_sha256"]
+            or base["graph_version"] != spec["base_version"]
+            or graph["base_layer_sha256"] != v4_layer_sha256(base)):
+        raise ValueError(f"source graph lineage mismatch for {release_id}")
+    del base
+    if errors := validate_enriched(graph):
+        raise ValueError(f"invalid source graph: {errors[:5]}")
+    redacted: Counter[str] = Counter()
+    other_hashes = {}
+    for record in graph["evidence"]:
+        excerpt = record.get("excerpt")
+        if not excerpt:
+            continue
+        digest = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
+        record["excerpt"] = None
+        kind = record["kind"]
+        if kind == "inferred_topic":
+            record["excerpt_sha256"] = digest
+        else:
+            # The v1 public importer accepts inline hashes only for topic evidence.
+            other_hashes[record["id"]] = digest
+        redacted[kind] += 1
+    base, _ = split_layers(graph)
+    public_sha = v4_layer_sha256(base)
+    graph["public_release"] = {
+        "release_id": release_id, "derived_from_graph_sha256": spec["sha256"],
+        "base_layer_sha256": public_sha, "evidence_excerpts_redacted": sum(redacted.values()),
+        "other_excerpt_sha256_by_evidence_id": other_hashes,
+    }
+    nodes = Counter(record["label"] for record in graph["nodes"])
+    edges = Counter(record["relation"] for record in graph["edges"])
+    counts = {"nodes": sum(nodes.values()), "edges": sum(edges.values()), "papers": nodes["Paper"],
+              "evidence": len(graph["evidence"]), "base_nodes": len(base["nodes"]),
+              "base_edges": len(base["edges"]), "base_evidence": len(base["evidence"])}
+    if counts != spec["counts"] or any(record.get("excerpt") for record in graph["evidence"]):
+        raise ValueError(f"unexpected source counts or unredacted evidence for {release_id}")
+    titles.update(" ".join(_TOK.findall(n["name"].lower())) for n in graph["nodes"] if n["label"] == "Paper")
+    dest.parent.mkdir()
+    with dest.open("xb") as raw, gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0) as gz:
+        with TextIOWrapper(gz, encoding="utf-8") as fh:
+            json.dump(graph, fh, ensure_ascii=False, separators=(",", ":"))
+    return {
+        **counts, "schema_version": graph["schema_version"], "nodes_by_label": dict(nodes),
+        "edges_by_relation": dict(edges), "evidence_by_kind": dict(Counter(e["kind"] for e in graph["evidence"])),
+        "source_base_layer_sha256": graph["base_layer_sha256"], "public_base_layer_sha256": public_sha,
+        "redacted_excerpts_by_kind": dict(redacted), "sha256": sha256_file(dest),
+    }
+
+
+def verify_public_bundle(bundle: Path) -> dict:
+    manifest = json.loads((bundle / "MANIFEST.json").read_bytes())
+    files = {f["path"]: f for f in manifest["files"]}
+    present = {p.relative_to(bundle).as_posix() for p in bundle.rglob("*") if p.is_file()}
+    if set(files) | {"MANIFEST.json"} != present or len(files) != len(manifest["files"]):
+        raise ValueError("bundle file inventory differs from manifest")
+    for name, record in files.items():
+        path = bundle / name
+        if path.stat().st_size != record["bytes"] or sha256_file(path) != record["sha256"]:
+            raise ValueError(f"bundle member checksum mismatch: {name}")
+    info = manifest["graph"]
+    graph, _, base_sha = read_public_graph(bundle / info["path"], bundle / "MANIFEST.json")
+    if (len(graph["nodes"]) != info["nodes"] or len(graph["edges"]) != info["edges"]
+            or len(graph["evidence"]) != info["evidence"]
+            or sum(n["label"] == "Paper" for n in graph["nodes"]) != info["papers"]
+            or any(record.get("excerpt") for record in graph["evidence"])):
+        raise ValueError("public graph counts or redaction differ from manifest")
+    errors = validate_enriched(graph, public_base_layer_sha256=base_sha, base_validator=lambda base: validate_graph(
+        PublicGraphArtifact.model_validate(base),
+    ))
+    if errors:
+        raise ValueError(f"graph failed public import validation: {errors[:5]}")
+    return manifest
+
+
+def verify_archive(path: Path, manifest_path: Path, release_id: str) -> dict:
+    with TemporaryDirectory() as tmp, tarfile.open(path, "r:gz") as archive:
+        names = set()
+        for member in archive.getmembers():
+            parts = Path(member.name).parts
+            if (not parts or parts[0] != release_id or ".." in parts or member.name in names
+                    or not (member.isfile() or member.isdir())):
+                raise ValueError(f"unexpected archive member: {member.name}")
+            names.add(member.name)
+        archive.extractall(tmp, filter="data")
+        bundle = Path(tmp) / release_id
+        if (bundle / "MANIFEST.json").read_bytes() != manifest_path.read_bytes():
+            raise ValueError("standalone and archived manifests differ")
+        return verify_public_bundle(bundle)
+
+
+def v2_readme(manifest: dict) -> str:
+    graph = manifest["graph"]
+    release = manifest["release_id"]
+    return f"""# Research Trend Navigator dataset v2
+
+{manifest['purpose']}
+
+This bundle covers {graph['papers']:,} AAAI and IJCAI main-track papers from 2021–2025.
+Graph `{manifest['graph_version']}` has {graph['nodes']:,} nodes,
+{graph['edges']:,} relationships and {graph['evidence']:,} evidence records.
+Its base is `{manifest['base_graph_version']}`.
+
+See `MANIFEST.json` for hashes, lineage and per-file snapshot bindings,
+`docs/` for schema and field definitions, and `LICENSES.md` and
+`LICENSE-DATA.md` for attribution and reuse terms. Evaluation labels are AI-assessed.
+The held-out QA scores measure agreement with graph references. Sampling intervals
+describe sampling variation conditional on the reviewer labels. Exact reviewer
+replay requires the original permitted inputs and private outputs.
+
+## Import
+
+Verify the archive with the release's `SHA256SUMS.txt` and extract it.
+Use the repository at commit `{manifest['code_commit']}` (tag `data-v2`),
+Python 3.12, uv and Neo4j Community 5.26.12. Set `NEO4J_PASSWORD` in
+the local `.env` following the repository README. Use a fresh local database.
+
+```bash
+git checkout data-v2
+uv sync --locked --group dev --extra analysis
+docker compose up -d --wait neo4j-enriched
+BUNDLE=/absolute/path/to/{release}
+NEO4J_URI=bolt://127.0.0.1:7690 uv run --no-sync research-network enrich load-graph \\
+  --graph "$BUNDLE/{graph['path']}" \\
+  --public-manifest "$BUNDLE/MANIFEST.json" \\
+  --report reports/runs/{release}-load.json
+```
+
+The loader verifies the compressed graph and public base-layer fingerprint.
+The research candidate requires its own fresh database and graph-bound artifacts.
+Live GraphRAG requires a compatible model endpoint. Vector retrieval and abstract
+search require a locally prepared index and permission to use the source text.
+The supplied index summaries describe the original run.
+"""
+
+
+def build_v2(out_dir: Path, config_path: Path) -> dict:
+    config = json.loads(config_path.read_bytes())
+    commit = git_head()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("cannot identify the compatible code commit")
+    out_dir.mkdir(parents=True)
+    works = config["abstract_source"]
+    if sha256_file(Path(works["source"])) != works["sha256"]:
+        raise ValueError("release abstract scanner input changed")
+    shingles, base_titles = abstract_scan_inputs(works_path=Path(works["source"]))
+    if not shingles:
+        raise ValueError("release abstract scanner has no input windows")
+    published = []
+    receipts = []
+    for variant in config["bundles"]:
+        release_id = variant["release_id"]
+        bundle = out_dir / release_id
+        bundle.mkdir()
+        spec = variant["graph"]
+        titles = base_titles.copy()
+        graph = public_graph_v2(spec, bundle / spec["path"], release_id, titles)
+        graph["path"] = spec["path"]
+        records = [{"path": spec["path"], "source": spec["source"], "licence": LICENCE_CLASSES["graph"],
+                    "binding": {"version": spec["version"], "source_sha256": spec["sha256"]}}]
+        redacted_descriptions = redacted_replay = 0
+        for group in config["common"] + variant["groups"]:
+            for name, sha in group["files"].items():
+                src = Path(group["source"]) / name
+                rel = Path(group["destination"]) / name
+                if rel.is_absolute() or ".." in rel.parts:
+                    raise ValueError(f"invalid bundle path: {rel}")
+                suffix = rel.with_suffix("").suffix if rel.suffix == ".gz" else rel.suffix
+                if suffix not in {".json", ".jsonl", ".csv", ".svg", ".md", ".yaml", ""}:
+                    raise ValueError(f"no redistribution scanner for {rel}")
+                if group.get("from_git"):
+                    data = subprocess.run(["git", "show", f"{commit}:{src}"], check=True, capture_output=True).stdout
+                else:
+                    if not src.is_file() or src.is_symlink():
+                        raise ValueError(f"missing regular input file: {src}")
+                    data = src.read_bytes()
+                if hashlib.sha256(data).hexdigest() != sha:
+                    raise ValueError(f"approved input SHA-256 mismatch: {src}")
+                dest = bundle / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("xb") as fh:
+                    fh.write(data)
+                if rel == Path("graphrag/entity-descriptions.json"):
+                    for record in json.loads(data)["descriptions"]:
+                        if record["source_kind"] == "wikipedia" and (
+                            record.get("license") != "CC BY-SA 4.0" or not all(record.get(k) for k in (
+                                "wikipedia_url", "wikipedia_revision_id", "attribution",
+                            ))
+                        ):
+                            raise ValueError("Wikipedia excerpt lacks reuse attribution")
+                    redacted_descriptions = sanitize_entity_descriptions(dest, shingles)
+                if rel == Path("graphrag/demo-cache-v4.json"):
+                    replay = json.loads(data)
+                    redacted_replay = redact_replay_excerpts(replay)
+                    dest.write_text(json.dumps(replay, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                records.append({"path": rel.as_posix(), "source": src.as_posix(), "source_sha256": sha,
+                                "licence": group["licence"], "binding": group["binding"]})
+        manifest = {
+            "release_id": release_id, "tag": config["tag"], "manifest_schema_version": 2,
+            "built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "code_commit": commit,
+            "release_config_sha256": sha256_file(config_path),
+            "purpose": variant["purpose"], "graph_version": spec["version"], "base_graph_version": spec["base_version"],
+            "source_graph_sha256": spec["sha256"], "base_graph_source": spec["base_source"],
+            "base_graph_source_sha256": spec["base_sha256"], "base_graph_lineage": spec["lineage"],
+            "graph": graph, "ai_assessed_quality": True, "files": records,
+            "redaction": {"entity_descriptions": redacted_descriptions, "replay_excerpts": redacted_replay,
+                          "method": config["redaction"]},
+            "evaluation_design": variant.get("evaluation_design"),
+            "abstract_scan_source_sha256": works["sha256"], "excluded": config["excluded"],
+            "import": {"command": "research-network enrich load-graph", "format": "gzip JSON",
+                       "python": "3.12", "database_test_target": "Neo4j Community 5.26.12", "bolt_port": 7690},
+        }
+        (bundle / "README.md").write_text(v2_readme(manifest), encoding="utf-8")
+        records.append({"path": "README.md", "licence": LICENCE_CLASSES["project"], "source": "generated"})
+        for record in records:
+            path = bundle / record["path"]
+            record.update(bytes=path.stat().st_size, sha256=sha256_file(path))
+        manifest_path = bundle / "MANIFEST.json"
+        manifest["abstract_text_scan"] = {"method": "overlapping token windows in logical text fields"}
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        scan = abstract_scan(bundle, shingles, titles, check_privacy=True)
+        if scan["files_with_hits"]:
+            raise ValueError(f"abstract overlap in {release_id}: {scan['files_with_hits']}")
+        manifest["abstract_text_scan"].update(scan, files_scanned=len(records) + 1)
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        standalone = out_dir / variant["manifest_asset"]
+        shutil.copyfile(manifest_path, standalone)
+        tar_path = out_dir / f"{release_id}.tar.gz"
+        with tarfile.open(tar_path, "x:gz", compresslevel=6) as tar:
+            tar.add(bundle, arcname=release_id)
+        verify_archive(tar_path, standalone, release_id)
+        assets = [{"name": file.name, "bytes": file.stat().st_size, "sha256": sha256_file(file)}
+                  for file in (tar_path, standalone)]
+        published.extend(assets)
+        receipts.append({"release_id": release_id, "graph": graph, "assets": assets, "scan": scan})
+    (out_dir / "SHA256SUMS.txt").write_text(
+        "".join(f"{asset['sha256']}  {asset['name']}\n" for asset in published), encoding="utf-8",
+    )
+    receipt = {"tag": config["tag"], "code_commit": commit, "bundles": receipts}
+    (out_dir / "release-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+    return receipt
 
 
 def readme(manifest: dict[str, Any]) -> str:
@@ -410,8 +694,9 @@ def build(out_dir: Path) -> dict[str, Any]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out-dir", type=Path, required=True, help="Output directory (keep it under an ignored path).")
+    ap.add_argument("--config", type=Path, help="Explicit release configuration. Omit for the historical v1 builder.")
     args = ap.parse_args()
-    print(json.dumps(build(args.out_dir), indent=2))
+    print(json.dumps(build_v2(args.out_dir, args.config) if args.config else build(args.out_dir), indent=2))
     return 0
 
 

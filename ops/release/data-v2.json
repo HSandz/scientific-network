@@ -1,0 +1,869 @@
+{
+  "tag": "data-v2",
+  "abstract_source": {
+    "source": "data/interim/release-v1/works.jsonl",
+    "sha256": "2b7f3bc15ad46398e9f55ece060536050215238355e9580d2689f00005f55047"
+  },
+  "redaction": "All graph evidence excerpts are replaced with null. Topic evidence keeps SHA-256 inline. Other excerpt hashes are keyed by evidence ID under public_release.other_excerpt_sha256_by_evidence_id for v1 importer compatibility. Matching generated entity descriptions and recorded replay excerpt fields are replaced with null and a hash.",
+  "excluded": [
+    {
+      "what": "Abstracts, source PDFs, TEI, raw OpenAlex and other source responses, text indexes and vector stores",
+      "why": "No redistribution of full paper or abstract text. Evidence retains identifiers, locators and hashes."
+    },
+    {
+      "what": "Reviewer packets and responses, raw QA outputs, prompts, credentials, local logs, databases and internal work notes",
+      "why": "Restricted text, private execution data or operational state. Aggregate reports and selected hash receipts are provided."
+    },
+    {
+      "what": "Standalone unredacted base graphs and intermediate releases",
+      "why": "The layered public export contains each snapshot’s redacted base and enrichment."
+    },
+    {
+      "what": "Candidate recorded Ask demo and obsolete replay fixtures",
+      "why": "The production replay is snapshot-bound. No candidate replay fixture is included."
+    }
+  ],
+  "common": [
+    {
+      "source": ".",
+      "destination": ".",
+      "from_git": true,
+      "licence": "MIT",
+      "binding": null,
+      "files": {
+        "LICENSE": "726df2b80305d92dccf6c4ea2054071bad497619289449a4e617c6c06181fa3d"
+      }
+    },
+    {
+      "source": ".",
+      "destination": ".",
+      "from_git": true,
+      "licence": "Licence notice",
+      "binding": null,
+      "files": {
+        "LICENSE-DATA.md": "ba2f6991a065573131f5b7fdafb7a50a3741d3dea3829de9e8ccdec8b0890c3d"
+      }
+    },
+    {
+      "source": "ops/release",
+      "destination": ".",
+      "from_git": true,
+      "licence": "Licence notice",
+      "binding": null,
+      "files": {
+        "LICENSES.md": "ae386c1a11f9cd507e999fc9b4d5137e5dc7fcdf2c48d307d003dd4596d5b731"
+      }
+    },
+    {
+      "source": "docs",
+      "destination": "docs",
+      "from_git": true,
+      "licence": "CC BY 4.0 (project-derived)",
+      "binding": null,
+      "files": {
+        "data-dictionary.md": "f32c694e33cfa5e041ea5743ad821866df603787ccdf5a09094fcf4cb1c1efdc",
+        "graph-schema.md": "da47b1c96539eccc162880273eae03368199dc39c065817930bc8dd5fd06fb34",
+        "source-policy.md": "b6b9ab7debd0bbc1a3180e23e5d31c052651a66d990fecb8d0372880a458bb52"
+      }
+    },
+    {
+      "source": "reports/enrichment-v1",
+      "destination": "enrichment",
+      "from_git": true,
+      "licence": "CC BY 4.0 (source facts retain original terms)",
+      "binding": {
+        "method": "E1 source acquisition"
+      },
+      "files": {
+        "sources.json": "5c481dd14fbfa2146f711452f55a869ed90003578583f22038e0e2203b90023e"
+      }
+    }
+  ],
+  "bundles": [
+    {
+      "release_id": "research-trend-navigator-data-v2",
+      "manifest_asset": "MANIFEST.json",
+      "purpose": "Production-compatible snapshot for running Research Trend Navigator. This is the deployed graph version. The separate candidate bundle contains the Phase 5 research snapshot and its aggregate evaluations.",
+      "graph": {
+        "source": "data/processed/enriched-graph-v3/graph.json",
+        "path": "graph/enriched-graph-v3.public.json.gz",
+        "version": "enriched-cb371912e308",
+        "sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+        "base_source": "data/processed/release-graph-v4/graph.json",
+        "base_version": "release-d3c788c3114a",
+        "base_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+        "lineage": [
+          {
+            "version": "release-d3c788c3114a",
+            "source_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+            "method": "Frozen v4 base"
+          }
+        ],
+        "counts": {
+          "nodes": 50144,
+          "edges": 242048,
+          "papers": 13617,
+          "evidence": 159355,
+          "base_nodes": 47875,
+          "base_edges": 225731,
+          "base_evidence": 142928
+        }
+      },
+      "groups": [
+        {
+          "source": "data/processed/enriched-graph-v3",
+          "destination": "graph",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3"
+          },
+          "files": {
+            "summary.json": "4e94dc7d03b461e634d75a92e2d13d939ace582a4261bc38b6e63917877f2902"
+          }
+        },
+        {
+          "source": "reports/final-exam/analysis-v3",
+          "destination": "analysis",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "analysis-final-exam-v3 on decompressed redacted data-v1 draft",
+            "analysis_input_sha256": "9a0d55ade3cc5954267ee3cfc73d46e11476b5fafe359852cf64354c5f4f0f11"
+          },
+          "files": {
+            "README.md": "cdbee71e7df5b94186c8e32d8cc5914eed53ebb9b9ecd444c632aa34e3f22ccd",
+            "communities/communities-N1.csv": "f589c75721356709270ec01771a777444cacdec18773e8854022400254efe5dc",
+            "communities/communities-N1.json": "4ab84ebf0cd6f08cbd31323995280e66b7ae0fcf82fecca4f4bdc2bcd05e23c1",
+            "communities/communities-N2.csv": "acda4d780166439fbdef72dc380d06716448b5e02d3b7ab87a7ed38498feaab8",
+            "communities/communities-N2.json": "2079bcbece66477bd71a2d667a7ce0f8d3e6901a9b1b42a7e540aad7ed2f88b9",
+            "communities/community-sizes.svg": "f52ba0f598859e44a5ae0e0d46822288403f4204ee02a9cd0abc08b30b059429",
+            "communities/groups-org-anchored-communities.csv": "528cf44a198e0f759e60e8d86cd87feddf3939688232247329b93bdc24a83873",
+            "communities/groups-organizations.csv": "f0eb01e4eb08edbeba2c289d4bfac408593bc6454f8e2d43acf667a8b6e482b8",
+            "communities/groups-rollup.csv": "bcea1dd3c158f722977c2afdcf944f7e1a8e4de6cbb8cf57f2a18ba1171ae391",
+            "communities/groups-summary.json": "bb2cc051a7db61774c2fccd96439bb4c34fc386e84a91423863c3d3caa7c0b72",
+            "communities/membership-N1.csv.gz": "3134deb72be037bee1b3dc92cb8927b2dac7571b319dd35e70e14c759a140479",
+            "communities/membership-N2.csv.gz": "669cb5c37c0000fb17f37ec1b7adf701397e778acc91a367c68c83f5ce2dc98e",
+            "communities/rising-researchers.csv": "d382e4dc60b6bd050dfc3142b67e1a3ba01977c60b4549644f8bb7721afd73d4",
+            "cores/community-nuclei-N1.csv": "92e045f6151d8365896ccc08c732ad3e4431a648f4765315ed73b266e1cd1296",
+            "cores/community-nuclei-N2.csv": "03c39006414bdd18d752dd325773549e436e3738d057caaa1992c485b9552159",
+            "cores/core-profile.svg": "2d049cdd8ada7e6a242a746e747060bb46d90e33e6a0d4704e918b70be657729",
+            "cores/coreness-N1.csv.gz": "0ea9d29d3bcab49946fbba27b82d559b4cfa32e43f0a61ea14833aba115ec353",
+            "cores/coreness-N2.csv.gz": "3e1fc91dc629584dfbe3b520cf7caa83de04d4188571f9a8317fef91ff659fb5",
+            "cores/cores-N1.json": "075e6e40910e7cd834e12df90437f0f81fa58adce32cfd6c14ae05321f423af5",
+            "cores/cores-N2.json": "c494613144b60e1032f73b73832c3d8455ee7949c4773836edf88f5007cba642",
+            "cores/cores-summary.json": "18baddf453829036d65eae50941f942ab08838008ddde6108106adb423af5643",
+            "cores/innermost-core-N1.csv": "87ff3fb55d0c17ea94482e15df9be68147b249eefeedc4a3906c5591c3809062",
+            "cores/innermost-core-N2.csv": "e0282d6fee856622bf8a95d074531d8a9abae308668cbd8311a8ddff07d0a82c",
+            "cores/innermost-core-strict-N1.csv": "9c95c5a95145cdd60ab87f4d90fcb5fef1546587356c07f99a8e9ef0f7754746",
+            "cores/innermost-core-strict-N2.csv": "a6a2c3b3ad2e1be63f8c944613020e0bd9d6befde7bbcbfeaea86a8c0bc84b5f",
+            "cores/rich-club-N1.csv": "fb9a8979ef70a3599d0644820ea86d445e0968cca601a7d9628f12c30b513b73",
+            "cores/rich-club-N2.csv": "407c03747b2a20bd646334ec5ff552b2ff33869bf7d2301b29e6f3d3af3dd612",
+            "cores/rich-club.svg": "d3de88bf3c39e3cc5ba7c6e26935ac40a89087d4c5819bc02273d2eb0b1e6621",
+            "ranking/personalized-pagerank.json": "4cf7a18d8ebf02cbe86019e33a1e49e7b3a27135a6d12e01c1e119fc3f9f2b9a",
+            "ranking/ranking-N1.json": "1a0a80610b18dd79a099950b8223927dce36caa0d863a24bb8a8372b4a33d359",
+            "ranking/ranking-N2.json": "062951e9bac8acc1b2cd7ea612a9b4e1dcc36329aa0810c879f0f53881afe454",
+            "ranking/ranking-N3.json": "33e202b8d6b2f79c314fd06b7a50e1d10dccac9c780ea047f65a85f626c65f50",
+            "ranking/ranking-N4.json": "84b35438009f15f18ace0c9fdefcea7d0e7e40938eff60924c477c9b5be1cdbf",
+            "ranking/scores-N1.csv.gz": "4d46a2a715d75ab7bce2529560f1b805c79545306c81feddbc86d433b2d0b872",
+            "ranking/scores-N2.csv.gz": "8c316c0b43e6756d8cb8c5d1548b9e3d1622cf64ef11f6b41ed5493667d3be0a",
+            "ranking/scores-N3.csv.gz": "3b928a4210f53632aba40df1fe92201ede917b93ae37ac6ee59af414df4726ba",
+            "ranking/scores-N4.csv.gz": "c8eb8273e328851b2bb881570bf17c1ef376f001699b3e329103971af8fd08dd",
+            "run-metadata.json": "28213c00e1711465352429022455556767871212e2dcabf2b81189db7e186f33",
+            "sanity-v4.json": "53006d287f430fd5b10caef6535c82d9adfca9013f8c6961d3ef51a24d046690",
+            "smallworld/degree-distributions.svg": "9f0296e8bbac5dd474bcf4877b6344c1b7c52456f59a95be4f2483aea6f8ff05",
+            "smallworld/degree-tail.json": "52f410d0c3b32c44ad96ebe10c815f8ce78547bc3832e4454a8d2d1db630c90d",
+            "smallworld/evolution.json": "63c0bee7aa31e5a367752c0a507ed77f71af095f58cb0de2d35657af31322f8e",
+            "smallworld/evolution.svg": "f7383ba7164f7db36c0ea88a4fb8cf912699a4cc799075be134aa07594602a37",
+            "smallworld/path-length-histograms.svg": "c221434b73dd0f183135d4e4bb955838ca85158bc63bd651de647463a0594da6",
+            "smallworld/smallworld.json": "ea64633749aba243c252f746b62a6eacd2342597fe075a977a506a275cfd1073",
+            "smallworld/summary.csv": "d4d0834324d6f881c213ec96da996326eba9bec3bd25ea0d1094df9f2eb65277",
+            "trends/display-aliases.json": "3360de540a940c0f4decc67ca774e9448b7664ddc4532931717bca1e1fec203e",
+            "trends/group-interest.csv": "099847213d3e301ca0d0cc8dcf23559699cf99b90963c32f987b6674b8828bbb",
+            "trends/topic-shares.svg": "f54f6f02f85faab7f81fd97a4d8579067a1e607de743714f7ecfd69256c12a62",
+            "trends/trends-dataset.csv": "74d4c893a765f73f5ab2fe7725dd29e29f23b39fff77e850df7191ef04353a03",
+            "trends/trends-method.csv": "9497362ecfac403d7f0a9aa96786303ea5821ec30e1087bded977aef4aa38708",
+            "trends/trends-summary.json": "537aaf54f05820c94819cb52225860941f519762e9afde04b5d16d6504b5ffbd",
+            "trends/trends-task.csv": "3cf834a7eb9bb4555132ebb2c56458674fdf595f963238aa8bc247ca834de072",
+            "trends/trends-topic.csv": "be1399f10f06dc454bc2be36355558e758e2ea1310d38b8735f39fb0ff2c33d4"
+          }
+        },
+        {
+          "source": "configs",
+          "destination": "analysis",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "analysis-final-exam-v3 on decompressed redacted data-v1 draft",
+            "analysis_input_sha256": "9a0d55ade3cc5954267ee3cfc73d46e11476b5fafe359852cf64354c5f4f0f11"
+          },
+          "files": {
+            "analysis-final-exam-v3.yaml": "b6eefc3c523e8067b03acaa9f7fc4969eef4c49537470aa01ea6e487578d3cc8"
+          }
+        },
+        {
+          "source": "reports/explorer-analysis-release-v1",
+          "destination": "analysis/base-explorer",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "release-d3c788c3114a",
+            "source_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+            "method": "Frozen-base Explorer analysis"
+          },
+          "files": {
+            "derived.json": "bb0da2d2d2f9b23cec053ceb3cc31514a614b7a85b7672d38791e409d93eb37d"
+          }
+        },
+        {
+          "source": "reports/final-report/network-views-v4-v1",
+          "destination": "analysis/base-visualizations",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "release-d3c788c3114a",
+            "source_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+            "method": "Frozen-base visualization exports"
+          },
+          "files": {
+            "captions.md": "494c944811956a1369ca3c51e582bfc1c54ab72fc4c967cc4c899baa80c5f61a",
+            "citations-edges.csv": "4a1b634ae46845602522a87a97afc3304916e3026cb1f7e868de983b025da5d4",
+            "citations-nodes.csv": "a4a5b886466c0a95890fc185d30925d6c509c51f2f5d6233bdff4d17a2dbb13a",
+            "network-views.json": "48f34122c328de69e161eacf0127be8c539964b6017e7aca86cd037ef9470867",
+            "organizations-edges.csv": "d9dd92e5cdf61207bc43775dd3ee66d7b376bb404f9bba30c19202c78dbd4e7d",
+            "organizations-nodes.csv": "e6253847c391da960221efad5e247c27053cd1fc62696cc693e6f8cc23f8f0bb",
+            "receipt.json": "023d43436cca5a3987be9764166b91806abd0e022af8d55059bf7d33a0ea22fa",
+            "researchers-edges.csv": "f77c3de0a8bc56692c491d35e41d7e1435da2a7f0b5f6fc68b010654c8fda517",
+            "researchers-nodes.csv": "58bdb29af7a184ab7bf61e3d18cec13c044cf2231d5bc001b03d69e49ed5d10b"
+          }
+        },
+        {
+          "source": "reports/enrichment-v3",
+          "destination": "enrichment",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3"
+          },
+          "files": {
+            "applied-to-decision.json": "dbcbe75ce24cbaa51a185704e521e0062ff57f4cb8221cb562e926c9337f6b07",
+            "graph-summary.json": "4e94dc7d03b461e634d75a92e2d13d939ace582a4261bc38b6e63917877f2902",
+            "link-guard.json": "40f1de2c7c8a1976fa599f124fc8033cdbbc9cdb1954d1e5dc1ad38297ec7192",
+            "quality.json": "77a9034dd42f92ae429014b3e461214a43a00675736f4346cd8f6f7a6f401007",
+            "quality.md": "29c3234ae74421dd77ff92d72072acd286336be0c5360b616fb700cd75e2967d",
+            "type-conflicts.json": "553b717ab081334d1e25fe67e901374fe3744e19ce00eda34ac958b9a3b6ca05"
+          }
+        },
+        {
+          "source": "reports/enrichment-v1",
+          "destination": "enrichment",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "method": "Historical enrichment-development summaries"
+          },
+          "files": {
+            "cooccurrence.json": "979ab30e1ad111e5d5881578cc4ea52fd9b7e92de8c0ccb8360497307b1ce5e2",
+            "entities.json": "7c73644a93ed2891399881d9c9665888e3a2eeebda8f84d9dcd28dfe7e1405f6",
+            "linking.json": "37bb5c6135a63233817bd6452d3422d6b44869b13bd8f20d1b9de80da635ba55"
+          }
+        },
+        {
+          "source": "reports/enrichment-v1",
+          "destination": "evaluation/model-selection",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "method": "K1 extraction development arms"
+          },
+          "files": {
+            "k1-model-selection.json": "8230d3b5e54ad368cd471bd37f2d4dbf36e450655b631cd02300c498e55cb157",
+            "k1-model-selection.md": "63ae12e2c4bc410c35fa87184a5d77b565d3e1a87733f9ade39a3b470962e03a"
+          }
+        },
+        {
+          "source": "reports/final-exam/k1-answer",
+          "destination": "evaluation/model-selection",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "method": "K1 answer development arms",
+            "graph_version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3"
+          },
+          "files": {
+            "hashseed-sensitivity.json": "b720e8e43bc0e67889c00384a85090a7f3f8212e3ba9fde2b96c3b2ffb115879",
+            "results.json": "e42a4c4c02259f42d68b5e92f9ac351d8bcdc9882cd01fa39a5de635308c8b59",
+            "results.md": "6dd319ae180d0344be06444ac59a3d320d674caf4e0a4dca246550c034d06b4a"
+          }
+        },
+        {
+          "source": "data/manifests/qa-benchmark-v1",
+          "destination": "benchmark",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "held-out QA v1"
+          },
+          "files": {
+            "questions.jsonl": "0e8fc52dc72410d5d8127828e2ec95701723f7092ca6d7cbe13e3399c2886dee",
+            "receipt.json": "5c451c863276e89608d1f8661e3df3f6c91042e24a3ed26ec5c2ae81a0242da2",
+            "references-v1-receipt.json": "f223baf817120c3bb992064a00caf4b507bd024cd6573a3f2c2de26a543963e1",
+            "references-v1.jsonl": "d2fcf2c0cba2fae7e5cfa7f6dd030971a9083604081ea4bebdb93ddf424b2c19"
+          }
+        },
+        {
+          "source": "reports/final-exam/qa-eval-v1",
+          "destination": "evaluation/qa-eval-v1",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "held-out QA v1"
+          },
+          "files": {
+            "factual-scores.json": "ca8735fc40992a4ec326e140df90f60c81131d7acd8c8eeb78e20c75b9615b54",
+            "results.json": "d488e5adc097af0b19c1f60f1164938303ece7a5d4ed4ee0f76f01613f4cdbf8",
+            "results.md": "7e90b8156f53d8ea61404aabe377c329ad4dc53632105d61928204f982c0c0dc",
+            "scorer-hashseed-sensitivity.json": "776828ea5a21835ea5ca5eebdd006b413d23c7448dcd3da85af64371ad84a810"
+          }
+        },
+        {
+          "source": "reports/final-exam/rag-v1",
+          "destination": "graphrag",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "GraphRAG v1, including labelled AI-generated reports"
+          },
+          "files": {
+            "community-reports.json": "69cd68ed0eaca0e4cfcf6e0b4252edd2d2b674da72785bf925af40273330996c",
+            "index-summary.json": "ab4cd8a1b5aadc4198b12ba668530a08bddadafead9902b1a19ed6ec9c7a8d83",
+            "report-stats.json": "5ff21d0a41f448b179041b5e3565d1f19afe87dc2c621e704b4464dc8d616bdb",
+            "research-communities.json": "b1cb2b2161e0ab32b4e1b2ae0036a64f977df1b9fa7122e2dd4eee3bb51d3266"
+          }
+        },
+        {
+          "source": "reports/final-exam/rag-v1",
+          "destination": "graphrag",
+          "from_git": true,
+          "licence": "Mixed CC BY 4.0 and attributed Wikipedia CC BY-SA 4.0",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3"
+          },
+          "files": {
+            "entity-descriptions.json": "f33d79059526684a9d83dbeee68cf1a499d0532926402b74c96c4d5684a2aa96"
+          }
+        },
+        {
+          "source": "reports/final-exam/rag-v1",
+          "destination": "graphrag",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-cb371912e308",
+            "source_sha256": "37ee8c59d8245d452e42575b7afbb13808b5f835d51c9ee838bd5581434633e3",
+            "method": "Redacted recorded replay from committed fixture"
+          },
+          "files": {
+            "demo-cache-v4.json": "addd9b0f448b9c3c2f76d887ae5df82987f8b5a4abc2dbbcdd767a13141078fa"
+          }
+        }
+      ]
+    },
+    {
+      "release_id": "research-trend-navigator-data-v2-candidate",
+      "manifest_asset": "MANIFEST-candidate.json",
+      "purpose": "Phase 5 research candidate for offline analysis and evaluation. It has never been promoted to production. Use the production-compatible bundle for the deployed application configuration.",
+      "graph": {
+        "source": "data/processed/enriched-graph-phase3-v1-candidate/graph.json",
+        "path": "graph/enriched-graph-phase5-candidate.public.json.gz",
+        "version": "enriched-eb4276f1526b",
+        "sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648",
+        "base_source": "data/processed/release-graph-v5-candidate-phase3-v1/graph.json",
+        "base_version": "release-phase3-candidate-558997c42d8162bd9d87c503",
+        "base_sha256": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b",
+        "lineage": [
+          {
+            "version": "release-d3c788c3114a",
+            "source_sha256": "6f665a946cec7473889a09e883a3ef88469de867cb1054d6a3b145239ea59c90",
+            "method": "Frozen ancestor"
+          },
+          {
+            "version": "release-phase3-candidate-558997c42d8162bd9d87c503",
+            "source_sha256": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b",
+            "method": "Phase 3 candidate base"
+          }
+        ],
+        "counts": {
+          "nodes": 50356,
+          "edges": 243343,
+          "papers": 13617,
+          "evidence": 160576,
+          "base_nodes": 48088,
+          "base_edges": 227030,
+          "base_evidence": 144153
+        }
+      },
+      "groups": [
+        {
+          "source": "data/processed/enriched-graph-phase3-v1-candidate",
+          "destination": "graph",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "summary.json": "9f002be1159c475de41f0bf751e15b854ba8ee0026c02c2e0a73f8cc7eb63b9b"
+          }
+        },
+        {
+          "source": "data/processed/release-graph-v5-candidate-phase3-v1",
+          "destination": "graph/base",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "release-phase3-candidate-558997c42d8162bd9d87c503",
+            "source_sha256": "6b7f402b6b9e70d170d71237e40b1860468966556436fba0fb5c9e825bcadd6b"
+          },
+          "files": {
+            "summary.json": "b77c911abc3ec0c695eae31b251108da25ffae8ed3a63f0d28f10269c4d0f6ec"
+          }
+        },
+        {
+          "source": "data/processed/analysis-final-exam-phase4-v1",
+          "destination": "analysis",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "README.md": "adf9fd87292c382b667cb21b0614caffb029c216748b7d880f79b3b3e96e0e83",
+            "analysis-config.json": "742f949b59dfb90254e9e27018ed14ed16108c8f2543d6cf262094515bd36313",
+            "communities/communities-N1.csv": "38836f694f226bd904b5336700537ff96c33eda1b3690a98ddebd6a5ac92a678",
+            "communities/communities-N1.json": "734020e6676f477833591a9d9603566b248d21e813822ccb1c94f14fc8af41bc",
+            "communities/communities-N2.csv": "82ae081f41e5bd6b6395f09c2134286cd65df6e0293bed9b19a107a0dcecd8d7",
+            "communities/communities-N2.json": "3f2430bf76b6c439c752ed123f4658008bbff2a23b7d77f4eefc43f1053a923b",
+            "communities/community-sizes.svg": "b4dd89c30a9588f7499801fa5a3fab7ef4ff452a82a73ac13bf8f3bf6b9ef8fa",
+            "communities/groups-org-anchored-communities.csv": "9918ff216996c5e8fff59ba15d805793c65fdb102a3ac2289d38bc5567048f51",
+            "communities/groups-organizations.csv": "de5210715e9a79b00fc9122f85c8ebb34afe34000e1a467062515333524c58c6",
+            "communities/groups-rollup.csv": "0e6349baa03490ee4044de4cc8b9205ee0f70435463848f74b39aacfc3d6081b",
+            "communities/groups-summary.json": "169e31fd7935083e584d625bac6ac4906de1938371ccba15b4f17c73e5c6614e",
+            "communities/membership-N1.csv.gz": "1242b1ec3f402bf9a315456b1bdf0643b721ebfd94490f7f43d76b42e1506f8c",
+            "communities/membership-N2.csv.gz": "e39e8a7e96b619d0e6c62f0ae2ad2fb9a9134fc9d6639f32feaa143eba95c937",
+            "communities/rising-researchers.csv": "a9bbd3929dcf96ad8ea66d6fe723551f65a66a7efe4dedff924f723f3502811f",
+            "cores/community-nuclei-N1.csv": "74b1e2a23bf394ce837f5cd12f4e487dc99f4c535f6e79a11076e065b2902431",
+            "cores/community-nuclei-N2.csv": "a1e1fcfb1a045001c6e3acc7747ec72cdcd8014a39d7f27aa5a732342bae82a3",
+            "cores/core-profile.svg": "4929343de9785daddb420feef051ace51749436c37610e6c4b5c19c4f7f1a5af",
+            "cores/coreness-N1.csv.gz": "3e68288678ad3e1b38b54e62eea54d158635ea8fd608abacbf867c0128876695",
+            "cores/coreness-N2.csv.gz": "6710f7597189531e89deb8807e4d98eb7258ca3397396c7df0993b088a04806f",
+            "cores/cores-N1.json": "c6b3ae9073a6b10bfbcb9fc63c7b0a8bee6efb3d25a297dc102dadb4e63d98f7",
+            "cores/cores-N2.json": "52681c65caab708c19dbf34e773dca163e5cc76d21cf8229d7de96078fe5672c",
+            "cores/cores-summary.json": "3b4cf48c7bc11c4868f35949a4eedc59887d2fd57fa9f4223b75fb57c878ee32",
+            "cores/innermost-core-N1.csv": "729669a211ccdb9c088168bd9f70fe3a5c54f69b79c41275932da50aed5f9581",
+            "cores/innermost-core-N2.csv": "805b3e0a154e59f0df49c1eb76de6c8ec0343bda6f78efd108def61dc6497749",
+            "cores/innermost-core-strict-N1.csv": "da44ff58d6a0bdfa82882cdfb04ffa410a68a79b005756d55b394fd82f8354f3",
+            "cores/innermost-core-strict-N2.csv": "3e6a9b37d2bf12feabe7f3dbcb55ff026ac24f6ce0edbbf4c7281e1c626e0df4",
+            "cores/rich-club-N1.csv": "c5a75280cddd984a088e8612d5baead9f19c2618f3a206083eb46822765e1f24",
+            "cores/rich-club-N2.csv": "3c9e54df5c7302e9e08ee578560d196ea56e90357acb3d6f8a1343593967f34e",
+            "cores/rich-club.svg": "2a6b65b75ad1ef4a6252ef7b5968d9020e0add86917b4ae89c187cfe85fbd906",
+            "ranking/personalized-pagerank.json": "909a7de553bf031d6b8d8be4f3bea0b1a4e21c659d0cbab36b5ee5077d576809",
+            "ranking/ranking-N1.json": "a571e8da0736146867ad1086e59015dffc96e6e0b26090c308f93b0e507c00a4",
+            "ranking/ranking-N2.json": "c09c062b078b0a6af506167e34b334f6ab29c9e335d0373dfb934f0563d98f95",
+            "ranking/ranking-N3.json": "aac191a64a9a3044d3a5a13e1f29f51d48e8afc0119b6a42c2b8af2a9030e44b",
+            "ranking/ranking-N4.json": "b55729f6bd8b8f09e5cf645a425ce3d9211dc18fc8c8698df07feb80caae20fe",
+            "ranking/scores-N1.csv.gz": "3f80ebbc21e2f477e8e4826d2a1bd7d9f2582f14068fc95a09efded6324033a0",
+            "ranking/scores-N2.csv.gz": "db9823dee245d9e7ec2c74499a38509428502ceeadd98539dd930dfa24f43598",
+            "ranking/scores-N3.csv.gz": "0d010b0e867016358aecd51a2bff2bfd6a6f83b305c90fd4a68ea7044fc24768",
+            "ranking/scores-N4.csv.gz": "66aa333aec96c61dcc929613e450d52b29b31cd9f6b94ce7ff2d6175e00ebf78",
+            "run-metadata.json": "cc4c2d1eec0b5b4f1119e22323a5b9a719f143ff748be59f25e20c916ffbb35d",
+            "sanity-v4.json": "b28becacf5fb7f0df439fb42a29ec2503a9a0bf8d1f18130bdb3bb3eff47db18",
+            "smallworld-comparison.json": "9da42873b703ed15c464aaa0e9e12e4c55451466b0227eb84be3d52e0c9aaf28",
+            "smallworld/degree-distributions.svg": "ddaaf4a480dafae08d3e618b4adb533f19bd67e94c22b9608626c685c4c67396",
+            "smallworld/degree-tail.json": "6e422dbfd2208615a562bf80effb611d6e25643f6b62224909c3eb91798ee0f8",
+            "smallworld/evolution.json": "c4df41afea0780afaa3b9a937fbddcf541ea9d6989789c20f2291949e835b5ca",
+            "smallworld/evolution.svg": "1afeb0f54cde2a0e32e827fee363d5b795fdf4d20c72bf03c7f50f28daeaf9ac",
+            "smallworld/path-length-histograms.svg": "f66c713fe1754b38d017693d3af9b89eb945d9e2b971c71848d304a48ec469d5",
+            "smallworld/smallworld.json": "dfc98378dec8d66b65787fa66b13772789f0b9f93da1f1a23dd1e89ca65956da",
+            "smallworld/summary.csv": "267489f2cdb90a6a2f15ffb4c7ab7fc705e266070b3a45cbd6d8f63faa1c712b",
+            "structural-summary.json": "4306a4a0fa45c7d0cb353adfb1c16d322f69362b570b953b70f63b12f5baf06a",
+            "trends/display-aliases.json": "3360de540a940c0f4decc67ca774e9448b7664ddc4532931717bca1e1fec203e",
+            "trends/group-interest.csv": "ed9ea92367fc67e4ac6455f482e277bb1cd95a4b8806210ed8a08b6572d45594",
+            "trends/topic-shares.svg": "d50d9db96d0a82ca82b55287b060028f9e5c844ac21f6c91523e6e0d67ceb8d3",
+            "trends/trends-dataset.csv": "071eb429f665db104bdb39bf0bb2fbe4bddbafc7a2612c08292271484b3cf052",
+            "trends/trends-method.csv": "486739980d58287851e312146896746e1b405afbb5c3638b9787d68ba7b878f1",
+            "trends/trends-summary.json": "8fe2de0def484aa3b22ac12bce2354114d8f8ec8c4b0117d119ce7c1eff96f54",
+            "trends/trends-task.csv": "c07ba3c3b4b5ca7a765d6bf6fafbf7bdc1cb247152c054e1ccc5578ebc156f59",
+            "trends/trends-topic.csv": "01265a711639346fa73d85a6222cb7242051e9afaec1248d278ab84f15872f7d"
+          }
+        },
+        {
+          "source": "data/processed/analysis-final-exam-phase4-v1",
+          "destination": "analysis",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "manifest.json": "dc91bc52484b25adc24ef1e10ee21bae4ab22798e1a349b174fe21fd14ac54c5"
+          }
+        },
+        {
+          "source": "data/processed/explorer-phase4-candidate-v1",
+          "destination": "analysis/visualizations",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "analysis.json": "3113bac25dd708f115b9d285e87bb18570862afe8ac4bda1fb47f09005820ed5",
+            "network-views.json": "60bd9e5584576616da9572a3169b34269cb9ed639e33f178d86d94ee52b44ab6"
+          }
+        },
+        {
+          "source": "data/processed/explorer-phase4-candidate-v1",
+          "destination": "enrichment",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "cooccurrence.json": "af69b63e7e0c7d764f4e94c429beca03a10e9f38abfc45f21b5a4907e96db5f0"
+          }
+        },
+        {
+          "source": "data/processed/explorer-phase4-candidate-v1",
+          "destination": "analysis/visualizations",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "manifest.json": "34bc79792c399a41411defe9c997a5243315873467e657a3a3ceb59f64ea6584"
+          }
+        },
+        {
+          "source": "data/processed/rag-phase4-candidate-v1",
+          "destination": "graphrag",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "community-reports.json": "3a0351efcd1db16e75e98c323830bd2cda402ec2025fca5c71a61985f2668fbf",
+            "entity-descriptions.json": "87c7d3e7e5284eff4919d88b9c5f958258f03ed6d33978070922013e2301b1e5",
+            "index-summary.json": "78f384f56ea361534febd93db631f49bf43aadaffa1bd14364fec4ad1f9bd2b5",
+            "report-stats.json": "e98402a850551ed08021e002b679d05e348573749887517819d58867b98849d8",
+            "research-communities.json": "739b4e7057394c023c0ec5bbd50d1e792770cd19aefe1cfa0144178d2123acd6"
+          }
+        },
+        {
+          "source": "data/processed/rag-phase4-candidate-v1",
+          "destination": "graphrag",
+          "from_git": false,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "manifest.json": "6ee3a1b46e149a0a70172cd5f3039c6eb1a54a2bd59425d57851672d6a6e33be"
+          }
+        },
+        {
+          "source": "configs",
+          "destination": "evaluation/protocol",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "evaluation-phase5-parallel-v1.yaml": "cbf415fadc1688866dc9a737dc4ec5e6782b4aaea307ec1e0ad9dac378108dd2",
+            "evaluation-phase5-v5.yaml": "a362645595b098854039449e460a1b7769063aadfe8e10ba5285115e69605b61",
+            "topics-release-v1.yaml": "7df4f6ad223a777be91db05f3567eaac904b0deba36d84dcaac08cff5d725ee4"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-main-parallel-v1",
+          "destination": "evaluation/data-quality-phase5-main-parallel-v1",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "main-report.md": "a41640f8313eda36264f3a23b8a3cc14c35a81e66871899eb593a50762b332c1",
+            "main-summary.json": "56aaca3df70b6cec14b57c879191522e73a6fb0916aa31a5bc3b4f32a39296ce"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-main-parallel-v1",
+          "destination": "evaluation/data-quality-phase5-main-parallel-v1",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "report-manifest.json": "4250b046180c82a10bed91a31e693eb1297d8940df14ee6f047db783df0662f6"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-topic-verification-v1",
+          "destination": "evaluation/data-quality-phase5-topic-verification-v1",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "topic-verification-report.md": "046113e03936ae0535826871b97696c5a0557f734cb43308d8be6dda310db029",
+            "topic-verification-summary.json": "bc661b360ea24b617c6fa05aceb7ac04af94c9dee89d34934df5fc7e66ca8139"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-topic-verification-v1",
+          "destination": "evaluation/data-quality-phase5-topic-verification-v1",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "report-manifest.json": "1454f09136efe8ce324b3516ecacd774197b5224b43a684d7aabe6076a73e268"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-v5",
+          "destination": "evaluation/data-quality-phase5-v5",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "ablation-availability.json": "4e8f446494c02d16b6c1617fa4b3af1438d2781dd442918089ee660ad014fac1",
+            "sample-manifest.json": "80ad849099fa25f83faa6b4be593f2336aa3677332b15b7e46c1a5ebceb9d224",
+            "scorecard.json": "59cf2a34dd22e46435940316a8023bdd860cb240dd7ba34926439e8f1c4df3e3",
+            "source-availability.json": "63e4c9e782c47892a731456ca3acb6e6ca553ebe6705cd3d941c0c594aa393df"
+          }
+        },
+        {
+          "source": "reports/data-quality-phase5-v5",
+          "destination": "evaluation/data-quality-phase5-v5",
+          "from_git": true,
+          "licence": "CC BY 4.0 (project-derived)",
+          "binding": {
+            "version": "enriched-eb4276f1526b",
+            "source_sha256": "43d87f4b40afcc84e138807306e5cddd2607bdcd7e87a5b0f552fe084beef648"
+          },
+          "files": {
+            "artifact-manifest.json": "59d9dcc2c020d2459ab9409da98c60173f0d866c31f0ead365e5b699528c058d"
+          }
+        }
+      ],
+      "evaluation_design": {
+        "topic_assignment_verification": {
+          "assignment_manifest_sha256": "3aaf3554dd96a5da6746911b8c0f07dd7dcdc25f064063ff33a2a812820b3a9c",
+          "sampling": {
+            "frame_sha256": "bceb686e22520c8916fe028a76b971921b62df8c4ad667f74a7ec444a7baa08a",
+            "population_n": 13617,
+            "rng_algorithm": "sha256_hash_rank_v1",
+            "sample_sha256": "b40e59f00fddd4e7b65496226ff7c9e9a6ea8bbd7e60c262011d3932d664c07a",
+            "seed": 20261210,
+            "strata": {
+              "AAAI_2021__topic_0": {
+                "design_weight": 122.5,
+                "inclusion_probability": 0.00816326530612245,
+                "is_census": false,
+                "population_n": 245,
+                "sample_n": 2
+              },
+              "AAAI_2021__topic_1": {
+                "design_weight": 156.55555555555554,
+                "inclusion_probability": 0.0063875088715401,
+                "is_census": false,
+                "population_n": 1409,
+                "sample_n": 9
+              },
+              "AAAI_2022__topic_0": {
+                "design_weight": 165.0,
+                "inclusion_probability": 0.006060606060606061,
+                "is_census": false,
+                "population_n": 165,
+                "sample_n": 1
+              },
+              "AAAI_2022__topic_1": {
+                "design_weight": 128.22222222222223,
+                "inclusion_probability": 0.00779896013864818,
+                "is_census": false,
+                "population_n": 1154,
+                "sample_n": 9
+              },
+              "AAAI_2023__topic_0": {
+                "design_weight": 191.0,
+                "inclusion_probability": 0.005235602094240838,
+                "is_census": false,
+                "population_n": 191,
+                "sample_n": 1
+              },
+              "AAAI_2023__topic_1": {
+                "design_weight": 138.7,
+                "inclusion_probability": 0.007209805335255948,
+                "is_census": false,
+                "population_n": 1387,
+                "sample_n": 10
+              },
+              "AAAI_2024__topic_0": {
+                "design_weight": 161.0,
+                "inclusion_probability": 0.006211180124223602,
+                "is_census": false,
+                "population_n": 322,
+                "sample_n": 2
+              },
+              "AAAI_2024__topic_1": {
+                "design_weight": 167.41666666666666,
+                "inclusion_probability": 0.005973120955699353,
+                "is_census": false,
+                "population_n": 2009,
+                "sample_n": 12
+              },
+              "AAAI_2025__topic_0": {
+                "design_weight": 159.33333333333334,
+                "inclusion_probability": 0.006276150627615063,
+                "is_census": false,
+                "population_n": 478,
+                "sample_n": 3
+              },
+              "AAAI_2025__topic_1": {
+                "design_weight": 182.14285714285714,
+                "inclusion_probability": 0.005490196078431373,
+                "is_census": false,
+                "population_n": 2550,
+                "sample_n": 14
+              },
+              "IJCAI_2021__topic_0": {
+                "design_weight": 107.0,
+                "inclusion_probability": 0.009345794392523364,
+                "is_census": false,
+                "population_n": 107,
+                "sample_n": 1
+              },
+              "IJCAI_2021__topic_1": {
+                "design_weight": 79.83333333333333,
+                "inclusion_probability": 0.012526096033402923,
+                "is_census": false,
+                "population_n": 479,
+                "sample_n": 6
+              },
+              "IJCAI_2022__topic_0": {
+                "design_weight": 118.0,
+                "inclusion_probability": 0.00847457627118644,
+                "is_census": false,
+                "population_n": 118,
+                "sample_n": 1
+              },
+              "IJCAI_2022__topic_1": {
+                "design_weight": 93.33333333333333,
+                "inclusion_probability": 0.010714285714285714,
+                "is_census": false,
+                "population_n": 560,
+                "sample_n": 6
+              },
+              "IJCAI_2023__topic_0": {
+                "design_weight": 115.0,
+                "inclusion_probability": 0.008695652173913044,
+                "is_census": false,
+                "population_n": 115,
+                "sample_n": 1
+              },
+              "IJCAI_2023__topic_1": {
+                "design_weight": 87.33333333333333,
+                "inclusion_probability": 0.011450381679389313,
+                "is_census": false,
+                "population_n": 524,
+                "sample_n": 6
+              },
+              "IJCAI_2024__topic_0": {
+                "design_weight": 134.0,
+                "inclusion_probability": 0.007462686567164179,
+                "is_census": false,
+                "population_n": 134,
+                "sample_n": 1
+              },
+              "IJCAI_2024__topic_1": {
+                "design_weight": 93.71428571428571,
+                "inclusion_probability": 0.010670731707317074,
+                "is_census": false,
+                "population_n": 656,
+                "sample_n": 7
+              },
+              "IJCAI_2025__topic_0": {
+                "design_weight": 169.0,
+                "inclusion_probability": 0.005917159763313609,
+                "is_census": false,
+                "population_n": 169,
+                "sample_n": 1
+              },
+              "IJCAI_2025__topic_1": {
+                "design_weight": 120.71428571428571,
+                "inclusion_probability": 0.008284023668639054,
+                "is_census": false,
+                "population_n": 845,
+                "sample_n": 7
+              }
+            },
+            "stratification": "venue_year_x_has_topic",
+            "unit": "official_paper"
+          },
+          "counts": {
+            "assignments": 99,
+            "assignments_per_paper": {
+              "0": 14,
+              "1": 75,
+              "2": 9,
+              "3": 2
+            },
+            "papers": 100,
+            "papers_with_topics": 86,
+            "papers_without_topics": 14,
+            "taxonomy_leaves": 16
+          }
+        }
+      }
+    }
+  ]
+}

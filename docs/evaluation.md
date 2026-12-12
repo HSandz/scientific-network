@@ -75,8 +75,10 @@ tree. The public reports contain aggregate results and their methodology.
 ## Reproduction boundary
 
 The Main Benchmark and Topic Assignment Verification use the frozen Phase 5
-candidate `enriched-eb4276f1526b`, with 50,356 nodes and 243,343 edges. The
-deployed graph and the public data download use `enriched-cb371912e308`.
+candidate `enriched-eb4276f1526b`, with 50,356 nodes and 243,343 edges.
+[Dataset v2](https://github.com/HSandz/scientific-network/releases/tag/data-v2)
+offers the candidate as a separate research bundle. The production-compatible
+bundle uses deployed graph `enriched-cb371912e308`.
 
 - The [Main Benchmark manifest](../reports/data-quality-phase5-main-parallel-v1/report-manifest.json)
   and [Topic Verification manifest](../reports/data-quality-phase5-topic-verification-v1/report-manifest.json)

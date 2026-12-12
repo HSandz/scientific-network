@@ -85,3 +85,21 @@ def test_public_graph_checks_manifest_and_validates_redacted_evidence(tmp_path):
     path.write_bytes(data + b"changed")
     with pytest.raises(ValueError, match="SHA-256"):
         read_public_graph(path, manifest_path)
+
+
+def test_v2_replay_redaction_and_privacy_gate(tmp_path):
+    builder = runpy.run_path(str(Path(__file__).resolve().parents[1] / "ops/release/build-data-release.py"))
+    excerpt = "A short restricted excerpt"
+    row = {"excerpt": excerpt, "title": "An allowed title"}
+    replay = {"demos": [{"steps": [{"rows": [row]}]}]}
+    assert builder["redact_replay_excerpts"](replay) == 1
+    assert row == {"excerpt": None, "title": "An allowed title",
+                   "excerpt_sha256": sha256(excerpt.encode()).hexdigest()}
+
+    fixture = tmp_path / "demo.json"
+    fixture.write_text(json.dumps(replay))
+    assert builder["abstract_scan"](tmp_path, set(), set(), check_privacy=True)["files_with_hits"] == {}
+    row["session_id"] = "fake"
+    fixture.write_text(json.dumps(replay))
+    with pytest.raises(ValueError, match="private credential"):
+        builder["abstract_scan"](tmp_path, set(), set(), check_privacy=True)

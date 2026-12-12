@@ -1,6 +1,6 @@
 # Data Licence and Third-Party Terms
 
-Project-authored data in this repository and in the Research Trend Navigator data release (`research-trend-navigator-data-v1`) is licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** licence (<https://creativecommons.org/licenses/by/4.0/>).
+Project-authored data in this repository and in the Research Trend Navigator data release is licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** licence (<https://creativecommons.org/licenses/by/4.0/>).
 
 Code in this repository is separately licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
 
